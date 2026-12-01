@@ -285,12 +285,12 @@
                         <div class="col-12 col-sm-2">Ações</div>
                       </div>
 
-                      <div v-if="!vagasFiltradas(equipe).length" class="text-grey-7">
+                      <div v-if="!vagasExibidas(equipe).length" class="text-grey-7">
                         Nenhuma vaga cadastrada.
                       </div>
 
                       <div
-                        v-for="vaga in vagasFiltradas(equipe)"
+                        v-for="vaga in vagasExibidas(equipe)"
                         :key="vaga.id"
                         class="row items-center text-center q-py-sm"
                         :class="{ 'linha-encontrada': vagaCasaComBusca(vaga) }"
@@ -496,7 +496,7 @@
                     v-for="colaborador in colaboradoresFiltrados"
                     :key="colaborador.chapa"
                     clickable
-                    :disable="colaborador.alocado || somenteLeitura"
+                    :disable="(colaborador.alocado && !souAdministrador) || somenteLeitura"
                     @click="selecionarColaborador(colaborador)"
                   >
                     <q-item-section class="text-center">
@@ -668,6 +668,19 @@
               </q-item>
             </template>
           </q-select>
+
+          <q-banner
+            v-if="colaboradorSelecionado?.alocado"
+            dense
+            rounded
+            class="bg-amber-1 q-mb-md"
+          >
+            <template #avatar>
+              <q-icon name="info" color="amber-9" />
+            </template>
+            {{ descricaoAlocacaoAtual(colaboradorSelecionado.chapa) }}. Escolher outra vaga
+            move o colaborador (pede confirmação); marcar fora de operação libera a vaga dele.
+          </q-banner>
 
           <div v-if="colaboradorSelecionado" class="row items-center q-mb-md">
             <div class="col-auto text-caption text-grey-7 q-mr-sm">
@@ -1453,6 +1466,11 @@ import {
   TIPO_FOLGUISTA,
   TIPO_TODOS
 } from '../utils/equipes'
+import {
+  filtrarEOrdenarPorBusca,
+  posicaoDaPessoaNaBusca,
+  posicaoNaBusca
+} from '../utils/busca'
 import { criarOrdenacaoTabela, ordenarLista } from '../utils/ordenacaoTabela'
 
 definePage({ meta: { permissao: PODE_VER_EQUIPES } })
@@ -1468,6 +1486,11 @@ const {
 // Administrador, Gerente e Coordenador veem o motivo de estar fora de operação;
 // os demais só veem que a pessoa está fora (o servidor nem manda o motivo).
 const veMotivo = computed(() => Boolean(usuario.value?.ve_motivo))
+
+// O Administrador também abre quem já está alocado (para editar, mover de vaga,
+// mudar o tipo, a observação ou marcar fora de operação); os demais só abrem
+// quem está livre.
+const souAdministrador = computed(() => Boolean(usuario.value?.ignora_vinculos))
 
 // Perfil Indireto lê tudo e não altera a operação: sem os botões de alocar,
 // trocar, remover, observação e fora de operação (o servidor também barra).
@@ -1944,20 +1967,36 @@ const textoBuscaEquipe = computed(() =>
 
 // A busca cobre a equipe (prefixo/base) E as pessoas dentro dela (nome/chapa),
 // para achar "onde fulano está alocado" sem abrir equipe por equipe.
-function vagaCasaComBusca(vaga) {
+// Nome composto: "RAIMUNDO CRUZ" acha também "RAIMUNDO FERREIRA CRUZ" (ver
+// utils/busca.js). A equipe com a melhor pessoa vem primeiro.
+function posicaoDaVagaNaBusca(vaga) {
   const texto = textoBuscaEquipe.value
   if (!texto || !vaga?.colaborador) {
-    return false
+    return -1
   }
+  return posicaoDaPessoaNaBusca(vaga.colaborador, texto)
+}
 
-  const colaborador = vaga.colaborador
-  return `${colaborador.nome || ''} ${colaborador.chapa || ''}`
-    .toLowerCase()
-    .includes(texto)
+function vagaCasaComBusca(vaga) {
+  return posicaoDaVagaNaBusca(vaga) >= 0
 }
 
 function buscaCasaComPessoa(equipe) {
   return (equipe.vagas || []).some(vagaCasaComBusca)
+}
+
+// 0 = começa com a busca ... 2 = palavras em qualquer ordem; -1 = não casa.
+// Vale a melhor entre o prefixo/base da equipe e as pessoas dela.
+function posicaoDaEquipeNaBusca(equipe) {
+  const texto = textoBuscaEquipe.value
+  if (!texto) {
+    return 0
+  }
+  const posicoes = [
+    posicaoNaBusca(`${equipe.prefixo || ''} ${equipe.base || ''}`, texto),
+    ...(equipe.vagas || []).map(posicaoDaVagaNaBusca)
+  ].filter(posicao => posicao >= 0)
+  return posicoes.length ? Math.min(...posicoes) : -1
 }
 
 function filtrosAtivos(selecao, opcaoTodos) {
@@ -1985,6 +2024,21 @@ function vagasFiltradas(equipe) {
     if (supervisores.length && !supervisores.includes(vaga.supervisor)) return false
     return true
   })
+}
+
+// Vagas que a equipe mostra por dentro. Buscando uma PESSOA, só ficam as vagas
+// dela (a sequência digitada antes das palavras em outra ordem); se a busca
+// casa com o prefixo/base da equipe, mostra todas as vagas como sempre.
+function vagasExibidas(equipe) {
+  const lista = vagasFiltradas(equipe)
+  const texto = textoBuscaEquipe.value
+  if (!texto) {
+    return lista
+  }
+  if (posicaoNaBusca(`${equipe.prefixo || ''} ${equipe.base || ''}`, texto) >= 0) {
+    return lista
+  }
+  return filtrarEOrdenarPorBusca(lista, texto, posicaoDaVagaNaBusca)
 }
 
 function descricaoQuantidadeVagas(equipe) {
@@ -2016,11 +2070,8 @@ const equipesFiltradas = computed(() => {
       return false
     }
 
-    if (textoBusca) {
-      const alvoEquipe = `${equipe.prefixo || ''} ${equipe.base || ''}`.toLowerCase()
-      if (!alvoEquipe.includes(textoBusca) && !buscaCasaComPessoa(equipe)) {
-        return false
-      }
+    if (textoBusca && posicaoDaEquipeNaBusca(equipe) < 0) {
+      return false
     }
 
     if (situacaoAlocacao.value !== 'TODAS') {
@@ -2036,7 +2087,20 @@ const equipesFiltradas = computed(() => {
     return true
   })
 
+  const posicoes = new Map(
+    textoBusca ? equipesVisiveis.map(equipe => [equipe.id, posicaoDaEquipeNaBusca(equipe)]) : []
+  )
+
   return [...equipesVisiveis].sort((a, b) => {
+    // com busca: quem casa melhor vem primeiro (sequência exata antes de
+    // palavras em outra ordem); sem busca, só a ordem de sempre
+    if (textoBusca) {
+      const porPosicao = posicoes.get(a.id) - posicoes.get(b.id)
+      if (porPosicao !== 0) {
+        return porPosicao
+      }
+    }
+
     const baseA = String(a.base || '').trim()
     const baseB = String(b.base || '').trim()
     const comparacaoBase = baseA.localeCompare(baseB, 'pt-BR')
@@ -2093,27 +2157,19 @@ const colaboradoresFiltrados = computed(() => {
   // "|| ''" o .trim() quebrava o computed e a lista ficava vazia
   const filtro = (filtroColaborador.value || '').trim().toLowerCase()
 
-  return colaboradoresDoTipo.value.filter(colaborador => {
-    const correspondeStatus =
+  const porStatus = colaboradoresDoTipo.value.filter(
+    colaborador =>
       statusColaborador.value === 'TODOS' ||
       (statusColaborador.value === 'ALOCADOS' && estaAlocado(colaborador)) ||
       (statusColaborador.value === 'LIVRES' && !estaAlocado(colaborador) && !colaborador.afastado) ||
       (statusColaborador.value === 'AFASTADOS' && colaborador.afastado)
+  )
 
-    const correspondeTexto =
-      !filtro ||
-      String(colaborador.nome || '')
-        .toLowerCase()
-        .includes(filtro) ||
-      String(colaborador.chapa || '')
-        .toLowerCase()
-        .includes(filtro) ||
-      String(colaborador.funcao || '')
-        .toLowerCase()
-        .includes(filtro)
-
-    return correspondeStatus && correspondeTexto
-  })
+  // Nome composto: "RAIMUNDO CRUZ" mostra primeiro quem tem essa sequência e,
+  // logo abaixo, quem tem as palavras em outra ordem (utils/busca.js)
+  return filtrarEOrdenarPorBusca(porStatus, filtro, colaborador =>
+    posicaoDaPessoaNaBusca(colaborador, filtro, ['funcao'])
+  )
 })
 
 // ============================================================
@@ -2304,10 +2360,10 @@ function ordemNasOpcoes(colaborador) {
 }
 
 function opcoesColaboradoresParaFiltro(filtro = '') {
-  const termo = String(filtro || '').trim().toLowerCase()
+  const termo = String(filtro || '').trim()
   const excluir = String(chapaExcluidaAlocacao.value || '')
 
-  return colaboradores.value
+  const candidatos = colaboradores.value
     .filter(colaborador => {
       // só "DIRETO" pode ser alocado numa vaga (ver alocar_colaborador no
       // backend) -- "INDIRETO" só aparece pra reclassificação, não aqui
@@ -2317,18 +2373,27 @@ function opcoesColaboradoresParaFiltro(filtro = '') {
       if (excluir && String(colaborador.chapa) === excluir) {
         return false
       }
-      return (
-        !termo ||
-        String(colaborador.nome || '').toLowerCase().includes(termo) ||
-        String(colaborador.chapa || '').toLowerCase().includes(termo)
-      )
+      return true
     })
+
+  // livres primeiro (ver ordemNasOpcoes); dentro de cada grupo, a sequência
+  // digitada antes das palavras em outra ordem ("RAIMUNDO CRUZ" antes de
+  // "RAIMUNDO FERREIRA CRUZ")
+  return filtrarEOrdenarPorBusca(candidatos, termo, colaborador =>
+    posicaoDaPessoaNaBusca(colaborador, termo)
+  )
     .slice()
-    .sort((a, b) => ordemNasOpcoes(a) - ordemNasOpcoes(b))
+    .sort((a, b) => {
+      const porStatus = ordemNasOpcoes(a) - ordemNasOpcoes(b)
+      if (porStatus !== 0 || !termo) {
+        return porStatus
+      }
+      return posicaoDaPessoaNaBusca(a, termo) - posicaoDaPessoaNaBusca(b, termo)
+    })
 }
 
 function selecionarColaborador(colaborador) {
-  if (colaborador.alocado) {
+  if (colaborador.alocado && !souAdministrador.value) {
     return
   }
 
