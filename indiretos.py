@@ -186,15 +186,13 @@ def topo_do_setor(alocacoes, chapa):
     Sobe a cadeia de chefes enquanto o chefe estiver alocado no mesmo setor e
     responder a outra pessoa; o último da cadeia é o topo, mesmo que ele não
     esteja alocado em lugar nenhum (o responsável do setor pode estar só no
-    cadastro). Quem responde por uma base (BASES_RESPONSAVEL) é o topo da base
-    dele: vale o primeiro assim no caminho. A posição no organograma e o
+    cadastro). "Responsável por base" (BASES_RESPONSAVEL) NÃO interrompe a
+    subida: quem responde por uma base continua sendo chefe imediato, e o
+    responsável é sempre o topo do organograma. A posição no organograma e o
     subsetor não entram nisso."""
     atual = alocacoes.get(chapa)
     if not atual:
         return ""
-    base = atual.BASE
-    if base in bases_da_coluna(atual.BASES_RESPONSAVEL):
-        return chapa
     topo = atual.RESPONSAVEL_CHAPA or chapa
     vistos = {chapa}
     while topo and topo not in vistos:
@@ -202,8 +200,6 @@ def topo_do_setor(alocacoes, chapa):
         chefe = alocacoes.get(topo)
         if chefe is None:
             break
-        if chefe.SETOR == atual.SETOR and base in bases_da_coluna(chefe.BASES_RESPONSAVEL):
-            return topo
         acima = chefe.RESPONSAVEL_CHAPA
         if chefe.SETOR != atual.SETOR or not acima or acima == topo:
             break

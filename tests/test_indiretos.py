@@ -646,11 +646,12 @@ def test_topo_do_setor_e_o_mais_alto_da_cadeia_e_nao_o_chefe_imediato(sessao):
     assert indiretos.topo_do_setor(todas, "900") == "900"
 
 
-def test_responsavel_por_base_e_o_topo_daquela_base(sessao):
+def test_responsavel_por_base_nao_interrompe_a_subida_ate_o_topo(sessao):
     arvore_do_setor(sessao)
     todas = alocacoes_por_chapa(sessao)
     todas["901"].BASES_RESPONSAVEL = "BCB"
-    assert indiretos.topo_do_setor(todas, "100") == "901"
+    assert indiretos.topo_do_setor(todas, "100") == "900"   # o responsavel segue sendo o topo
+    assert indiretos.topo_do_setor(todas, "901") == "900"
 
 
 def test_topo_para_no_chefe_de_outro_setor_e_nao_entra_em_ciclo(sessao):
