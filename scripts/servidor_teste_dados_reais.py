@@ -34,6 +34,8 @@ if ARQUIVO.exists():
 # antes de importar o app: database.database lê isto
 os.environ["DATABASE_URL"] = f"sqlite:///{ARQUIVO.as_posix()}"
 os.environ["AUTO_CREATE_SCHEMA"] = "true"
+# chave da integracao so para testar a sincronizacao com o modulo Horas Extras (esta copia e descartavel)
+os.environ.setdefault("INTEGRACAO_TOKEN", "token-de-teste-local")
 
 from sqlalchemy import create_engine, inspect, select  # noqa: E402
 from werkzeug.security import generate_password_hash  # noqa: E402

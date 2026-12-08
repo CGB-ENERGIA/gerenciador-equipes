@@ -14,6 +14,7 @@ from sqlalchemy.pool import StaticPool
 import app as modulo_app
 import auth
 import indiretos
+import integracao
 from database.base import Base
 from database.models import (
     AlocacaoIndireto,
@@ -39,6 +40,7 @@ def Sessao(monkeypatch):
     monkeypatch.setattr(modulo_app, "SessionLocal", fabrica)
     monkeypatch.setattr(auth, "SessionLocal", fabrica)
     monkeypatch.setattr(indiretos, "SessionLocal", fabrica)
+    monkeypatch.setattr(integracao, "SessionLocal", fabrica)
     monkeypatch.setitem(modulo_app.app.config, "SECRET_KEY", "teste")
 
     s = fabrica()
@@ -1754,3 +1756,114 @@ def test_coordenador_herda_o_setor_dos_supervisores_tambem_nos_indiretos(Sessao)
     s.commit()
     s.close()
     assert cliente(4).get("/api/indiretos").get_json()["pode_alterar"]["setores"] == ["GOMAN"]
+
+
+# ------------------------------------------------------------
+# Integração: base-resumo em JSON para o módulo Horas Extras (só leitura, com chave)
+# ------------------------------------------------------------
+
+CHAVE_INTEGRACAO = "chave-de-teste-123"
+
+
+def chamar_integracao(monkeypatch, chave=CHAVE_INTEGRACAO, configurada=CHAVE_INTEGRACAO):
+    if configurada is None:
+        monkeypatch.delenv("INTEGRACAO_TOKEN", raising=False)
+    else:
+        monkeypatch.setenv("INTEGRACAO_TOKEN", configurada)
+    cabecalhos = {"Authorization": f"Bearer {chave}"} if chave else {}
+    return modulo_app.app.test_client().get("/api/integracao/base-resumo", headers=cabecalhos)
+
+
+def linhas_da_integracao(monkeypatch):
+    r = chamar_integracao(monkeypatch)
+    assert r.status_code == 200, r.get_json()
+    return {l["chapa"]: l for l in r.get_json()["linhas"]}
+
+
+def test_integracao_sem_chave_configurada_fica_desligada(Sessao, monkeypatch):
+    assert chamar_integracao(monkeypatch, configurada=None).status_code == 503
+
+
+def test_integracao_recusa_chave_errada_ou_ausente(Sessao, monkeypatch):
+    assert chamar_integracao(monkeypatch, chave="outra").status_code == 401
+    assert chamar_integracao(monkeypatch, chave="").status_code == 401
+
+
+def test_integracao_nao_aceita_o_login_de_usuario(Sessao, monkeypatch):
+    # administrador logado, mas sem a chave: nao basta
+    monkeypatch.setenv("INTEGRACAO_TOKEN", CHAVE_INTEGRACAO)
+    assert cliente(1).get("/api/integracao/base-resumo").status_code == 401
+
+
+def test_integracao_traz_o_grupo_de_cada_chapa(Sessao, monkeypatch):
+    linhas = linhas_da_integracao(monkeypatch)
+    assert linhas["10"]["grupo"] == "Alocado"
+    assert linhas["30"]["grupo"] == "Alocado"
+    assert linhas["40"]["grupo"] == "Não alocado"      # direto sem vaga
+    assert linhas["60"]["grupo"] == "Sem vínculo"      # indireto fora da tela de Indiretos
+
+
+def test_integracao_alocado_traz_equipe_vaga_e_responsaveis(Sessao, monkeypatch):
+    s = Sessao()
+    s.query(ComposicaoEquipe).filter_by(id=1).update(
+        {"SETOR": "GOMAN", "SUPERVISOR": "SUP UM", "COORDENADOR": "COORD UM"}
+    )
+    s.commit()
+    s.close()
+    ana = linhas_da_integracao(monkeypatch)["10"]
+    assert (ana["base"], ana["equipe"], ana["funcao_vaga"], ana["vaga"]) == ("BACABAL", "BCB-01", "ELETRICISTA", "PADRÃO")
+    assert (ana["setor"], ana["supervisor"], ana["coordenador"]) == ("GOMAN", "SUP UM", "COORD UM")
+    assert ana["tipo_equipe"] == "CONSTRUÇÃO"
+
+
+def test_integracao_vaga_de_equipe_extra_vai_como_extra(Sessao, monkeypatch):
+    cliente(1).put(f"/api/equipes/{equipe_bacabal(Sessao)}", json={"base": "BACABAL", "prefixo": "BCB-01", "extra": True})
+    assert linhas_da_integracao(monkeypatch)["10"]["vaga"] == "EXTRA"
+
+
+def test_integracao_indireto_alocado_traz_setor_responsavel_e_chefe(Sessao, monkeypatch):
+    indireto_com_equipe(Sessao)
+    s = Sessao()
+    s.query(Colaborador).filter_by(CHAPA="70").update({"TIPO_FUNÇÃO": "INDIRETO"})
+    s.commit()
+    s.close()
+    linhas = linhas_da_integracao(monkeypatch)
+    assert linhas["71"]["grupo"] == "Indireto"
+    assert linhas["71"]["setor"] == "FROTA" and linhas["71"]["chapa_chefe"] == "70"
+    assert linhas["71"]["chapa_responsavel"] == "70" and linhas["71"]["responsavel"] == "FABIO CHEFE"
+
+
+def test_integracao_fora_de_operacao_vai_so_como_marca_sem_motivo(Sessao, monkeypatch):
+    s = Sessao()
+    s.query(Colaborador).filter_by(CHAPA="50").update({
+        "DATA_DESLIGAMENTO": __import__("datetime").date(2026, 12, 1),
+    })
+    s.commit()
+    s.close()
+    linhas = linhas_da_integracao(monkeypatch)
+    assert linhas["50"]["fora_operacao"] == "FORA DE OPERAÇÃO"
+    assert "fora_operacao" not in linhas["10"]
+    # nada do motivo sai: nem justificativa, nem data, nem quem registrou, nem o tipo
+    # o nome da pessoa de teste ("DITO AFASTADO") não conta como vazamento
+    texto = str(linhas["50"]).lower().replace("dito afastado", "")
+    for proibido in ("licença", "alguem", "justificativa", "desligamento", "afastado", "2026-12-01", "01/12/2026"):
+        assert proibido not in texto, proibido
+    for campo in ("justificativa", "justificado_por", "data_justificativa", "desligamento", "afastado"):
+        assert campo not in linhas["50"]
+
+
+def test_integracao_nao_leva_a_observacao_do_colaborador(Sessao, monkeypatch):
+    # texto livre do Banco de Dados: costuma trazer o motivo do afastamento (inclusive saude)
+    s = Sessao()
+    s.query(Colaborador).filter_by(CHAPA="10").update({"OBSERVACAO": "AFASTADO - ATESTADO MEDICO"})
+    s.commit()
+    s.close()
+    ana = linhas_da_integracao(monkeypatch)["10"]
+    assert "observacao" not in ana
+    assert "atestado" not in str(ana).lower()
+
+
+def test_integracao_nao_exige_escopo_traz_todas_as_bases(Sessao, monkeypatch):
+    linhas = linhas_da_integracao(monkeypatch)
+    assert {linhas[c]["base"] for c in ("10", "30")} == {"BACABAL", "PEDREIRAS"}
+    assert len(linhas) == 5      # cadastro inteiro: 10, 30, 40, 50, 60

@@ -54,6 +54,11 @@ from indiretos import bp as bp_indiretos, setores_de_indiretos, subsetor_efetivo
 
 app.register_blueprint(bp_indiretos)
 
+# integração de leitura com outros sistemas (chave própria, sem login de usuário)
+from integracao import bp as bp_integracao  # noqa: E402
+
+app.register_blueprint(bp_integracao)
+
 # Assina o cookie de sessao. Sem um valor fixo no .env, todo reinicio do
 # servidor derruba quem estava logado — por isso o aviso em vez do silencio.
 SECRET_KEY = os.getenv("SECRET_KEY")
@@ -244,6 +249,8 @@ ROTAS_LIVRES = {
     "obter_sessao",
     "status",
     "solicitar_cadastro",
+    # se autentica sozinha, pela chave da integracao (ver integracao.py)
+    "integracao.base_resumo",
 }
 
 
