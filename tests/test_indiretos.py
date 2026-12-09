@@ -771,3 +771,44 @@ def test_aplicar_com_chefe_imediato_nao_altera_o_responsavel_do_topo(sessao, mon
     todas = alocacoes_por_chapa(sessao)
     assert todas["100"].RESPONSAVEL_CHAPA == "900"
     assert indiretos.topo_do_setor(todas, "100") == "900"
+
+
+def planilha_com_gerente(linhas):
+    """Como planilha(), com as colunas opcionais de gerente do setor."""
+    colunas = ["SETOR", "BASE", "CHAPA RESPONSÁVEL", "CHAPA INDIRETO", "CHAPA GERENTE"]
+    arquivo = io.BytesIO()
+    with pd.ExcelWriter(arquivo, engine="openpyxl") as writer:
+        pd.DataFrame(linhas, columns=colunas).to_excel(writer, index=False, sheet_name="Alocação")
+    arquivo.seek(0)
+    return arquivo
+
+
+def test_gerente_do_setor_pela_planilha_exige_gerente_na_gerencia(sessao):
+    # CHEFE UM (900) ainda nao esta na Gerencia
+    plano = indiretos.analisar_planilha_indiretos(planilha_com_gerente([
+        {"SETOR": "ALMOXARIFADO", "BASE": "BCB", "CHAPA RESPONSÁVEL": 900, "CHAPA INDIRETO": 100, "CHAPA GERENTE": 900},
+    ]), sessao)
+    assert any("não está na Gerência" in e["erro"] for e in plano["erros"])
+
+
+def test_gerente_do_setor_pela_planilha_entra_no_plano_e_planilha_sem_a_coluna_nao_mexe(sessao, monkeypatch):
+    monkeypatch.setattr(indiretos, "quem_esta_logado", lambda: "T")
+    sessao.add(AlocacaoIndireto(CHAPA="900", SETOR=indiretos.SETOR_GERENCIA, BASE="GERAL", RESPONSAVEL_CHAPA="900"))
+    sessao.commit()
+    plano = indiretos.analisar_planilha_indiretos(planilha_com_gerente([
+        {"SETOR": "ALMOXARIFADO", "BASE": "BCB", "CHAPA RESPONSÁVEL": 901, "CHAPA INDIRETO": 100, "CHAPA GERENTE": 900},
+        {"SETOR": "ALMOXARIFADO", "BASE": "BCB", "CHAPA RESPONSÁVEL": 901, "CHAPA INDIRETO": 101, "CHAPA GERENTE": 900},
+    ]), sessao)
+    assert not plano["erros"]
+    assert [(g["setor"], g["gerente_chapa"]) for g in plano["gerentes"]] == [("ALMOXARIFADO", "900")]
+
+    indiretos.gravar_plano(sessao, plano)
+    sessao.commit()
+    # gravado: a mesma planilha nao tem mais nada a mudar
+    de_novo = indiretos.analisar_planilha_indiretos(planilha_com_gerente([
+        {"SETOR": "ALMOXARIFADO", "BASE": "BCB", "CHAPA RESPONSÁVEL": 901, "CHAPA INDIRETO": 100, "CHAPA GERENTE": 900},
+    ]), sessao)
+    assert de_novo["gerentes"] == []
+    # planilha sem a coluna de gerente nao mexe nos gerentes
+    sem_coluna = indiretos.analisar_planilha_indiretos(planilha([linha(setor="ALMOXARIFADO", chapa=100, resp=901)]), sessao)
+    assert sem_coluna["gerentes"] == []

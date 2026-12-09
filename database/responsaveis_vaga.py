@@ -27,6 +27,7 @@ from database.models import ComposicaoEquipe, Usuario
 CAMPOS = (
     ("SUPERVISOR", "SUPERVISOR_ID", ("SUPERVISOR",)),
     ("COORDENADOR", "COORDENADOR_ID", ("COORDENADOR", "GERENTE")),
+    ("GERENTE", "GERENTE_ID", ("GERENTE",)),
 )
 
 
@@ -62,7 +63,7 @@ def _antes_de_gravar(session, _contexto, _instancias):
     vagas = [
         objeto for objeto in list(session.new) + list(session.dirty)
         if isinstance(objeto, ComposicaoEquipe)
-        and (objeto in session.new or _mudou(objeto, "SUPERVISOR", "COORDENADOR"))
+        and (objeto in session.new or _mudou(objeto, "SUPERVISOR", "COORDENADOR", "GERENTE"))
     ]
     contas_mexidas = [
         objeto for objeto in list(session.new) + list(session.dirty) + list(session.deleted)

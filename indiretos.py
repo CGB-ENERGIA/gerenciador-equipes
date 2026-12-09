@@ -71,6 +71,10 @@ COL_NOME_IMEDIATO = "NOME CHEFE IMEDIATO"
 SENTINELAS_DE_FORMULA = {"NOME NÃO ENCONTRADO", "CHAPA NÃO ENCONTRADA"}
 COL_OBSERVACAO = "OBSERVAÇÃO"
 COL_SUBSETOR = "SUBSETOR"
+# gerente do SETOR (quem está acima dele no organograma geral): coluna opcional,
+# no fim da planilha. Planilha sem ela não mexe nos gerentes de ninguém
+COL_NOME_GERENTE = "NOME GERENTE"
+COL_GERENTE = "CHAPA GERENTE"
 # função prevista da vaga (BID). Coluna opcional: planilha sem ela não mexe
 # no BID de ninguém
 COL_FUNCAO_BID = "FUNÇÃO (BID)"
@@ -84,6 +88,7 @@ COLUNAS_PLANILHA = (
     COL_NOME_RESPONSAVEL, COL_RESPONSAVEL,
     COL_NOME_IMEDIATO, COL_IMEDIATO,
     COL_OBSERVACAO, COL_SUBSETOR,
+    COL_NOME_GERENTE, COL_GERENTE,
 )
 LINHAS_EXTRAS_PLANILHA = 600
 
@@ -813,12 +818,18 @@ def montar_planilha_indiretos(session):
 
     # colunas: A SETOR | B FUNÇÃO (BID) | C NOME INDIRETO | D CHAPA INDIRETO |
     # E FUNÇÃO INDIRETO | F BASE | G NOME RESPONSÁVEL | H CHAPA RESPONSÁVEL |
-    # I NOME CHEFE IMEDIATO | J CHAPA CHEFE IMEDIATO | K OBSERVAÇÃO | L SUBSETOR
+    # I NOME CHEFE IMEDIATO | J CHAPA CHEFE IMEDIATO | K OBSERVAÇÃO | L SUBSETOR |
+    # M NOME GERENTE | N CHAPA GERENTE
     # (nome e base preenchem; as chapas e a função vêm por fórmula)
-    preencher = {1, 2, 3, 6, 7, 9, 11, 12}
+    preencher = {1, 2, 3, 6, 7, 9, 11, 12, 13}
     ultima = len(linhas) + LINHAS_EXTRAS_PLANILHA + 1
     nomes = {c.CHAPA: c.NOME or "" for c in colaboradores}
     todas = {a.CHAPA: a for a in session.query(AlocacaoIndireto).all()}
+    # gerente do setor inteiro (a ligação sem responsável específico)
+    gerente_do_setor = {
+        v.SETOR: v.GERENTE_CHAPA
+        for v in session.query(SetorGerencia).all() if not v.RESPONSAVEL_CHAPA and not v.APOIO
+    }
 
     def busca(celula, coluna):
         # nome (digitado) -> dado do cadastro, procurando na aba Colaboradores
@@ -830,6 +841,9 @@ def montar_planilha_indiretos(session):
     for n, (setor, funcao_bid, alocacao) in enumerate(linhas, start=2):
         aba.cell(row=n, column=1, value=setor)
         aba.cell(row=n, column=2, value=funcao_bid)
+        chapa_gerente = gerente_do_setor.get(setor)
+        if chapa_gerente:
+            aba.cell(row=n, column=13, value=nomes.get(chapa_gerente, chapa_gerente))
         if alocacao:
             topo = topo_do_setor(todas, alocacao.CHAPA)
             imediato = alocacao.RESPONSAVEL_CHAPA or ""
@@ -850,14 +864,15 @@ def montar_planilha_indiretos(session):
             celula.border = estilo.BORDA
             celula.font = Font(name=estilo.FONTE, size=10, color="0000FF" if c in preencher else "000000")
             celula.fill = estilo.FUNDO_PREENCHER if c in preencher else estilo.FUNDO_CONSULTA
-        for c in (4, 8, 10):
+        for c in (4, 8, 10, 14):
             aba.cell(row=n, column=c).number_format = "@"
         aba.cell(row=n, column=4, value=busca(f"C{n}", "A"))
         aba.cell(row=n, column=5, value=busca(f"C{n}", "C"))
         aba.cell(row=n, column=8, value=busca(f"G{n}", "A"))
         aba.cell(row=n, column=10, value=busca(f"I{n}", "A"))
+        aba.cell(row=n, column=14, value=busca(f"M{n}", "A"))
 
-    larguras = (24, 34, 34, 15, 30, 10, 34, 18, 34, 18, 28, 16)
+    larguras = (24, 34, 34, 15, 30, 10, 34, 18, 34, 18, 28, 16, 34, 18)
     for c, (titulo, largura) in enumerate(zip(COLUNAS_PLANILHA, larguras), start=1):
         celula = aba.cell(row=1, column=c)
         celula.font, celula.fill, celula.border = estilo.FONTE_CABECALHO, estilo.FUNDO_CABECALHO, estilo.BORDA
@@ -1066,6 +1081,55 @@ def _pessoa_da_linha(linha, colunas, col_chapa, col_nome, colaboradores, por_nom
     return achados[0], None
 
 
+def _analisar_gerentes_dos_setores(df, colunas, session, colaboradores, por_nome, atuais, mudancas, plano):
+    """Gerente de cada setor pela planilha (colunas NOME GERENTE / CHAPA
+    GERENTE, opcionais): o setor inteiro passa a ficar abaixo dele no
+    organograma geral. Só entra no plano o que difere do que já está gravado;
+    o gerente precisa estar na Gerência (hoje ou pela própria planilha)."""
+    if not colunas & {COL_GERENTE, COL_NOME_GERENTE}:
+        return
+    setor_final = {c: a.SETOR for c, a in atuais.items()}
+    setor_final.update({item["chapa"]: item["setor"] for item in mudancas})
+    atuais_ligacoes = {
+        v.SETOR: v.GERENTE_CHAPA
+        for v in session.query(SetorGerencia).all() if not v.RESPONSAVEL_CHAPA
+    }
+    pedidos = {}
+    for indice, linha in df.iterrows():
+        numero = int(indice) + 2
+        setor = texto_padrao(linha.get(COL_SETOR))
+        gerente, problema = _pessoa_da_linha(
+            linha, colunas, COL_GERENTE, COL_NOME_GERENTE, colaboradores, por_nome, "Gerente"
+        )
+        if problema:
+            plano["erros"].append({"linha": numero, "chapa": "—", "erro": problema})
+            continue
+        if not setor or not gerente:
+            continue
+        if setor_final.get(gerente) != SETOR_GERENCIA:
+            nome = colaboradores[gerente].NOME if gerente in colaboradores else gerente
+            plano["erros"].append({
+                "linha": numero, "chapa": gerente,
+                "erro": f"Gerente: {nome} não está na Gerência. Aloque-o na Gerência antes.",
+            })
+            continue
+        if pedidos.setdefault(setor, gerente) != gerente:
+            plano["erros"].append({
+                "linha": numero, "chapa": gerente,
+                "erro": f"O setor {setor} aparece com mais de um gerente na planilha.",
+            })
+    for setor, gerente in sorted(pedidos.items()):
+        if atuais_ligacoes.get(setor) == gerente:
+            continue
+        antigo = colaboradores.get(atuais_ligacoes.get(setor))
+        plano["gerentes"].append({
+            "setor": setor,
+            "gerente_chapa": gerente,
+            "gerente_nome": colaboradores[gerente].NOME if gerente in colaboradores else gerente,
+            "antes": antigo.NOME if antigo else "",
+        })
+
+
 def analisar_planilha_indiretos(arquivo, session):
     """Monta o plano sem gravar nada: alocar (novos), mover (setor ou base
     mudou), atualizar (só responsável/observação/subsetor mudou), sem mudança e
@@ -1087,7 +1151,7 @@ def analisar_planilha_indiretos(arquivo, session):
         por_nome.setdefault(_chave_do_nome(c.NOME), []).append(c.CHAPA)
     atuais = {a.CHAPA: a for a in session.query(AlocacaoIndireto).all()}
 
-    plano = {"alocar": [], "mover": [], "atualizar": [], "sem_mudanca": 0, "erros": []}
+    plano = {"alocar": [], "mover": [], "atualizar": [], "gerentes": [], "sem_mudanca": 0, "erros": []}
     vagas_por_setor = {}
     if tem_bid:
         plano["_vagas_por_setor"] = vagas_por_setor
@@ -1218,6 +1282,7 @@ def analisar_planilha_indiretos(arquivo, session):
         except OrganogramaInvalido as erro:
             plano["erros"].append({"linha": item["linha"], "chapa": item["chapa"], "erro": str(erro)})
 
+    _analisar_gerentes_dos_setores(df, colunas, session, colaboradores, por_nome, atuais, mudancas, plano)
     return plano
 
 
@@ -1255,6 +1320,17 @@ def gravar_plano(session, plano):
         alocacao.SUBSETOR = item["subsetor"]
         alocacao.ALOCADO_POR = quem
         alocacao.ALOCADO_EM = agora
+    session.flush()
+
+    for item in plano.get("gerentes") or []:
+        ligacao = session.get(SetorGerencia, (item["setor"], ""))
+        if not ligacao:
+            ligacao = SetorGerencia(SETOR=item["setor"], RESPONSAVEL_CHAPA="")
+            session.add(ligacao)
+        ligacao.GERENTE_CHAPA = item["gerente_chapa"]
+        ligacao.APOIO = False
+        ligacao.ALOCADO_POR = quem
+        ligacao.ALOCADO_EM = agora
     session.flush()
 
     vagas, sem_mudanca = [], 0
@@ -1323,6 +1399,7 @@ def aplicar_planilha_indiretos():
             "alocados": len(plano["alocar"]),
             "movidos": len(plano["mover"]),
             "atualizados": len(plano["atualizar"]),
+            "gerentes": len(plano["gerentes"]),
             "sem_mudanca": plano["sem_mudanca"],
             "vagas": vagas,
             "vagas_sem_mudanca": sem_mudanca,

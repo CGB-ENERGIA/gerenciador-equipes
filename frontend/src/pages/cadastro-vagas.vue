@@ -482,14 +482,20 @@
                           @filter="(termo, atualizar) => filtrarContas('COORDENADOR', termo, atualizar)"
                         />
                       </div>
-                      <div v-if="disciplina.gerente" class="col-12 col-sm-4">
-                        <q-input
-                          :model-value="disciplina.gerente"
+                      <div class="col-12 col-sm-4">
+                        <q-select
+                          v-model="disciplina.gerente"
                           outlined
                           dense
-                          readonly
+                          clearable
+                          use-input
+                          fill-input
+                          hide-selected
+                          input-debounce="0"
                           label="Gerente"
-                          hint="Definido pela hierarquia do coordenador"
+                          :options="contasFiltradas"
+                          :hint="disciplina.gerente ? (semConta('GERENTE', disciplina.gerente) ? 'Nome antigo, sem conta no sistema: escolha a conta' : '') : (disciplina.gerenteEfetivo ? `Em branco: vale ${disciplina.gerenteEfetivo} (hierarquia do coordenador)` : 'Em branco: vale o gerente do coordenador')"
+                          @filter="(termo, atualizar) => filtrarContas('GERENTE', termo, atualizar)"
                         />
                       </div>
                     </div>
@@ -672,6 +678,20 @@
             :options="contasFiltradas"
             :hint="semConta('COORDENADOR', massa.coordenador) ? 'Nome antigo, sem conta no sistema: escolha a conta' : ''"
             @filter="(termo, atualizar) => filtrarContas('COORDENADOR', termo, atualizar)"
+          />
+          <q-select
+            v-model="massa.gerente"
+            outlined
+            dense
+            clearable
+            use-input
+            fill-input
+            hide-selected
+            input-debounce="0"
+            label="Gerente"
+            :options="contasFiltradas"
+            :hint="semConta('GERENTE', massa.gerente) ? 'Nome antigo, sem conta no sistema: escolha a conta' : ''"
+            @filter="(termo, atualizar) => filtrarContas('GERENTE', termo, atualizar)"
           />
         </q-card-section>
 
@@ -1322,7 +1342,7 @@ const contasFiltradas = ref([])
 const contasResponsaveis = ref([])
 
 // o coordenador da vaga pode ser um Gerente (equipe que responde direto a ele)
-const NIVEIS_ACEITOS = { SUPERVISOR: ['SUPERVISOR'], COORDENADOR: ['COORDENADOR', 'GERENTE'] }
+const NIVEIS_ACEITOS = { SUPERVISOR: ['SUPERVISOR'], COORDENADOR: ['COORDENADOR', 'GERENTE'], GERENTE: ['GERENTE'] }
 
 function nomesDasContas(campo) {
   return contasResponsaveis.value
@@ -1432,6 +1452,8 @@ function novaDisciplina(tipo = 'CONSTRUÇÃO') {
     setor: null,
     supervisor: '',
     coordenador: '',
+    gerente: '',
+    gerenteEfetivo: '',
     funcoes: [novaLinhaFuncao()]
   }
 }
@@ -1447,7 +1469,8 @@ function disciplinasDaEquipe(equipe) {
         setor: vaga.setor || null,
         supervisor: vaga.supervisor || '',
         coordenador: vaga.coordenador || '',
-        gerente: vaga.gerente || '',
+        gerente: vaga.gerente_definido || '',
+        gerenteEfetivo: vaga.gerente || '',
         porFuncao: new Map()
       })
     }
@@ -1684,7 +1707,8 @@ function vagasParaEnviar() {
     const responsaveis = {
       setor: disciplina.setor || '',
       supervisor: (disciplina.supervisor || '').trim(),
-      coordenador: (disciplina.coordenador || '').trim()
+      coordenador: (disciplina.coordenador || '').trim(),
+      gerente: (disciplina.gerente || '').trim()
     }
     for (const linha of disciplina.funcoes) {
       const funcao = linha.funcao.trim().toUpperCase()
@@ -1884,10 +1908,10 @@ async function removerEquipeAberta() {
 
 const dialogSelecionadas = ref(false)
 const salvandoMassa = ref(false)
-const massa = reactive({ setor: null, supervisor: '', coordenador: '' })
+const massa = reactive({ setor: null, supervisor: '', coordenador: '', gerente: '' })
 
 function abrirEdicaoSelecionadas() {
-  Object.assign(massa, { setor: null, supervisor: '', coordenador: '' })
+  Object.assign(massa, { setor: null, supervisor: '', coordenador: '', gerente: '' })
   dialogSelecionadas.value = true
 }
 
@@ -1895,9 +1919,10 @@ async function aplicarEdicaoSelecionadas() {
   const novo = {
     setor: massa.setor || '',
     supervisor: (massa.supervisor || '').trim(),
-    coordenador: (massa.coordenador || '').trim()
+    coordenador: (massa.coordenador || '').trim(),
+    gerente: (massa.gerente || '').trim()
   }
-  if (!novo.setor && !novo.supervisor && !novo.coordenador) {
+  if (!novo.setor && !novo.supervisor && !novo.coordenador && !novo.gerente) {
     dialogSelecionadas.value = false
     return
   }
@@ -1916,7 +1941,8 @@ async function aplicarEdicaoSelecionadas() {
           quantidade: linha.quantidade,
           setor: novo.setor || disciplina.setor || '',
           supervisor: novo.supervisor || disciplina.supervisor,
-          coordenador: novo.coordenador || disciplina.coordenador
+          coordenador: novo.coordenador || disciplina.coordenador,
+          gerente: novo.gerente || disciplina.gerente
         }))
       ),
       confirmar_remocoes: []

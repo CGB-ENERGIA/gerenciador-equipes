@@ -157,6 +157,10 @@ class ComposicaoEquipe(Base):
     # (preenchido sozinho: ver database/responsaveis_vaga.py) — migrations/024
     SUPERVISOR_ID = Column(Integer, ForeignKey("usuarios.id", ondelete="SET NULL"), nullable=True)
     COORDENADOR_ID = Column(Integer, ForeignKey("usuarios.id", ondelete="SET NULL"), nullable=True)
+    # gerente da disciplina (nome e conta), como supervisor e coordenador —
+    # migrations/030. Vazio = vale o gerente da hierarquia do coordenador
+    GERENTE = Column(String, nullable=True)
+    GERENTE_ID = Column(Integer, ForeignKey("usuarios.id", ondelete="SET NULL"), nullable=True)
 
     # None/"PADRAO" = vaga padrao (conta nas vagas da equipe/disciplina).
     # "EXTRA" = Folguista Extra: colaborador alocado sem aumentar a

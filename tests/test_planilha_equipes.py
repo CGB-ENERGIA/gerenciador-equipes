@@ -17,13 +17,14 @@ FIXAS = ["BASE", "PREFIXO", "TIPO EQUIPE", "SETOR", "SUPERVISOR", "COORDENADOR",
 
 class VagaFalsa:
     def __init__(self, id, funcao, tipo, setor=None, supervisor=None,
-                 coordenador=None, ocupada=False):
+                 coordenador=None, ocupada=False, gerente=None):
         self.id = id
         self.FUNÇÃO_ER = funcao
         self.ESTRUTURA = tipo
         self.SETOR = setor
         self.SUPERVISOR = supervisor
         self.COORDENADOR = coordenador
+        self.GERENTE = gerente
         self.membro = object() if ocupada else None
 
 

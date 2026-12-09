@@ -61,7 +61,7 @@ def test_gerente_da_vaga_sobe_a_hierarquia_a_partir_do_coordenador():
         3: ("SUP TRES", "SUPERVISOR", 2),
         4: ("COORD SEM GERENTE", "COORDENADOR", None),
     }
-    vaga = lambda coord, sup=None: SimpleNamespace(COORDENADOR_ID=coord, SUPERVISOR_ID=sup)
+    vaga = lambda coord, sup=None, gerente=None: SimpleNamespace(COORDENADOR_ID=coord, SUPERVISOR_ID=sup, GERENTE=gerente)
 
     assert aplicacao.gerente_da_vaga(vaga(2), hierarquia) == "GERENTE UM"
     assert aplicacao.gerente_da_vaga(vaga(1), hierarquia) == "GERENTE UM"       # o coordenador e o proprio gerente
@@ -69,3 +69,6 @@ def test_gerente_da_vaga_sobe_a_hierarquia_a_partir_do_coordenador():
     assert aplicacao.gerente_da_vaga(vaga(4), hierarquia) == ""                  # sem gerente acima
     assert aplicacao.gerente_da_vaga(vaga(None, None), hierarquia) == ""
     assert aplicacao.gerente_da_vaga(vaga(99), hierarquia) == ""                 # conta inexistente
+    # o gerente gravado na vaga (tela ou planilha) vale mais que a hierarquia
+    assert aplicacao.gerente_da_vaga(vaga(4, None, "OUTRO GERENTE"), hierarquia) == "OUTRO GERENTE"
+    assert aplicacao.gerente_da_vaga(vaga(2, None, "  "), hierarquia) == "GERENTE UM"

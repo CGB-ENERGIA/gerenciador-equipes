@@ -641,10 +641,13 @@ def mapa_hierarquia_usuarios(session):
 
 
 def gerente_da_vaga(composicao, hierarquia):
-    """Gerente da vaga: sobe a hierarquia de contas a partir do coordenador
+    """Gerente da vaga: o que foi gravado nela (tela ou planilha) e, sem isso,
+    o que vem da hierarquia. Pela hierarquia, sobe de contas a partir do coordenador
     (ou, sem conta de coordenador, do supervisor) até uma conta de nível
     Gerente. Se o próprio coordenador é Gerente, ele é o gerente. Vazio quando
     o responsável da vaga não tem conta ou não há Gerente acima."""
+    if (composicao.GERENTE or "").strip():
+        return composicao.GERENTE.strip()
     for conta_id in (composicao.COORDENADOR_ID, composicao.SUPERVISOR_ID):
         vistos = set()
         while conta_id and conta_id in hierarquia and conta_id not in vistos:
@@ -1533,6 +1536,7 @@ def obter_equipes():
                     "supervisor_id": composicao.SUPERVISOR_ID,
                     "coordenador_id": composicao.COORDENADOR_ID,
                     "gerente": gerente_da_vaga(composicao, hierarquia_vagas),
+                    "gerente_definido": composicao.GERENTE or "",
                     "eh_extra": eh_extra(composicao),
                     "ocupada": colaborador is not None,
                     "colaborador": {
@@ -1654,7 +1658,7 @@ def criar_equipe():
 
 
 def responsaveis_por_tipo(vagas, padrao):
-    """Setor, supervisor e coordenador de cada disciplina, para a planilha
+    """Setor, supervisor, coordenador e gerente de cada disciplina, para a planilha
     virtual de criar_equipe/atualizar_equipe e da edição em massa.
 
     São por equipe + disciplina: uma vaga do corpo que traz qualquer um dos
@@ -1662,12 +1666,12 @@ def responsaveis_por_tipo(vagas, padrao):
     equipe inteira, que é como a edição em massa manda)."""
     por_tipo = {}
     for vaga in vagas or []:
-        if not any(chave in vaga for chave in ("setor", "supervisor", "coordenador")):
+        if not any(chave in vaga for chave in ("setor", "supervisor", "coordenador", "gerente")):
             continue
         tipo = str(vaga.get("tipo", "")).strip().upper() or TIPO_EQUIPE_PADRAO
         por_tipo.setdefault(tipo, tuple(
             str(vaga.get(chave) or "").strip()
-            for chave in ("setor", "supervisor", "coordenador")
+            for chave in ("setor", "supervisor", "coordenador", "gerente")
         ))
     return lambda tipo: por_tipo.get(tipo, padrao)
 
@@ -1754,6 +1758,7 @@ def atualizar_equipe(equipe_id):
             setor = str(dados.get("setor", "")).strip() or None
             supervisor = str(dados.get("supervisor", "")).strip() or None
             coordenador = str(dados.get("coordenador", "")).strip() or None
+            gerente = str(dados.get("gerente", "")).strip() or None
 
             por_tipo = {}
             for vaga in dados.get("vagas") or []:
@@ -1769,11 +1774,11 @@ def atualizar_equipe(equipe_id):
                 return jsonify({"erro": "Informe ao menos uma vaga."}), 400
 
             responsaveis = responsaveis_por_tipo(
-                dados.get("vagas"), (setor or "", supervisor or "", coordenador or "")
+                dados.get("vagas"), (setor or "", supervisor or "", coordenador or "", gerente or "")
             )
             linhas = []
             for tipo, vagas_tipo in por_tipo.items():
-                setor_tipo, supervisor_tipo, coordenador_tipo = responsaveis(tipo)
+                setor_tipo, supervisor_tipo, coordenador_tipo, gerente_tipo = responsaveis(tipo)
                 linha = {
                     "BASE": equipe.BASE,
                     "PREFIXO": equipe.PREFIXO,
@@ -1781,6 +1786,7 @@ def atualizar_equipe(equipe_id):
                     COLUNA_SETOR: setor_tipo,
                     COLUNA_SUPERVISOR: supervisor_tipo,
                     COLUNA_COORDENADOR: coordenador_tipo,
+                    COLUNA_GERENTE: gerente_tipo,
                     "AÇÃO": "editar",
                 }
                 for funcao in funcoes:
@@ -1900,6 +1906,7 @@ def editar_equipes_em_massa():
             setor = str(item.get("setor", "")).strip()
             supervisor = str(item.get("supervisor", "")).strip()
             coordenador = str(item.get("coordenador", "")).strip()
+            gerente = str(item.get("gerente", "")).strip()
 
             por_tipo = {}
             for vaga in item.get("vagas") or []:
@@ -1928,9 +1935,9 @@ def editar_equipes_em_massa():
             equipe.BASE = base
             equipe.PREFIXO = prefixo
 
-            responsaveis = responsaveis_por_tipo(item.get("vagas"), (setor, supervisor, coordenador))
+            responsaveis = responsaveis_por_tipo(item.get("vagas"), (setor, supervisor, coordenador, gerente))
             for tipo, vagas_tipo in por_tipo.items():
-                setor_tipo, supervisor_tipo, coordenador_tipo = responsaveis(tipo)
+                setor_tipo, supervisor_tipo, coordenador_tipo, gerente_tipo = responsaveis(tipo)
                 linha = {
                     "BASE": base,
                     "PREFIXO": prefixo,
@@ -1938,6 +1945,7 @@ def editar_equipes_em_massa():
                     COLUNA_SETOR: setor_tipo,
                     COLUNA_SUPERVISOR: supervisor_tipo,
                     COLUNA_COORDENADOR: coordenador_tipo,
+                    COLUNA_GERENTE: gerente_tipo,
                     "AÇÃO": "editar",
                 }
                 for funcao, quantidade in vagas_tipo.items():
@@ -2098,6 +2106,7 @@ COLUNA_TIPO_EQUIPE = "TIPO EQUIPE"
 COLUNA_SETOR = "SETOR"
 COLUNA_SUPERVISOR = "SUPERVISOR"
 COLUNA_COORDENADOR = "COORDENADOR"
+COLUNA_GERENTE = "GERENTE"
 COLUNAS_FIXAS_PLANILHA = (
     "BASE",
     "PREFIXO",
@@ -2105,6 +2114,7 @@ COLUNAS_FIXAS_PLANILHA = (
     COLUNA_SETOR,
     COLUNA_SUPERVISOR,
     COLUNA_COORDENADOR,
+    COLUNA_GERENTE,
     "AÇÃO",
 )
 COLUNAS_OBRIGATORIAS_PLANILHA = ("BASE", "PREFIXO", "AÇÃO")
@@ -2234,6 +2244,7 @@ def montar_planilha_equipes(session):
     )
 
     linhas = []
+    hierarquia_planilha = mapa_hierarquia_usuarios(session)
     for equipe in equipes:
         # uma linha por disciplina: a equipe Folguista pode ter vagas de
         # construcao e de poda ao mesmo tempo, e cada uma vira uma linha.
@@ -2253,6 +2264,7 @@ def montar_planilha_equipes(session):
                 "setor": composicao.SETOR or "",
                 "supervisor": composicao.SUPERVISOR or "",
                 "coordenador": composicao.COORDENADOR or "",
+                "gerente": gerente_da_vaga(composicao, hierarquia_planilha),
             })
 
         for tipo in sorted(por_tipo):
@@ -2264,6 +2276,7 @@ def montar_planilha_equipes(session):
                 COLUNA_SETOR: metadados.get("setor", ""),
                 COLUNA_SUPERVISOR: metadados.get("supervisor", ""),
                 COLUNA_COORDENADOR: metadados.get("coordenador", ""),
+                COLUNA_GERENTE: metadados.get("gerente", ""),
                 "AÇÃO": "editar",
             }
             for funcao in funcoes:
@@ -2418,6 +2431,7 @@ def aplicar_mudancas_equipe(session, equipe_id, mudancas):
                     SETOR=mudanca.get("setor"),
                     SUPERVISOR=mudanca.get("supervisor"),
                     COORDENADOR=mudanca.get("coordenador"),
+                    GERENTE=mudanca.get("gerente"),
                 ))
             continue
 
@@ -2437,10 +2451,12 @@ def aplicar_mudancas_equipe(session, equipe_id, mudancas):
                 composicao.SETOR = mudanca.get("setor")
                 composicao.SUPERVISOR = mudanca.get("supervisor")
                 composicao.COORDENADOR = mudanca.get("coordenador")
+                composicao.GERENTE = mudanca.get("gerente")
             elif "atualizar_metadados" in mudanca:
                 composicao.SETOR = mudanca.get("setor")
                 composicao.SUPERVISOR = mudanca.get("supervisor")
                 composicao.COORDENADOR = mudanca.get("coordenador")
+                composicao.GERENTE = mudanca.get("gerente")
             elif not composicao.membro:
                 session.delete(composicao)
 
@@ -2519,6 +2535,9 @@ def analisar_planilha_equipes(arquivo, session):
         coordenador = (
             texto_ou_none(linha[colunas[COLUNA_COORDENADOR]]) if COLUNA_COORDENADOR in colunas else None
         )
+        gerente = (
+            texto_ou_none(linha[colunas[COLUNA_GERENTE]]) if COLUNA_GERENTE in colunas else None
+        )
 
         if not base and not prefixo and not acao:
             continue
@@ -2586,6 +2605,9 @@ def analisar_planilha_equipes(arquivo, session):
             "setor": setor,
             "supervisor": supervisor,
             "coordenador": coordenador,
+            "gerente": gerente,
+            # planilha antiga, sem a coluna GERENTE: o gerente gravado fica
+            "tem_gerente": COLUNA_GERENTE in colunas,
         })
 
     # ---------- 2. resolve equipe por equipe ----------
@@ -2664,6 +2686,7 @@ def analisar_planilha_equipes(arquivo, session):
                     "setor": l["setor"],
                     "supervisor": l["supervisor"],
                     "coordenador": l["coordenador"],
+                    "gerente": l["gerente"],
                 })
             continue
 
@@ -2691,8 +2714,19 @@ def analisar_planilha_equipes(arquivo, session):
         # SETOR/SUPERVISOR/COORDENADOR desejados por disciplina, para anexar
         # nas vagas criadas/retipadas e para detectar troca de responsavel
         # sem mudanca de quantidade
+        def gerente_gravado(tipo):
+            for (tipo_atual, _funcao), vagas_atuais in atual.items():
+                if tipo_atual == tipo:
+                    for vaga_atual in vagas_atuais:
+                        if (vaga_atual.GERENTE or "").strip():
+                            return vaga_atual.GERENTE
+            return None
+
         metadados_por_tipo = {
-            l["tipo"]: {"setor": l["setor"], "supervisor": l["supervisor"], "coordenador": l["coordenador"]}
+            l["tipo"]: {
+                "setor": l["setor"], "supervisor": l["supervisor"], "coordenador": l["coordenador"],
+                "gerente": l["gerente"] if l.get("tem_gerente") else gerente_gravado(l["tipo"]),
+            }
             for l in mantidas
         }
 
@@ -2736,6 +2770,7 @@ def analisar_planilha_equipes(arquivo, session):
                     (c.SETOR or None) != desejados["setor"]
                     or (c.SUPERVISOR or None) != desejados["supervisor"]
                     or (c.COORDENADOR or None) != desejados["coordenador"]
+                    or (c.GERENTE or None) != desejados["gerente"]
                     for c in permanecem
                 )
                 if precisa:
@@ -2762,7 +2797,7 @@ def analisar_planilha_equipes(arquivo, session):
                     "para": tipo_falta,
                     "ids": ids,
                     **metadados_por_tipo.get(
-                        tipo_falta, {"setor": None, "supervisor": None, "coordenador": None}
+                        tipo_falta, {"setor": None, "supervisor": None, "coordenador": None, "gerente": None}
                     ),
                 })
                 del livres[:movidas]
@@ -2780,7 +2815,7 @@ def analisar_planilha_equipes(arquivo, session):
                 "adicionar": quantidade,
                 "tipo": tipo_chave,
                 **metadados_por_tipo.get(
-                    tipo_chave, {"setor": None, "supervisor": None, "coordenador": None}
+                    tipo_chave, {"setor": None, "supervisor": None, "coordenador": None, "gerente": None}
                 ),
             })
 
@@ -2858,7 +2893,7 @@ def baixar_planilha_equipes():
                     ("AÇÃO", "criar = equipe nova · editar = muda uma equipe que já existe · excluir = apaga a equipe. As linhas já vêm com \"editar\": se nada mudar nelas, são ignoradas. Linha com AÇÃO em branco também é ignorada."),
                     ("BASE e PREFIXO", "Identificam a equipe. Para editar ou excluir, mantenha exatamente como vieram no arquivo."),
                     ("TIPO EQUIPE", "A disciplina da linha (CONSTRUÇÃO, PODA...). A mesma equipe pode ter várias linhas, uma por disciplina; cada linha só pode aparecer uma vez."),
-                    ("SETOR, SUPERVISOR, COORDENADOR", "Responsáveis daquela disciplina na equipe. Valem para todas as vagas dela."),
+                    ("SETOR, SUPERVISOR, COORDENADOR, GERENTE", "Responsáveis daquela disciplina na equipe. Valem para todas as vagas dela. GERENTE: nome do gerente (conta de nível Gerente); em branco, vale o gerente da hierarquia do coordenador."),
                     ("Colunas de função", "Cada coluna depois de AÇÃO é uma função (ELETRICISTA, ENCARREGADO...) com a QUANTIDADE de vagas, em número inteiro. Para uma função nova, acrescente uma coluna com o nome dela em maiúsculas."),
                     ("Vagas ocupadas", "Diminuir a quantidade nunca apaga uma vaga que tem alguém alocado: a prévia avisa e pede para liberar antes."),
                     ("Antes de aplicar", "Envie o arquivo na tela de Vagas: o sistema mostra uma prévia do que muda e só grava quando você confirmar."),
@@ -2946,6 +2981,7 @@ def aplicar_planilha_equipes():
                         SETOR=item.get("setor"),
                         SUPERVISOR=item.get("supervisor"),
                         COORDENADOR=item.get("coordenador"),
+                        GERENTE=item.get("gerente"),
                     ))
 
         for item in plano["editar"]:
@@ -3004,6 +3040,7 @@ def criar_vaga():
     setor = str(dados.get("setor", "")).strip() or None
     supervisor = str(dados.get("supervisor", "")).strip() or None
     coordenador = str(dados.get("coordenador", "")).strip() or None
+    gerente = str(dados.get("gerente", "")).strip() or None
 
     if not equipe_id:
         return jsonify({"erro": "Equipe não informada."}), 400
@@ -3039,6 +3076,7 @@ def criar_vaga():
             setor = vaga_mesma_disciplina.SETOR
             supervisor = vaga_mesma_disciplina.SUPERVISOR
             coordenador = vaga_mesma_disciplina.COORDENADOR
+            gerente = vaga_mesma_disciplina.GERENTE
 
         vaga = ComposicaoEquipe(
             equipe_id=equipe_id,
@@ -3047,6 +3085,7 @@ def criar_vaga():
             SETOR=setor,
             SUPERVISOR=supervisor,
             COORDENADOR=coordenador,
+            GERENTE=gerente,
         )
         session.add(vaga)
         session.commit()
@@ -3628,6 +3667,7 @@ def adicionar_folguista_extra(equipe_id):
     # disciplina (TIPO EQUIPE) da vaga extra: e ela que a liga aos filtros de tipo
     tipo = str(dados.get("tipo", "")).strip().upper() or TIPO_EQUIPE_PADRAO
     coordenador_informado = str(dados.get("coordenador", "")).strip() or None
+    gerente_informado = str(dados.get("gerente", "")).strip() or None
     supervisor_informado = str(dados.get("supervisor", "")).strip() or None
     confirmar_transferencia = bool(dados.get("confirmar_transferencia"))
 
@@ -3712,8 +3752,10 @@ def adicionar_folguista_extra(equipe_id):
             modelo = vagas_irmas[0] if vagas_irmas else None
             if coordenador_informado or supervisor_informado:
                 coordenador_final, supervisor_final = coordenador_informado, supervisor_informado
+                gerente_final = gerente_informado
             else:
                 coordenador_final = modelo.COORDENADOR if modelo else None
+                gerente_final = gerente_informado or (modelo.GERENTE if modelo else None)
                 supervisor_final = modelo.SUPERVISOR if modelo else None
 
             composicao = ComposicaoEquipe(
@@ -3723,6 +3765,7 @@ def adicionar_folguista_extra(equipe_id):
                 SETOR=setor,
                 SUPERVISOR=supervisor_final,
                 COORDENADOR=coordenador_final,
+                GERENTE=gerente_final,
                 ORIGEM=ORIGEM_EXTRA,
             )
             session.add(composicao)

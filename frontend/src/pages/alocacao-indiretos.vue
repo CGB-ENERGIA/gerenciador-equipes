@@ -1457,6 +1457,9 @@
               <q-chip class="bg-orange-1" icon="edit">
                 {{ planilha.previa.atualizar.length }} a atualizar
               </q-chip>
+              <q-chip v-if="planilha.previa.gerentes?.length" class="bg-blue-1" icon="supervisor_account">
+                {{ planilha.previa.gerentes.length }} gerente(s) de setor
+              </q-chip>
               <q-chip icon="check">{{ planilha.previa.sem_mudanca }} sem mudança</q-chip>
               <q-chip v-if="planilha.previa.vagas?.length" class="chip-vaga-vazia" icon="event_seat">
                 BID: {{ planilha.previa.vagas.length }}
@@ -4443,6 +4446,11 @@ const mudancasPrevia = computed(() => {
     ...p.atualizar.map(i => ({
       ...i, tipo: 'u', icone: 'edit', cor: 'warning',
       texto: (i.mudancas || []).join(' · ')
+    })),
+    ...(p.gerentes || []).map(i => ({
+      chapa: i.gerente_chapa, nome: i.gerente_nome, tipo: `g${i.setor}`,
+      icone: 'supervisor_account', cor: 'primary',
+      texto: `gerente do setor ${i.setor}${i.antes ? ` (antes: ${i.antes})` : ''}`
     }))
   ]
 })
@@ -4466,7 +4474,7 @@ async function aplicarPlanilha() {
     const bid = r.vagas?.length
       ? `; BID de ${r.vagas.length} ${r.vagas.length === 1 ? 'setor atualizado' : 'setores atualizados'}`
       : ''
-    sucesso.value = `Planilha aplicada: ${r.alocados} alocados, ${r.movidos} movidos, ${r.atualizados} atualizados${bid}.`
+    sucesso.value = `Planilha aplicada: ${r.alocados} alocados, ${r.movidos} movidos, ${r.atualizados} atualizados${r.gerentes ? `, ${r.gerentes} gerente(s) de setor` : ''}${bid}.`
     planilha.aberto = false
     await carregar()
   } catch (e) {
