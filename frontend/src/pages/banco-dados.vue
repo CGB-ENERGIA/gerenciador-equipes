@@ -1229,8 +1229,8 @@
     <!-- ALOCAÇÃO EM MASSA POR PLANILHA -->
     <!-- ================================================== -->
 
-    <q-dialog v-model="dialogPlanilhaAlocacoes">
-      <q-card style="width: 480px; max-width: 92vw">
+    <q-dialog v-model="dialogPlanilhaAlocacoes" full-width>
+      <q-card style="width: 1100px; max-width: 96vw">
         <q-card-section class="row items-center">
           <div class="text-h6">Alocação em massa por planilha</div>
           <q-space />
@@ -3361,6 +3361,7 @@ body.body--dark .segmentado-situacao__item.ativo {
 
 .tabela-detalhe :deep(td) {
   font-size: 0.8rem;
+  white-space: normal;
 }
 
 .tabela-detalhe :deep(th.col-ordenavel) {
