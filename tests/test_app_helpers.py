@@ -49,3 +49,23 @@ def test_padronizar_funcao_agrupa_por_palavra(cadastro, categoria):
 def test_padronizar_funcao_ignora_vazio():
     assert padronizar_funcao(None) == ""
     assert padronizar_funcao("   ") == ""
+
+
+def test_gerente_da_vaga_sobe_a_hierarquia_a_partir_do_coordenador():
+    from types import SimpleNamespace
+    import app as aplicacao
+
+    hierarquia = {
+        1: ("GERENTE UM", "GERENTE", None),
+        2: ("COORD DOIS", "COORDENADOR", 1),
+        3: ("SUP TRES", "SUPERVISOR", 2),
+        4: ("COORD SEM GERENTE", "COORDENADOR", None),
+    }
+    vaga = lambda coord, sup=None: SimpleNamespace(COORDENADOR_ID=coord, SUPERVISOR_ID=sup)
+
+    assert aplicacao.gerente_da_vaga(vaga(2), hierarquia) == "GERENTE UM"
+    assert aplicacao.gerente_da_vaga(vaga(1), hierarquia) == "GERENTE UM"       # o coordenador e o proprio gerente
+    assert aplicacao.gerente_da_vaga(vaga(None, 3), hierarquia) == "GERENTE UM"  # sem coordenador, pelo supervisor
+    assert aplicacao.gerente_da_vaga(vaga(4), hierarquia) == ""                  # sem gerente acima
+    assert aplicacao.gerente_da_vaga(vaga(None, None), hierarquia) == ""
+    assert aplicacao.gerente_da_vaga(vaga(99), hierarquia) == ""                 # conta inexistente

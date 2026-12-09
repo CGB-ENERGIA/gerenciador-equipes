@@ -333,19 +333,21 @@ function valoresAtivos(selecao, valorTodos) {
 }
 
 // As equipes com SÓ as vagas que batem com os filtros, exceto o da dimensão
-// 'ignorar' ('base' | 'tipo' | 'setor' | 'coordenador' | 'supervisor').
+// 'ignorar' ('base' | 'tipo' | 'setor' | 'gerente' | 'coordenador' | 'supervisor').
 // 'aceita' é um filtro extra opcional por equipe (ex.: só ativas, só extras).
 // Tipo, setor, coordenador e supervisor valem por vaga, como nas telas.
 export function equipesParaOpcoes(equipes, filtros, ignorar, aceita) {
   const bases = valoresAtivos(filtros.base, OPCAO_TODAS_BASES)
   const tipos = valoresAtivos(filtros.tipo, TIPO_TODOS)
   const setores = valoresAtivos(filtros.setor, SETOR_TODOS)
+  const gerentes = valoresAtivos(filtros.gerente, RESPONSAVEL_TODOS)
   const coordenadores = valoresAtivos(filtros.coordenador, RESPONSAVEL_TODOS)
   const supervisores = valoresAtivos(filtros.supervisor, RESPONSAVEL_TODOS)
 
   const filtraPorVaga =
     (ignorar !== 'tipo' && tipos.length) ||
     (ignorar !== 'setor' && setores.length) ||
+    (ignorar !== 'gerente' && gerentes.length) ||
     (ignorar !== 'coordenador' && coordenadores.length) ||
     (ignorar !== 'supervisor' && supervisores.length)
 
@@ -365,6 +367,7 @@ export function equipesParaOpcoes(equipes, filtros, ignorar, aceita) {
           !tipos.length ||
           tipos.some(t => (t === TIPO_FOLGUISTA ? ehEquipeFolguista(equipe) : t === vaga.tipo))) &&
         (ignorar === 'setor' || !setores.length || setores.includes(vaga.setor)) &&
+        (ignorar === 'gerente' || !gerentes.length || gerentes.includes(vaga.gerente)) &&
         (ignorar === 'coordenador' || !coordenadores.length || coordenadores.includes(vaga.coordenador)) &&
         (ignorar === 'supervisor' || !supervisores.length || supervisores.includes(vaga.supervisor))
     )

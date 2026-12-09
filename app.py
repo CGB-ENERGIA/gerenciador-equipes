@@ -628,6 +628,35 @@ def atualizar_permissoes_nivel(nivel):
 
 
 # ============================================================
+# GERENTE DA VAGA (derivado, nada gravado na vaga)
+# ============================================================
+
+def mapa_hierarquia_usuarios(session):
+    """{id: (nome, nivel, responsavel_id)} de todas as contas, para achar o
+    gerente de uma vaga sem uma consulta por vaga."""
+    return {
+        u.id: (u.NOME or "", u.NIVEL, u.RESPONSAVEL_ID)
+        for u in session.query(Usuario.id, Usuario.NOME, Usuario.NIVEL, Usuario.RESPONSAVEL_ID).all()
+    }
+
+
+def gerente_da_vaga(composicao, hierarquia):
+    """Gerente da vaga: sobe a hierarquia de contas a partir do coordenador
+    (ou, sem conta de coordenador, do supervisor) até uma conta de nível
+    Gerente. Se o próprio coordenador é Gerente, ele é o gerente. Vazio quando
+    o responsável da vaga não tem conta ou não há Gerente acima."""
+    for conta_id in (composicao.COORDENADOR_ID, composicao.SUPERVISOR_ID):
+        vistos = set()
+        while conta_id and conta_id in hierarquia and conta_id not in vistos:
+            vistos.add(conta_id)
+            nome, nivel, superior = hierarquia[conta_id]
+            if nivel == auth.NIVEL_GERENTE:
+                return nome
+            conta_id = superior
+    return ""
+
+
+# ============================================================
 # API - RESUMO
 # ============================================================
 
@@ -646,6 +675,8 @@ def obter_resumo():
         filtro_setores = [s.strip() for s in request.args.getlist("setor") if s.strip()]
         filtro_coordenadores = [c.strip() for c in request.args.getlist("coordenador") if c.strip()]
         filtro_supervisores = [s.strip() for s in request.args.getlist("supervisor") if s.strip()]
+        filtro_gerentes = [g.strip() for g in request.args.getlist("gerente") if g.strip()]
+        hierarquia = mapa_hierarquia_usuarios(session)
 
         # bases escolhidas na tela: a Resumo filtra as bases do lado da tela (a
         # resposta traz todas), mas as OPCOES dos outros filtros so mostram o que
@@ -658,6 +689,7 @@ def obter_resumo():
         setores_normalizados = {normalizar(s) for s in filtro_setores}
         coordenadores_normalizados = {normalizar(c) for c in filtro_coordenadores}
         supervisores_normalizados = {normalizar(s) for s in filtro_supervisores}
+        gerentes_normalizados = {normalizar(g) for g in filtro_gerentes}
 
         filtrando_folguista = "FOLGUISTA" in tipos_normalizados
         tipos_normalizados_sem_folguista = tipos_normalizados - {"FOLGUISTA"}
@@ -691,6 +723,9 @@ def obter_resumo():
             if ignorar != "supervisor" and not campo_bate(composicao.SUPERVISOR, supervisores_normalizados):
                 return False
 
+            if ignorar != "gerente" and not campo_bate(gerente_da_vaga(composicao, hierarquia), gerentes_normalizados):
+                return False
+
             return True
 
         equipes = (
@@ -710,6 +745,7 @@ def obter_resumo():
         setores_existentes = set()
         coordenadores_existentes = set()
         supervisores_existentes = set()
+        gerentes_existentes = set()
 
         for equipe in equipes:
             # equipe inativa não existe para o Resumo
@@ -767,6 +803,10 @@ def obter_resumo():
                     if vaga_bate_outros_filtros(composicao, tipo, folguista, ignorar="supervisor"):
                         supervisores_existentes.add(composicao.SUPERVISOR.strip())
 
+                gerente_vaga = gerente_da_vaga(composicao, hierarquia)
+                if gerente_vaga and vaga_bate_outros_filtros(composicao, tipo, folguista, ignorar="gerente"):
+                    gerentes_existentes.add(gerente_vaga)
+
             if filtro_base:
                 filtro_norm = normalizar(filtro_base)
                 if filtro_norm not in (normalizar(base), normalizar(codigo_base)):
@@ -800,6 +840,9 @@ def obter_resumo():
                     continue
 
                 if not campo_bate(composicao.SUPERVISOR, supervisores_normalizados):
+                    continue
+
+                if not campo_bate(gerente_da_vaga(composicao, hierarquia), gerentes_normalizados):
                     continue
 
                 funcao_exibicao = padronizar_funcao(composicao.FUNÇÃO_ER)
@@ -1031,6 +1074,8 @@ def obter_resumo():
             "coordenadores_selecionados": filtro_coordenadores,
             "supervisores_filtro": sorted(supervisores_existentes),
             "supervisores_selecionados": filtro_supervisores,
+            "gerentes_filtro": sorted(gerentes_existentes),
+            "gerentes_selecionados": filtro_gerentes,
             "pessoas_disponiveis": lista_disponiveis,
             "nao_alocados_por_base": list(nao_alocados.values()),
             "afastados_total": total_afastados,
@@ -1198,6 +1243,7 @@ def exportar_pessoas_resumo():
             }
 
         # ---------- Pessoas alocadas
+        hierarquia_export = mapa_hierarquia_usuarios(session)
         alocadas = []
         for chapa in chapas_alocadas:
             colaborador = por_chapa.get(chapa)
@@ -1214,6 +1260,7 @@ def exportar_pessoas_resumo():
                 "SETOR": vaga.SETOR or "",
                 "SUPERVISOR": vaga.SUPERVISOR or "",
                 "COORDENADOR": vaga.COORDENADOR or "",
+                "GERENTE": gerente_da_vaga(vaga, hierarquia_export),
                 "CHAPA": chapa,
                 "COLABORADOR": colaborador.NOME or "",
                 **cadastro(colaborador),
@@ -1312,7 +1359,7 @@ def exportar_pessoas_resumo():
         abas = [
             ("Pessoas alocadas", pd.DataFrame(alocadas, columns=[
                 "BASE", "EQUIPE", "TIPO EQUIPE", "FUNÇÃO DA VAGA", "VAGA", "SETOR",
-                "SUPERVISOR", "COORDENADOR", "CHAPA", "COLABORADOR", *colunas_cadastro,
+                "SUPERVISOR", "COORDENADOR", "GERENTE", "CHAPA", "COLABORADOR", *colunas_cadastro,
             ])),
             ("Pessoas não alocadas", pd.DataFrame(nao_alocadas, columns=[
                 "CHAPA", "COLABORADOR", "BASE (CADASTRO)", *colunas_cadastro,
@@ -1340,7 +1387,7 @@ def exportar_pessoas_resumo():
                 "Base do Resumo",
                 [
                     ("O que é", "Exportação do Resumo. É só consulta: o sistema não lê este arquivo de volta."),
-                    ("Pessoas alocadas", "Quem ocupa uma vaga, entre as pessoas que a tela mostrava com os filtros do momento: equipe, disciplina, vaga, setor, supervisor, coordenador e os dados do cadastro."),
+                    ("Pessoas alocadas", "Quem ocupa uma vaga, entre as pessoas que a tela mostrava com os filtros do momento: equipe, disciplina, vaga, setor, supervisor, coordenador, gerente e os dados do cadastro."),
                     (
                         "Pessoas não alocadas",
                         "Quem está no quadro e não ocupa vaga (com os mesmos filtros)"
@@ -1455,6 +1502,8 @@ def obter_equipes():
         # equipe inativa só aparece onde se cadastra (?incluir_inativas=1)
         incluir_inativas = request.args.get("incluir_inativas") == "1"
 
+        hierarquia_vagas = mapa_hierarquia_usuarios(session)
+
         resultado = []
         for equipe in equipes:
             if not equipe.ATIVA and not incluir_inativas:
@@ -1483,6 +1532,7 @@ def obter_equipes():
                     "coordenador": composicao.COORDENADOR or "",
                     "supervisor_id": composicao.SUPERVISOR_ID,
                     "coordenador_id": composicao.COORDENADOR_ID,
+                    "gerente": gerente_da_vaga(composicao, hierarquia_vagas),
                     "eh_extra": eh_extra(composicao),
                     "ocupada": colaborador is not None,
                     "colaborador": {

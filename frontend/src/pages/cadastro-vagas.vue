@@ -116,6 +116,15 @@
                   </div>
                   <div class="col-12 col-sm-6">
                     <SelectFiltroMultiplo
+                      :model-value="gerenteFiltro"
+                      :options="opcoesGerentes"
+                      icon="supervisor_account"
+                      label="Gerente"
+                      @update:model-value="selecao => (gerenteFiltro = proximaSelecaoMultipla(gerenteFiltro, selecao, RESPONSAVEL_TODOS))"
+                    />
+                  </div>
+                  <div class="col-12 col-sm-6">
+                    <SelectFiltroMultiplo
                       :model-value="coordenadorFiltro"
                       :options="opcoesCoordenadores"
                       icon="badge"
@@ -471,6 +480,16 @@
                           :options="contasFiltradas"
                           :hint="semConta('COORDENADOR', disciplina.coordenador) ? 'Nome antigo, sem conta no sistema: escolha a conta' : ''"
                           @filter="(termo, atualizar) => filtrarContas('COORDENADOR', termo, atualizar)"
+                        />
+                      </div>
+                      <div v-if="disciplina.gerente" class="col-12 col-sm-4">
+                        <q-input
+                          :model-value="disciplina.gerente"
+                          outlined
+                          dense
+                          readonly
+                          label="Gerente"
+                          hint="Definido pela hierarquia do coordenador"
                         />
                       </div>
                     </div>
@@ -1028,6 +1047,7 @@ const filtroEquipe = ref('')
 const baseFiltro = ref([OPCAO_TODAS_BASES])
 const tipoFiltro = ref(TIPO_TODOS)
 const setorFiltro = ref(SETOR_TODOS)
+const gerenteFiltro = ref([RESPONSAVEL_TODOS])
 const coordenadorFiltro = ref([RESPONSAVEL_TODOS])
 const supervisorFiltro = ref([RESPONSAVEL_TODOS])
 
@@ -1155,6 +1175,7 @@ const filtrosAtuais = computed(() => ({
   base: baseFiltro.value,
   tipo: tipoFiltro.value,
   setor: setorFiltro.value,
+  gerente: gerenteFiltro.value,
   coordenador: coordenadorFiltro.value,
   supervisor: supervisorFiltro.value
 }))
@@ -1201,6 +1222,13 @@ const opcoesSetores = computed(() =>
     SETOR_TODOS
   )
 )
+const opcoesGerentes = computed(() =>
+  manterSelecionadas(
+    opcoesResponsavelFiltro(equipesParaOpcoesDe('gerente'), 'gerente', 'Todos os gerentes'),
+    gerenteFiltro.value,
+    RESPONSAVEL_TODOS
+  )
+)
 const opcoesCoordenadores = computed(() =>
   manterSelecionadas(
     opcoesResponsavelFiltro(equipesParaOpcoesDe('coordenador'), 'coordenador', 'Todos os coordenadores'),
@@ -1224,6 +1252,7 @@ const equipesFiltradas = computed(() => {
       equipeNaSelecaoDeBases(equipe, baseFiltro.value || []) &&
       equipeCombinaComTipo(equipe, tipoFiltro.value) &&
       equipeCombinaComSetor(equipe, setorFiltro.value) &&
+      equipeCombinaComResponsavel(equipe, 'gerente', gerenteFiltro.value) &&
       equipeCombinaComResponsavel(equipe, 'coordenador', coordenadorFiltro.value) &&
       equipeCombinaComResponsavel(equipe, 'supervisor', supervisorFiltro.value) &&
       equipeCombinaComExtra(equipe) &&
@@ -1418,6 +1447,7 @@ function disciplinasDaEquipe(equipe) {
         setor: vaga.setor || null,
         supervisor: vaga.supervisor || '',
         coordenador: vaga.coordenador || '',
+        gerente: vaga.gerente || '',
         porFuncao: new Map()
       })
     }

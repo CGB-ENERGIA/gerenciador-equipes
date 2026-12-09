@@ -69,6 +69,16 @@
 
               <div class="col-12 col-sm-6 col-md">
                 <SelectFiltroMultiplo
+                  :model-value="gerenteSelecionado"
+                  :options="opcoesGerentes"
+                  icon="supervisor_account"
+                  label="Gerente"
+                  @update:model-value="atualizarSelecaoGerente"
+                />
+              </div>
+
+              <div class="col-12 col-sm-6 col-md">
+                <SelectFiltroMultiplo
                   :model-value="coordenadorSelecionado"
                   :options="opcoesCoordenadores"
                   icon="badge"
@@ -1539,6 +1549,9 @@ function selecaoInicial(valores, todos) {
 
 const tipoSelecionado = ref(selecaoInicial(filtrosCompartilhados.value.tipos, TIPO_TODOS))
 const setorSelecionado = ref(selecaoInicial(filtrosCompartilhados.value.setores, SETOR_TODOS))
+const gerenteSelecionado = ref(
+  selecaoInicial(filtrosCompartilhados.value.gerentes, RESPONSAVEL_TODOS)
+)
 const coordenadorSelecionado = ref(
   selecaoInicial(filtrosCompartilhados.value.coordenadores, RESPONSAVEL_TODOS)
 )
@@ -1550,16 +1563,18 @@ const filtrosAtuais = computed(() => ({
   base: baseSelecionada.value,
   tipo: tipoSelecionado.value,
   setor: setorSelecionado.value,
+  gerente: gerenteSelecionado.value,
   coordenador: coordenadorSelecionado.value,
   supervisor: supervisorSelecionado.value
 }))
 
 watch(
-  [tipoSelecionado, setorSelecionado, coordenadorSelecionado, supervisorSelecionado],
-  ([tipos, setores, coordenadores, supervisores]) => {
+  [tipoSelecionado, setorSelecionado, gerenteSelecionado, coordenadorSelecionado, supervisorSelecionado],
+  ([tipos, setores, gerentes, coordenadores, supervisores]) => {
     filtrosCompartilhados.value = {
       tipos: tipos.filter(valor => valor && valor !== TIPO_TODOS),
       setores: setores.filter(valor => valor && valor !== SETOR_TODOS),
+      gerentes: gerentes.filter(valor => valor && valor !== RESPONSAVEL_TODOS),
       coordenadores: coordenadores.filter(valor => valor && valor !== RESPONSAVEL_TODOS),
       supervisores: supervisores.filter(valor => valor && valor !== RESPONSAVEL_TODOS)
     }
@@ -1837,6 +1852,14 @@ function atualizarSelecaoSetor(selecao) {
   setorSelecionado.value = proximaSelecaoMultipla(setorSelecionado.value, selecao, SETOR_TODOS)
 }
 
+function atualizarSelecaoGerente(selecao) {
+  gerenteSelecionado.value = proximaSelecaoMultipla(
+    gerenteSelecionado.value,
+    selecao,
+    RESPONSAVEL_TODOS
+  )
+}
+
 function atualizarSelecaoCoordenador(selecao) {
   coordenadorSelecionado.value = proximaSelecaoMultipla(
     coordenadorSelecionado.value,
@@ -1857,6 +1880,7 @@ function limparFiltros() {
   baseSelecionada.value = [OPCAO_TODAS_BASES]
   tipoSelecionado.value = [TIPO_TODOS]
   setorSelecionado.value = [SETOR_TODOS]
+  gerenteSelecionado.value = [RESPONSAVEL_TODOS]
   coordenadorSelecionado.value = [RESPONSAVEL_TODOS]
   supervisorSelecionado.value = [RESPONSAVEL_TODOS]
   filtroEquipe.value = ''
@@ -1933,6 +1957,18 @@ const opcoesSetores = computed(() =>
   )
 )
 
+const opcoesGerentes = computed(() =>
+  manterSelecionadas(
+    opcoesResponsavelFiltro(
+      equipesParaOpcoes(equipes.value, filtrosAtuais.value, 'gerente'),
+      'gerente',
+      'Todos os gerentes'
+    ),
+    gerenteSelecionado.value,
+    RESPONSAVEL_TODOS
+  )
+)
+
 const opcoesCoordenadores = computed(() =>
   manterSelecionadas(
     opcoesResponsavelFiltro(
@@ -2003,12 +2039,13 @@ function filtrosAtivos(selecao, opcaoTodos) {
   return (selecao || []).filter(valor => valor && valor !== opcaoTodos)
 }
 
-// Vagas da equipe que batem com os filtros de tipo/setor/coordenador/supervisor.
+// Vagas da equipe que batem com os filtros de tipo/setor/gerente/coordenador/supervisor.
 // Os filtros valem por vaga (inclusive Folguista Extra), nao so pela equipe:
 // uma equipe Folguista mistura disciplinas e setores.
 function vagasFiltradas(equipe) {
   const tipos = filtrosAtivos(tipoSelecionado.value, TIPO_TODOS)
   const setores = filtrosAtivos(setorSelecionado.value, SETOR_TODOS)
+  const gerentes = filtrosAtivos(gerenteSelecionado.value, RESPONSAVEL_TODOS)
   const coordenadores = filtrosAtivos(coordenadorSelecionado.value, RESPONSAVEL_TODOS)
   const supervisores = filtrosAtivos(supervisorSelecionado.value, RESPONSAVEL_TODOS)
 
@@ -2020,6 +2057,7 @@ function vagasFiltradas(equipe) {
       return false
     }
     if (setores.length && !setores.includes(vaga.setor)) return false
+    if (gerentes.length && !gerentes.includes(vaga.gerente)) return false
     if (coordenadores.length && !coordenadores.includes(vaga.coordenador)) return false
     if (supervisores.length && !supervisores.includes(vaga.supervisor)) return false
     return true
@@ -2064,6 +2102,7 @@ const equipesFiltradas = computed(() => {
     if (
       !equipeCombinaComTipo(equipe, tipoSelecionado.value) ||
       !equipeCombinaComSetor(equipe, setorSelecionado.value) ||
+      !equipeCombinaComResponsavel(equipe, 'gerente', gerenteSelecionado.value) ||
       !equipeCombinaComResponsavel(equipe, 'coordenador', coordenadorSelecionado.value) ||
       !equipeCombinaComResponsavel(equipe, 'supervisor', supervisorSelecionado.value)
     ) {

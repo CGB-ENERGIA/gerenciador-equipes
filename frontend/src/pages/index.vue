@@ -75,6 +75,18 @@
 
               <div class="col-6 col-md">
                 <SelectFiltroMultiplo
+                  :model-value="gerenteSelecionado"
+                  :options="opcoesGerentes"
+                  icon="supervisor_account"
+                  label="Gerente"
+                  rounded
+                  class="campo-filtro"
+                  @update:model-value="atualizarSelecaoGerente"
+                />
+              </div>
+
+              <div class="col-6 col-md">
+                <SelectFiltroMultiplo
                   :model-value="coordenadorSelecionado"
                   :options="opcoesCoordenadores"
                   icon="badge"
@@ -1108,17 +1120,20 @@ const tipoSelecionado = ref([...filtrosCompartilhados.value.tipos])
 const tiposFiltro = ref([])
 const setorSelecionado = ref([...filtrosCompartilhados.value.setores])
 const setoresFiltro = ref([])
+const gerenteSelecionado = ref([...filtrosCompartilhados.value.gerentes])
+const gerentesFiltro = ref([])
 const coordenadorSelecionado = ref([...filtrosCompartilhados.value.coordenadores])
 const coordenadoresFiltro = ref([])
 const supervisorSelecionado = ref([...filtrosCompartilhados.value.supervisores])
 const supervisoresFiltro = ref([])
 
 watch(
-  [tipoSelecionado, setorSelecionado, coordenadorSelecionado, supervisorSelecionado],
-  ([tipos, setores, coordenadores, supervisores]) => {
+  [tipoSelecionado, setorSelecionado, gerenteSelecionado, coordenadorSelecionado, supervisorSelecionado],
+  ([tipos, setores, gerentes, coordenadores, supervisores]) => {
     filtrosCompartilhados.value = {
       tipos: tipos.filter(Boolean),
       setores: setores.filter(Boolean),
+      gerentes: gerentes.filter(Boolean),
       coordenadores: coordenadores.filter(Boolean),
       supervisores: supervisores.filter(Boolean)
     }
@@ -1365,6 +1380,17 @@ const opcoesSetores = computed(() =>
   )
 )
 
+const opcoesGerentes = computed(() =>
+  manterSelecionadas(
+    [
+      { label: 'Todos os gerentes', value: '' },
+      ...gerentesFiltro.value.map(gerente => ({ label: gerente, value: gerente }))
+    ],
+    gerenteSelecionado.value,
+    ''
+  )
+)
+
 const opcoesCoordenadores = computed(() =>
   manterSelecionadas(
     [
@@ -1425,6 +1451,11 @@ function atualizarSelecaoSetor(selecao) {
   carregarResumo()
 }
 
+function atualizarSelecaoGerente(selecao) {
+  gerenteSelecionado.value = proximaSelecaoMultipla(gerenteSelecionado.value, selecao, '')
+  carregarResumo()
+}
+
 function atualizarSelecaoCoordenador(selecao) {
   coordenadorSelecionado.value = proximaSelecaoMultipla(coordenadorSelecionado.value, selecao, '')
   carregarResumo()
@@ -1439,6 +1470,7 @@ function limparFiltros() {
   baseSelecionada.value = [OPCAO_TODAS_BASES]
   tipoSelecionado.value = []
   setorSelecionado.value = []
+  gerenteSelecionado.value = []
   coordenadorSelecionado.value = []
   supervisorSelecionado.value = []
   carregarResumo()
@@ -2372,6 +2404,9 @@ async function carregarResumo() {
     for (const valor of setorSelecionado.value) {
       if (valor) parametros.append('setor', valor)
     }
+    for (const valor of gerenteSelecionado.value) {
+      if (valor) parametros.append('gerente', valor)
+    }
     for (const valor of coordenadorSelecionado.value) {
       if (valor) parametros.append('coordenador', valor)
     }
@@ -2406,6 +2441,7 @@ async function carregarResumo() {
     basesFiltro.value = dados.bases_filtro || []
     tiposFiltro.value = dados.tipos_filtro || []
     setoresFiltro.value = dados.setores_filtro || []
+    gerentesFiltro.value = dados.gerentes_filtro || []
     coordenadoresFiltro.value = dados.coordenadores_filtro || []
     supervisoresFiltro.value = dados.supervisores_filtro || []
 
