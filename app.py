@@ -59,6 +59,17 @@ from integracao import bp as bp_integracao  # noqa: E402
 
 app.register_blueprint(bp_integracao)
 
+# Controle de Jornada (rotas que a tela jornada.html chama)
+from jornada_he import bp as bp_jornada_he  # noqa: E402
+from horas_extras import bp as bp_horas_extras  # noqa: E402
+from folgas import bp as bp_folgas  # noqa: E402
+from cadastros import bp as bp_cadastros  # noqa: E402
+
+app.register_blueprint(bp_jornada_he)
+app.register_blueprint(bp_horas_extras)
+app.register_blueprint(bp_folgas)
+app.register_blueprint(bp_cadastros)
+
 # Assina o cookie de sessao. Sem um valor fixo no .env, todo reinicio do
 # servidor derruba quem estava logado — por isso o aviso em vez do silencio.
 SECRET_KEY = os.getenv("SECRET_KEY")
@@ -253,6 +264,14 @@ ROTAS_LIVRES = {
     "integracao.base_resumo",
 }
 
+# rotas em POST que só leem (e a troca da própria senha): o Visualizador usa
+CONSULTAS_POR_POST = {
+    "exportar_pessoas_resumo",
+    "trocar_propria_senha",
+    "horas_extras.analise",
+    "folgas.excel",
+}
+
 
 @app.before_request
 def exigir_sessao():
@@ -262,10 +281,20 @@ def exigir_sessao():
     if request.endpoint in ROTAS_LIVRES:
         return None
 
-    if auth.usuario_logado():
-        return None
+    usuario = auth.usuario_logado()
+    if not usuario:
+        return jsonify({"erro": "Faça login para continuar."}), 401
 
-    return jsonify({"erro": "Faça login para continuar."}), 401
+    # Visualizador não altera nada. A regra fica aqui, num lugar só, porque
+    # várias gravações pedem apenas permissão de ver as equipes
+    if (
+        usuario.get("somente_leitura")
+        and request.method not in ("GET", "HEAD", "OPTIONS")
+        and request.endpoint not in CONSULTAS_POR_POST
+    ):
+        return jsonify({"erro": "Seu acesso é só de consulta: nada pode ser alterado."}), 403
+
+    return None
 
 
 # ============================================================
@@ -1182,6 +1211,7 @@ def exportar_pessoas_resumo():
     # afastamento e desligamento (marcação, justificativa, data e quem
     # registrou) só saem no arquivo de Administrador, Gerente e Coordenador
     eh_administrador = auth.pode_ver_motivo_fora_de_operacao(auth.usuario_logado())
+    ve_observacao = auth.pode_ver_observacao(auth.usuario_logado())
 
     session = SessionLocal()
     try:
@@ -1242,7 +1272,7 @@ def exportar_pessoas_resumo():
                 "GRPCCUSTO": rateio_de(colaborador.CHAPA, "grupos"),
                 "SITUAÇÃO": colaborador.SITUAÇÃO or "",
                 "ADMISSÃO": data_br(colaborador.ADMISSÃO),
-                "OBSERVAÇÃO": colaborador.OBSERVACAO or "",
+                "OBSERVAÇÃO": (colaborador.OBSERVACAO or "") if ve_observacao else "",
             }
 
         # ---------- Pessoas alocadas
@@ -1331,7 +1361,7 @@ def exportar_pessoas_resumo():
                 "RESPONSÁVEL": responsavel.NOME if responsavel else "",
                 "CHAPA CHEFE IMEDIATO": alocacao.RESPONSAVEL_CHAPA or "",
                 "CHEFE IMEDIATO": imediato.NOME if imediato else "",
-                "OBSERVAÇÃO": alocacao.OBSERVACAO or "",
+                "OBSERVAÇÃO": (alocacao.OBSERVACAO or "") if ve_observacao else "",
                 "ALOCADO POR": alocacao.ALOCADO_POR or "",
                 "ALOCADO EM": data_br(alocacao.ALOCADO_EM),
             })
@@ -1345,7 +1375,9 @@ def exportar_pessoas_resumo():
             ]
             df_colaboradores["DESLIGAMENTO"] = [data_br(c.DATA_DESLIGAMENTO) for c in colaboradores]
         df_colaboradores["ADMISSÃO"] = [data_br(c.ADMISSÃO) for c in colaboradores]
-        df_colaboradores["OBSERVAÇÃO"] = [c.OBSERVACAO or "" for c in colaboradores]
+        df_colaboradores["OBSERVAÇÃO"] = [
+            (c.OBSERVACAO or "") if ve_observacao else "" for c in colaboradores
+        ]
 
         colunas_cadastro = [
             "FUNÇÃO NO CADASTRO", "SEÇÃO", "TIPO CCUSTO", "RATEIO_FUNCIONARIO",
@@ -1798,7 +1830,7 @@ def atualizar_equipe(equipe_id):
             df.to_excel(buffer, index=False)
             buffer.seek(0)
 
-            plano = analisar_planilha_equipes(buffer, session)
+            plano = analisar_planilha_equipes(buffer, session, da_tela=True)
             if plano["erros"]:
                 return jsonify({
                     "erro": "Não foi possível aplicar as mudanças.",
@@ -1970,7 +2002,7 @@ def editar_equipes_em_massa():
         df.to_excel(buffer, index=False)
         buffer.seek(0)
 
-        plano = analisar_planilha_equipes(buffer, session)
+        plano = analisar_planilha_equipes(buffer, session, da_tela=True)
         if plano["erros"]:
             return jsonify({
                 "erro": "Não foi possível aplicar as mudanças.",
@@ -2120,7 +2152,8 @@ COLUNAS_FIXAS_PLANILHA = (
 COLUNAS_OBRIGATORIAS_PLANILHA = ("BASE", "PREFIXO", "AÇÃO")
 ACOES_PLANILHA = ("criar", "editar", "excluir")
 
-TIPO_EQUIPE_PADRAO = "CONSTRUÇÃO"
+TIPO_EQUIPE_PADRAO = auth.TIPO_EQUIPE_PADRAO
+tipo_equipe_da_vaga = auth.tipo_equipe_da_vaga
 
 # Origem de uma vaga (ComposicaoEquipe.ORIGEM). PADRAO/None e a maioria das
 # vagas, geridas pela planilha de equipes. EXTRA e o Folguista Extra: uma
@@ -2141,18 +2174,6 @@ def eh_folguista(prefixo):
 def eh_extra(composicao):
     """Vaga de Folguista Extra: nao conta como vaga padrao da equipe."""
     return normalizar(getattr(composicao, "ORIGEM", None) or "") == ORIGEM_EXTRA
-
-
-def tipo_equipe_da_vaga(composicao):
-    """A disciplina da vaga fica na ESTRUTURA: CONSTRUÇÃO, PODA, LINHA VIVA, TAT...
-
-    Dados antigos gravavam "Folguista" na ESTRUTURA, quando ela ainda separava
-    equipe normal de folguista. Nesses casos a disciplina e construcao.
-    """
-    valor = str(composicao.ESTRUTURA or "").strip()
-    if not valor or normalizar(valor) == "FOLGUISTA":
-        return TIPO_EQUIPE_PADRAO
-    return valor.upper()
 
 
 def tipos_da_equipe(equipe):
@@ -2339,6 +2360,8 @@ def dados_afastamento(colaborador):
 
 def dados_observacao(colaborador):
     """Observação livre do colaborador, quem escreveu e quando."""
+    if not auth.pode_ver_observacao(auth.usuario_logado()):
+        return {"observacao": "", "observacao_por": "", "observacao_em": ""}
     return {
         "observacao": colaborador.OBSERVACAO or "",
         "observacao_por": colaborador.OBSERVACAO_POR or "",
@@ -2456,12 +2479,13 @@ def aplicar_mudancas_equipe(session, equipe_id, mudancas):
                 composicao.SETOR = mudanca.get("setor")
                 composicao.SUPERVISOR = mudanca.get("supervisor")
                 composicao.COORDENADOR = mudanca.get("coordenador")
-                composicao.GERENTE = mudanca.get("gerente")
+                if "gerente" in mudanca:
+                    composicao.GERENTE = mudanca["gerente"]
             elif not composicao.membro:
                 session.delete(composicao)
 
 
-def analisar_planilha_equipes(arquivo, session):
+def analisar_planilha_equipes(arquivo, session, da_tela=False):
     """Le a planilha e devolve o plano de mudancas, sem gravar nada.
 
     A unidade de analise e a EQUIPE inteira, nao a linha: todas as linhas de um
@@ -2470,6 +2494,7 @@ def analisar_planilha_equipes(arquivo, session):
     como reclassificacao, em vez de acrescentar uma disciplina nova e deixar as
     vagas antigas orfas.
     """
+    hierarquia = None
     try:
         df = pd.read_excel(arquivo)
     except Exception as erro:
@@ -2722,10 +2747,32 @@ def analisar_planilha_equipes(arquivo, session):
                             return vaga_atual.GERENTE
             return None
 
+        # A planilha baixada traz o gerente que a tela mostra, inclusive o que
+        # vem só da hierarquia. Célula igual a ele não foi editada: cada vaga
+        # fica como está (gravar o nome o congelaria na vaga).
+        gerente_intocado = set()
+        for l in mantidas:
+            if not l.get("tem_gerente"):
+                gerente_intocado.add(l["tipo"])
+                continue
+            if da_tela:
+                continue
+            vaga = next(
+                (c for c in equipe.composicoes
+                 if not eh_extra(c) and tipo_equipe_da_vaga(c) == l["tipo"]),
+                None,
+            )
+            if vaga is None:
+                continue
+            if hierarquia is None:
+                hierarquia = mapa_hierarquia_usuarios(session)
+            if (l["gerente"] or "") == gerente_da_vaga(vaga, hierarquia):
+                gerente_intocado.add(l["tipo"])
+
         metadados_por_tipo = {
             l["tipo"]: {
                 "setor": l["setor"], "supervisor": l["supervisor"], "coordenador": l["coordenador"],
-                "gerente": l["gerente"] if l.get("tem_gerente") else gerente_gravado(l["tipo"]),
+                "gerente": gerente_gravado(l["tipo"]) if l["tipo"] in gerente_intocado else l["gerente"],
             }
             for l in mantidas
         }
@@ -2765,12 +2812,14 @@ def analisar_planilha_equipes(arquivo, session):
             permanecem = [c for c in existentes if c.id not in saindo]
 
             if permanecem and tipo_chave in metadados_por_tipo:
-                desejados = metadados_por_tipo[tipo_chave]
+                desejados = dict(metadados_por_tipo[tipo_chave])
+                if tipo_chave in gerente_intocado:
+                    del desejados["gerente"]
                 precisa = any(
                     (c.SETOR or None) != desejados["setor"]
                     or (c.SUPERVISOR or None) != desejados["supervisor"]
                     or (c.COORDENADOR or None) != desejados["coordenador"]
-                    or (c.GERENTE or None) != desejados["gerente"]
+                    or ("gerente" in desejados and (c.GERENTE or None) != desejados["gerente"])
                     for c in permanecem
                 )
                 if precisa:
@@ -3930,6 +3979,13 @@ def obter_colaboradores():
 # upsert dentro de uma transação e dá rollback no final, em vez de manter um
 # segundo caminho de código só para simular o resultado.
 
+# TIPO_FUNÇÃO fica sempre por último
+COLUNAS_DA_PLANILHA_DE_COLABORADORES = [
+    "CHAPA", "NOME", "FUNÇÃO", "SEÇÃO", "SITUAÇÃO", "ADMISSÃO", "RATEIO_FUNCIONARIO", "GRPCCUSTO",
+    "SEXO", "DATA LIMITE FÉRIAS", "TIPO_FUNÇÃO",
+]
+
+
 def montar_consulta_colaboradores(session, colaboradores):
     """Aba de consulta com TODOS os colaboradores cadastrados (DIRETO e
     INDIRETO, qualquer SITUAÇÃO) — só pra leitura, não é lida de volta na
@@ -3964,12 +4020,37 @@ def montar_consulta_colaboradores(session, colaboradores):
             "ADMISSÃO": c.ADMISSÃO,
             "RATEIO_FUNCIONARIO": " / ".join(rateio.get("rateios", [])),
             "GRPCCUSTO": " / ".join(rateio.get("grupos", [])),
+            "SEXO": c.SEXO or "",
+            "DATA LIMITE FÉRIAS": c.DATA_LIMITE_FERIAS,
         })
-    colunas = [
-        "CHAPA", "NOME", "FUNÇÃO", "TIPO_FUNÇÃO", "SEÇÃO", "SITUAÇÃO",
-        "ADMISSÃO", "RATEIO_FUNCIONARIO", "GRPCCUSTO",
-    ]
-    return pd.DataFrame(linhas, columns=colunas)
+    return pd.DataFrame(linhas, columns=COLUNAS_DA_PLANILHA_DE_COLABORADORES)
+
+
+# linhas do modelo que já vêm com o PROCX
+LINHAS_COM_PROCX = 2000
+
+
+def preencher_procx_de_tipo(aba, colunas, consultas):
+    """TIPO_FUNÇÃO: o que o colaborador (pela CHAPA) já tem no cadastro; quem
+    não for encontrado, VERIFICAR."""
+    letra = {nome: get_column_letter(i) for i, nome in enumerate(colunas, 1)}
+    chapa, tipo = letra["CHAPA"], letra["TIPO_FUNÇÃO"]
+    consulta = "'Consulta Colaboradores'!"
+    ultima = consultas + 1
+    for n in range(2, LINHAS_COM_PROCX + 2):
+        # &"" porque a chapa digitada vira número e a da consulta é texto
+        aba[f"{tipo}{n}"] = (
+            f'=IF({chapa}{n}="","",'
+            f'_xlfn.XLOOKUP({chapa}{n}&"",{consulta}${chapa}$2:${chapa}${ultima},'
+            f'{consulta}${tipo}$2:${tipo}${ultima},"VERIFICAR"))'
+        )
+    aba.conditional_formatting.add(
+        f"{tipo}2:{tipo}{LINHAS_COM_PROCX + 1}",
+        FormulaRule(
+            formula=[f'{tipo}2="VERIFICAR"'],
+            fill=planilhas_estilo.fundo_condicional("FDF0CD"), font=planilhas_estilo.FONTE_ALERTA,
+        ),
+    )
 
 
 @app.route("/api/colaboradores/planilha/modelo", methods=["GET"])
@@ -3981,19 +4062,7 @@ def baixar_modelo_planilha_colaboradores():
     cadastro atual)."""
     session = SessionLocal()
     try:
-        # ordem pedida pelo Igor — não é a ordem de COLUNAS_OBRIGATORIAS
-        # (que só define o que é exigido, não a disposição na planilha)
-        colunas = [
-            "CHAPA",
-            "NOME",
-            "FUNÇÃO",
-            "SEÇÃO",
-            "SITUAÇÃO",
-            "ADMISSÃO",
-            "RATEIO_FUNCIONARIO",
-            "GRPCCUSTO",
-            "TIPO_FUNÇÃO",
-        ]
+        colunas = COLUNAS_DA_PLANILHA_DE_COLABORADORES
         assert set(COLUNAS_OBRIGATORIAS_COLABORADORES) <= set(colunas)
         linha_exemplo = {
             "CHAPA": "12345",
@@ -4004,6 +4073,8 @@ def baixar_modelo_planilha_colaboradores():
             "SITUAÇÃO": "ATIVO",
             "RATEIO_FUNCIONARIO": "",
             "GRPCCUSTO": "",
+            "SEXO": "M",
+            "DATA LIMITE FÉRIAS": "31/12/2027",
             "TIPO_FUNÇÃO": "DIRETO",
         }
         df = pd.DataFrame([linha_exemplo], columns=colunas)
@@ -4017,7 +4088,7 @@ def baixar_modelo_planilha_colaboradores():
             planilhas_estilo.estilizar_aba(
                 writer.sheets["Colaboradores"],
                 editaveis=colunas,
-                validacoes={"TIPO_FUNÇÃO": list(TIPOS_FUNCAO_PLANILHA)},
+                validacoes={"TIPO_FUNÇÃO": list(TIPOS_FUNCAO_PLANILHA), "SEXO": ["F", "M"]},
                 linhas_exemplo=(2,),
                 largura_minima=14,
             )
@@ -4027,6 +4098,15 @@ def baixar_modelo_planilha_colaboradores():
                 writer.sheets["Consulta Colaboradores"], consulta=True
             )
 
+            preencher_procx_de_tipo(writer.sheets["Colaboradores"], colunas, max(len(df_consulta), 1))
+            # data com cara de data nas duas abas
+            for nome_aba in ("Colaboradores", "Consulta Colaboradores"):
+                aba = writer.sheets[nome_aba]
+                for nome_coluna in ("ADMISSÃO", "DATA LIMITE FÉRIAS"):
+                    letra = get_column_letter(colunas.index(nome_coluna) + 1)
+                    for celula in aba[letra][1:]:
+                        celula.number_format = "DD/MM/YYYY"
+
             planilhas_estilo.adicionar_instrucoes(
                 writer.book,
                 "Cadastro de colaboradores",
@@ -4034,7 +4114,9 @@ def baixar_modelo_planilha_colaboradores():
                     ("Para que serve", "Cadastrar colaboradores novos e atualizar os que já existem, de uma vez. Uma linha por CHAPA e rateio (quem tem mais de um rateio aparece em mais de uma linha, com a mesma CHAPA)."),
                     ("Linha de exemplo", "A linha 2 (cinza, em itálico) é só um exemplo do formato: APAGUE antes de enviar, ou o FULANO DE TAL será cadastrado."),
                     ("Obrigatórias", "CHAPA, NOME, FUNÇÃO, ADMISSÃO, SEÇÃO, SITUAÇÃO e TIPO_FUNÇÃO."),
-                    ("TIPO_FUNÇÃO", "DIRETO (entra nas equipes e vagas) ou INDIRETO (fica fora delas)."),
+                    ("TIPO_FUNÇÃO", "Última coluna. DIRETO (entra nas equipes e vagas) ou INDIRETO (fica fora delas). Já vem com um PROCX que busca o colaborador pela CHAPA no cadastro. Se não encontrar (pessoa nova), aparece VERIFICAR: escolha na lista."),
+                    ("SEXO", "F ou M. Em branco não altera o que já está cadastrado."),
+                    ("DATA LIMITE FÉRIAS", "Último dia para gozar as férias em aberto (dia/mês/ano). Em branco não altera."),
                     ("ADMISSÃO", "Data no formato dia/mês/ano (01/01/2024)."),
                     ("RATEIO e GRPCCUSTO", "Código do rateio (ex.: 2.170.05) e do grupo de centro de custo (ex.: 2.170). O sistema completa o zero final se o Excel tiver cortado (2.17 vira 2.170)."),
                     ("Aba Consulta Colaboradores", "Todo o cadastro de hoje, para consulta. Não é lida pelo sistema."),
@@ -4169,6 +4251,14 @@ def validar_cadastro_colaborador(dados):
     except ValueError as erro:
         return None, None, str(erro)
 
+    # quem não manda o campo (chamada antiga) não apaga o que está gravado
+    extras = {}
+    if "data_limite_ferias" in dados:
+        try:
+            extras["DATA_LIMITE_FERIAS"] = _data_do_cadastro(dados.get("data_limite_ferias"))
+        except ValueError:
+            return None, None, "DATA LIMITE FÉRIAS inválida. Use o formato DD/MM/AAAA."
+
     rateios = []
     for item in dados.get("rateios") or []:
         if not isinstance(item, dict):
@@ -4182,6 +4272,7 @@ def validar_cadastro_colaborador(dados):
         return None, None, "RATEIO não informado. Informe ao menos um rateio."
 
     campos = {
+        **extras,
         "chapa": chapa,
         "NOME": nome,
         "FUNÇÃO": texto("funcao"),
@@ -4203,6 +4294,9 @@ def _json_cadastro_colaborador(colaborador, rateios, alocado, vinculo_indireto=N
         "secao": colaborador.SEÇÃO or "",
         "situacao": colaborador.SITUAÇÃO or "",
         "admissao": colaborador.ADMISSÃO.isoformat() if colaborador.ADMISSÃO else "",
+        "data_limite_ferias": (
+            colaborador.DATA_LIMITE_FERIAS.isoformat() if colaborador.DATA_LIMITE_FERIAS else ""
+        ),
         "tipo_funcao": colaborador.TIPO_FUNÇÃO or "",
         "secao_tratada": colaborador.SEÇÃO_TRATADA or "",
         "tipo_ccusto": colaborador.TIPO_CCUSTO or "",

@@ -233,6 +233,15 @@
                 label="Admissão"
               />
 
+              <q-input
+                v-model="formulario.data_limite_ferias"
+                outlined
+                dense
+                type="date"
+                stack-label
+                label="Data Limite Férias"
+              />
+
               <div>
                 <div class="row items-center q-mb-xs">
                   <div class="text-caption text-grey-7">Rateios *</div>
@@ -517,6 +526,14 @@ const colunas = [
     format: dataBr
   },
   {
+    name: 'data_limite_ferias',
+    label: 'DATA LIMITE FÉRIAS',
+    field: 'data_limite_ferias',
+    align: 'left',
+    sortable: true,
+    format: dataBr
+  },
+  {
     name: 'rateios',
     label: 'RATEIOS',
     field: row => row.rateios.map(item => item.rateio).join(' / '),
@@ -640,6 +657,7 @@ const formulario = reactive({
   secao: '',
   situacao: '',
   admissao: '',
+  data_limite_ferias: '',
   rateios: []
 })
 
@@ -651,6 +669,7 @@ function preencher(colaborador) {
   formulario.secao = colaborador?.secao || ''
   formulario.situacao = colaborador?.situacao || ''
   formulario.admissao = colaborador?.admissao || ''
+  formulario.data_limite_ferias = colaborador?.data_limite_ferias || ''
   formulario.rateios = colaborador?.rateios?.length
     ? colaborador.rateios.map(item => ({ ...item }))
     : [{ rateio: '', grpccusto: '' }]
@@ -693,6 +712,7 @@ async function salvar() {
       secao: formulario.secao.trim(),
       situacao: formulario.situacao.trim(),
       admissao: formulario.admissao,
+      data_limite_ferias: formulario.data_limite_ferias,
       rateios: formulario.rateios
     }
 

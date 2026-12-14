@@ -148,7 +148,10 @@ def descrever_pessoa(colaborador, alocacao):
             "setor": alocacao.SETOR,
             "base": alocacao.BASE,
             "responsavel_chapa": alocacao.RESPONSAVEL_CHAPA,
-            "observacao": alocacao.OBSERVACAO or "",
+            "observacao": (
+                (alocacao.OBSERVACAO or "")
+                if auth.pode_ver_observacao(auth.usuario_logado()) else ""
+            ),
             "funcao": alocacao.FUNCAO or "",
             "assessoria": bool(alocacao.ASSESSORIA),
             "subsetor": alocacao.SUBSETOR or "",

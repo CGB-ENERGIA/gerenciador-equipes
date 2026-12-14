@@ -929,3 +929,29 @@ body.body--dark .q-badge.bg-grey-7 {
   background: color-mix(in srgb, var(--cor-chip) 22%, var(--superficie)) !important;
   color: color-mix(in srgb, var(--cor-chip) 45%, #fff) !important;
 }
+
+// ============================================================
+// PAINÉIS (dashboards): cartões sem borda, cantos amplos
+// ============================================================
+
+.cartao-painel.q-card {
+  border: 0;
+  border-radius: 18px;
+  background: var(--superficie);
+  box-shadow:
+    0 1px 3px rgba(43, 42, 42, 0.06),
+    0 12px 32px rgba(43, 42, 42, 0.08);
+}
+
+.cartao-painel__titulo {
+  font-family: var(--fonte-ui);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.2;
+  color: var(--titulo);
+}
+
+.cartao-painel__sub {
+  font-size: 12px;
+  color: var(--tinta-fraca);
+}

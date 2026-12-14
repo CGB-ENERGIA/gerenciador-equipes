@@ -1,0 +1,428 @@
+"""Consultas das Horas Extras, copiadas sem alteração da Gestão Administrativa
+(api/he-analise.js, he-carga.js, _lib/he-base-lib.js e _lib/jornada-saidas.js).
+Parâmetros no formato do Postgres ($1, $2...), ver jornada_he.consulta_posicional.
+"""
+
+SQL_RESUMO = r"""
+with 
+b as (
+  select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2,
+    jsonb_array_length(batidas) as n,
+    (batidas->>0)::int as p0, (batidas->>1)::int as p1, (batidas->>2)::int as p2,
+    (previsto->>0)::int as s0, (previsto->>1)::int as s1, (previsto->>2)::int as s2, (previsto->>3)::int as s3
+  from he_batidas
+  where ($1::date is null or data >= $1::date) and ($2::date is null or data <= $2::date) and ($4::text[] is null or chapa = any($4::text[]))
+), c1 as (
+  select b.*, (n in (2, 4)) as par,
+    case when n in (2, 4) then (batidas->>(n - 1))::int end as pl,
+    coalesce(nullif(s3, 0), nullif(s2, 0), nullif(s1, 0), nullif(s0, 0), 0) as ultima,
+    case n when 4 then x_ent when 2 then x_ent2 else 0 end as e0,
+    case n when 4 then x_alm else 0 end as a0,
+    case n when 4 then x_sai when 2 then x_sai2 else 0 end as z0
+  from b
+), c2 as (
+  select c1.*,
+    (par and coalesce(hbase, -1) = 0 and coalesce(htrab, 0) > 0) as semj,
+    (par and coalesce(hbase, 0) > 0 and coalesce(s0, 0) = 0) as semprev,
+    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 = 0 and ultima > s0) as parcial,
+    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 > 0) as completa
+  from c1
+), c3 as (
+  select c2.*,
+    case when semj or semprev then 0 when parcial then s0 - p0 when completa then e0 - greatest(p0 - s0, 0) else e0 end as se,
+    case when semj or parcial or semprev then 0
+         when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1) - (s2 - s1), 0) else 0 end
+         else a0 end as sa,
+    case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when parcial then pl - ultima when completa then z0 - greatest(s3 - pl, 0) else z0 end as sz
+  from c2
+), c4 as (
+  select c3.*, se + sa + sz as bruto,
+    case when htrab is not null and hbase is not null then htrab - hbase end as net
+  from c3
+), c5 as (
+  select c4.*, (net is not null and abs(net) <= $3::int) as ader from c4
+), d as (
+  select c5.chapa, c5.data, c5.batidas, c5.previsto, c5.htrab, c5.hbase, c5.n, c5.par, c5.semj, c5.net, c5.ader,
+    c5.se, c5.sa, c5.sz, (n > 0 and not par) as fora,
+    case when parcial then ultima end as parc,
+    case when ader and bruto <> 0 then 0 else se end as ent,
+    case when ader and bruto <> 0 then 0 else sa end as alm,
+    case when ader and bruto <> 0 then 0 else sz end as sai,
+    case when ader and bruto <> 0 then abs(bruto) else 0 end as descartada,
+    jj.j, case when jj.j > 0 and n >= 4 then (case when p2 - p1 < 0 then p2 - p1 + 1440 else p2 - p1 end) end as alm_dur
+  from c5
+  left join lateral (
+    select sum(case when q.v < 0 then q.v + 1440 else q.v end)::int as j
+    from (select (batidas->>(i + 1))::int - (batidas->>i)::int as v from generate_series(0, n - 2, 2) i) q
+    where c5.n >= 2 and c5.n % 2 = 0
+  ) jj on true
+), dd as (
+  select d.*, ent + alm + sai as tot from d
+),
+col as (
+  select chapa, sum(ent)::int as ent, sum(alm)::int as alm, sum(sai)::int as sai, sum(tot)::int as tot,
+    count(*) filter (where tot > 0)::int as dias_he, count(*) filter (where par)::int as dias_trab,
+    count(*) filter (where tot > 120)::int as gt2, count(*) filter (where n % 2 = 1)::int as imp,
+    coalesce(sum(j) filter (where j > 0), 0)::int as js, count(*) filter (where j > 0)::int as jn,
+    coalesce(sum(alm_dur) filter (where j > 0 and n >= 4), 0)::int as as_, count(*) filter (where j > 0 and n >= 4)::int as an,
+    coalesce(sum(net) filter (where net > $3::int), 0)::int as ger, coalesce(sum(-net) filter (where net < -$3::int), 0)::int as comp,
+    sum(descartada)::int as desc_, coalesce(sum(tot) filter (where hbase = 0 and tot > 0), 0)::int as he_sem_j,
+    count(*) filter (where hbase = 0 and tot > 0)::int as dias_sem_j
+  from dd group by chapa
+), wk as (
+  select date_trunc('week', data)::date::text as w, sum(ent)::int as ent, sum(alm)::int as alm, sum(sai)::int as sai, sum(tot)::int as tot,
+    count(distinct chapa) filter (where tot > 0)::int as pess
+  from dd group by 1
+), dw as (
+  select extract(dow from data)::int as w, sum(ent)::int as ent, sum(alm)::int as alm, sum(sai)::int as sai, sum(tot)::int as tot,
+    count(distinct chapa) filter (where tot > 0)::int as pess
+  from dd group by 1
+), cd as (
+  select chapa, extract(dow from data)::int as w, sum(tot)::int as tot from dd group by 1, 2 having sum(tot) <> 0
+), cs as (
+  select chapa, date_trunc('week', data)::date::text as w, sum(tot)::int as tot from dd group by 1, 2 having sum(tot) <> 0
+)
+select (select coalesce(json_agg(col), '[]'::json) from col) as colabs,
+       (select coalesce(json_agg(wk order by w), '[]'::json) from wk) as sem,
+       (select coalesce(json_agg(dw order by w), '[]'::json) from dw) as dow,
+       (select coalesce(json_agg(json_build_array(chapa, w, tot)), '[]'::json) from cd) as cdow,
+       (select coalesce(json_agg(json_build_array(chapa, w, tot)), '[]'::json) from cs) as csem"""
+
+SQL_DIAS = r"""
+with 
+b as (
+  select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2,
+    jsonb_array_length(batidas) as n,
+    (batidas->>0)::int as p0, (batidas->>1)::int as p1, (batidas->>2)::int as p2,
+    (previsto->>0)::int as s0, (previsto->>1)::int as s1, (previsto->>2)::int as s2, (previsto->>3)::int as s3
+  from he_batidas
+  where ($1::date is null or data >= $1::date) and ($2::date is null or data <= $2::date) and ($4::text[] is null or chapa = any($4::text[]))
+), c1 as (
+  select b.*, (n in (2, 4)) as par,
+    case when n in (2, 4) then (batidas->>(n - 1))::int end as pl,
+    coalesce(nullif(s3, 0), nullif(s2, 0), nullif(s1, 0), nullif(s0, 0), 0) as ultima,
+    case n when 4 then x_ent when 2 then x_ent2 else 0 end as e0,
+    case n when 4 then x_alm else 0 end as a0,
+    case n when 4 then x_sai when 2 then x_sai2 else 0 end as z0
+  from b
+), c2 as (
+  select c1.*,
+    (par and coalesce(hbase, -1) = 0 and coalesce(htrab, 0) > 0) as semj,
+    (par and coalesce(hbase, 0) > 0 and coalesce(s0, 0) = 0) as semprev,
+    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 = 0 and ultima > s0) as parcial,
+    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 > 0) as completa
+  from c1
+), c3 as (
+  select c2.*,
+    case when semj or semprev then 0 when parcial then s0 - p0 when completa then e0 - greatest(p0 - s0, 0) else e0 end as se,
+    case when semj or parcial or semprev then 0
+         when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1) - (s2 - s1), 0) else 0 end
+         else a0 end as sa,
+    case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when parcial then pl - ultima when completa then z0 - greatest(s3 - pl, 0) else z0 end as sz
+  from c2
+), c4 as (
+  select c3.*, se + sa + sz as bruto,
+    case when htrab is not null and hbase is not null then htrab - hbase end as net
+  from c3
+), c5 as (
+  select c4.*, (net is not null and abs(net) <= $3::int) as ader from c4
+), d as (
+  select c5.chapa, c5.data, c5.batidas, c5.previsto, c5.htrab, c5.hbase, c5.n, c5.par, c5.semj, c5.net, c5.ader,
+    c5.se, c5.sa, c5.sz, (n > 0 and not par) as fora,
+    case when parcial then ultima end as parc,
+    case when ader and bruto <> 0 then 0 else se end as ent,
+    case when ader and bruto <> 0 then 0 else sa end as alm,
+    case when ader and bruto <> 0 then 0 else sz end as sai,
+    case when ader and bruto <> 0 then abs(bruto) else 0 end as descartada,
+    jj.j, case when jj.j > 0 and n >= 4 then (case when p2 - p1 < 0 then p2 - p1 + 1440 else p2 - p1 end) end as alm_dur
+  from c5
+  left join lateral (
+    select sum(case when q.v < 0 then q.v + 1440 else q.v end)::int as j
+    from (select (batidas->>(i + 1))::int - (batidas->>i)::int as v from generate_series(0, n - 2, 2) i) q
+    where c5.n >= 2 and c5.n % 2 = 0
+  ) jj on true
+), dd as (
+  select d.*, ent + alm + sai as tot from d
+)
+select data::text as data, batidas as p, previsto as s, htrab as ht, hbase as hb, net, ader, fora, semj as sem_j, parc,
+  se as s_ent, sa as s_alm, sz as s_sai, tot, descartada as desc_, greatest(-tot, 0) as neg
+from dd order by data"""
+
+SQL_QUANDO = r"""
+with 
+b as (
+  select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2,
+    jsonb_array_length(batidas) as n,
+    (batidas->>0)::int as p0, (batidas->>1)::int as p1, (batidas->>2)::int as p2,
+    (previsto->>0)::int as s0, (previsto->>1)::int as s1, (previsto->>2)::int as s2, (previsto->>3)::int as s3
+  from he_batidas
+  where ($1::date is null or data >= $1::date) and ($2::date is null or data <= $2::date) and ($4::text[] is null or chapa = any($4::text[]))
+), c1 as (
+  select b.*, (n in (2, 4)) as par,
+    case when n in (2, 4) then (batidas->>(n - 1))::int end as pl,
+    coalesce(nullif(s3, 0), nullif(s2, 0), nullif(s1, 0), nullif(s0, 0), 0) as ultima,
+    case n when 4 then x_ent when 2 then x_ent2 else 0 end as e0,
+    case n when 4 then x_alm else 0 end as a0,
+    case n when 4 then x_sai when 2 then x_sai2 else 0 end as z0
+  from b
+), c2 as (
+  select c1.*,
+    (par and coalesce(hbase, -1) = 0 and coalesce(htrab, 0) > 0) as semj,
+    (par and coalesce(hbase, 0) > 0 and coalesce(s0, 0) = 0) as semprev,
+    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 = 0 and ultima > s0) as parcial,
+    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 > 0) as completa
+  from c1
+), c3 as (
+  select c2.*,
+    case when semj or semprev then 0 when parcial then s0 - p0 when completa then e0 - greatest(p0 - s0, 0) else e0 end as se,
+    case when semj or parcial or semprev then 0
+         when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1) - (s2 - s1), 0) else 0 end
+         else a0 end as sa,
+    case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when parcial then pl - ultima when completa then z0 - greatest(s3 - pl, 0) else z0 end as sz
+  from c2
+), c4 as (
+  select c3.*, se + sa + sz as bruto,
+    case when htrab is not null and hbase is not null then htrab - hbase end as net
+  from c3
+), c5 as (
+  select c4.*, (net is not null and abs(net) <= $3::int) as ader from c4
+), d as (
+  select c5.chapa, c5.data, c5.batidas, c5.previsto, c5.htrab, c5.hbase, c5.n, c5.par, c5.semj, c5.net, c5.ader,
+    c5.se, c5.sa, c5.sz, (n > 0 and not par) as fora,
+    case when parcial then ultima end as parc,
+    case when ader and bruto <> 0 then 0 else se end as ent,
+    case when ader and bruto <> 0 then 0 else sa end as alm,
+    case when ader and bruto <> 0 then 0 else sz end as sai,
+    case when ader and bruto <> 0 then abs(bruto) else 0 end as descartada,
+    jj.j, case when jj.j > 0 and n >= 4 then (case when p2 - p1 < 0 then p2 - p1 + 1440 else p2 - p1 end) end as alm_dur
+  from c5
+  left join lateral (
+    select sum(case when q.v < 0 then q.v + 1440 else q.v end)::int as j
+    from (select (batidas->>(i + 1))::int - (batidas->>i)::int as v from generate_series(0, n - 2, 2) i) q
+    where c5.n >= 2 and c5.n % 2 = 0
+  ) jj on true
+), dd as (
+  select d.*, ent + alm + sai as tot from d
+)
+select chapa, sum(ent)::int as ent, sum(alm)::int as alm, sum(sai)::int as sai, sum(tot)::int as tot, count(*) filter (where tot <> 0)::int as dias,
+  string_agg(to_char(data, 'DD/MM') || ' ' || case when tot < 0 then '-' else '' end || lpad((abs(tot) / 60)::text, 2, '0') || ':' || lpad((abs(tot) % 60)::text, 2, '0'), ', ' order by data) filter (where tot <> 0) as datas
+from dd
+where case when $6::text = 'semana' then date_trunc('week', data)::date::text = $5::text else extract(dow from data)::int = $5::int end
+group by chapa having sum(tot) <> 0 order by sum(tot) desc"""
+
+SQL_BANCO_DIN = r"""
+with 
+b as (
+  select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2,
+    jsonb_array_length(batidas) as n,
+    (batidas->>0)::int as p0, (batidas->>1)::int as p1, (batidas->>2)::int as p2,
+    (previsto->>0)::int as s0, (previsto->>1)::int as s1, (previsto->>2)::int as s2, (previsto->>3)::int as s3
+  from he_batidas
+  where ($1::date is null or data >= $1::date) and ($2::date is null or data <= $2::date) and ($4::text[] is null or chapa = any($4::text[]))
+), c1 as (
+  select b.*, (n in (2, 4)) as par,
+    case when n in (2, 4) then (batidas->>(n - 1))::int end as pl,
+    coalesce(nullif(s3, 0), nullif(s2, 0), nullif(s1, 0), nullif(s0, 0), 0) as ultima,
+    case n when 4 then x_ent when 2 then x_ent2 else 0 end as e0,
+    case n when 4 then x_alm else 0 end as a0,
+    case n when 4 then x_sai when 2 then x_sai2 else 0 end as z0
+  from b
+), c2 as (
+  select c1.*,
+    (par and coalesce(hbase, -1) = 0 and coalesce(htrab, 0) > 0) as semj,
+    (par and coalesce(hbase, 0) > 0 and coalesce(s0, 0) = 0) as semprev,
+    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 = 0 and ultima > s0) as parcial,
+    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 > 0) as completa
+  from c1
+), c3 as (
+  select c2.*,
+    case when semj or semprev then 0 when parcial then s0 - p0 when completa then e0 - greatest(p0 - s0, 0) else e0 end as se,
+    case when semj or parcial or semprev then 0
+         when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1) - (s2 - s1), 0) else 0 end
+         else a0 end as sa,
+    case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when parcial then pl - ultima when completa then z0 - greatest(s3 - pl, 0) else z0 end as sz
+  from c2
+), c4 as (
+  select c3.*, se + sa + sz as bruto,
+    case when htrab is not null and hbase is not null then htrab - hbase end as net
+  from c3
+), c5 as (
+  select c4.*, (net is not null and abs(net) <= $3::int) as ader from c4
+), d as (
+  select c5.chapa, c5.data, c5.batidas, c5.previsto, c5.htrab, c5.hbase, c5.n, c5.par, c5.semj, c5.net, c5.ader,
+    c5.se, c5.sa, c5.sz, (n > 0 and not par) as fora,
+    case when parcial then ultima end as parc,
+    case when ader and bruto <> 0 then 0 else se end as ent,
+    case when ader and bruto <> 0 then 0 else sa end as alm,
+    case when ader and bruto <> 0 then 0 else sz end as sai,
+    case when ader and bruto <> 0 then abs(bruto) else 0 end as descartada,
+    jj.j, case when jj.j > 0 and n >= 4 then (case when p2 - p1 < 0 then p2 - p1 + 1440 else p2 - p1 end) end as alm_dur
+  from c5
+  left join lateral (
+    select sum(case when q.v < 0 then q.v + 1440 else q.v end)::int as j
+    from (select (batidas->>(i + 1))::int - (batidas->>i)::int as v from generate_series(0, n - 2, 2) i) q
+    where c5.n >= 2 and c5.n % 2 = 0
+  ) jj on true
+), dd as (
+  select d.*, ent + alm + sai as tot from d
+),
+sis as (select chapa, sum(tot) filter (where data <= $5::date)::int as he_ate, sum(tot) filter (where data > $5::date)::int as he_apos from dd group by chapa),
+bk as (
+  select chapa, nome, funcao, ant_real as ea, ant_atr as aa, atu_real as ee, atu_atr as ae from he_banco_din where referencia = $5::date
+)
+select bk.chapa, bk.nome, bk.funcao, bk.ea, bk.aa, bk.ee, bk.ae, sis.he_ate, sis.he_apos from bk left join sis on sis.chapa = bk.chapa order by bk.nome"""
+
+SQL_BATIDAS = r"""
+with novos as (
+  select * from jsonb_to_recordset($1::jsonb) as r(chapa text, data date, nome text, funcao text, p jsonb, s jsonb,
+    ht int, hb int, xe int, xa int, xs int, xe2 int, xs2 int, hash text)
+), antigos as (
+  select b.* from he_batidas b join novos n on n.chapa = b.chapa and n.data = b.data where b.hash <> n.hash
+), aj as (
+  insert into he_ajustes (carga_id, chapa, data, antes, depois, campos)
+  select $2::bigint, a.chapa, a.data,
+    jsonb_build_object('p', a.batidas, 's', a.previsto, 'ht', a.htrab, 'hb', a.hbase, 'xe', a.x_ent, 'xa', a.x_alm, 'xs', a.x_sai, 'xe2', a.x_ent2, 'xs2', a.x_sai2),
+    jsonb_build_object('p', n.p, 's', n.s, 'ht', n.ht, 'hb', n.hb, 'xe', n.xe, 'xa', n.xa, 'xs', n.xs, 'xe2', n.xe2, 'xs2', n.xs2),
+    array_remove(array[
+      case when a.batidas  is distinct from n.p   then 'batidas' end,
+      case when a.previsto is distinct from n.s   then 'previsto' end,
+      case when a.htrab    is distinct from n.ht  then 'HTRAB' end,
+      case when a.hbase    is distinct from n.hb  then 'HBASE' end,
+      case when a.x_ent    is distinct from n.xe  then 'EXTRA ENTRADA' end,
+      case when a.x_alm    is distinct from n.xa  then 'EXTRA ALMOÇO' end,
+      case when a.x_sai    is distinct from n.xs  then 'EXTRA SAIDA' end,
+      case when a.x_ent2   is distinct from n.xe2 then 'EXTRA ENTRADA2' end,
+      case when a.x_sai2   is distinct from n.xs2 then 'EXTRA SAIDA2' end
+    ], null)
+  from antigos a join novos n on n.chapa = a.chapa and n.data = a.data
+  returning 1
+), up as (
+  insert into he_batidas (chapa, data, nome, funcao, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2, hash, carga_id)
+  select chapa, data, nome, funcao, p, s, ht, hb, xe, xa, xs, xe2, xs2, hash, $2::bigint from novos
+  on conflict (chapa, data) do update set nome = excluded.nome, funcao = excluded.funcao, batidas = excluded.batidas, previsto = excluded.previsto,
+    htrab = excluded.htrab, hbase = excluded.hbase, x_ent = excluded.x_ent, x_alm = excluded.x_alm, x_sai = excluded.x_sai,
+    x_ent2 = excluded.x_ent2, x_sai2 = excluded.x_sai2, hash = excluded.hash, carga_id = excluded.carga_id, atualizado_em = now()
+  where he_batidas.hash <> excluded.hash
+  returning (xmax = 0) as inserido
+)
+select count(*) filter (where inserido)::int as novas, count(*) filter (where not inserido)::int as alteradas from up"""
+
+SQL_CADASTRO = r"""
+with novos as (
+  select * from jsonb_to_recordset($1::jsonb) as r(chapa text, grupo text, base text, setor text, coord text, sup text, eq text, teq text, tf text)
+), up as (
+  insert into he_cadastro (chapa, grupo, base, setor, coord, sup, eq, teq, tf, carga_id)
+  select chapa, grupo, base, setor, coord, sup, eq, teq, tf, $2::bigint from novos
+  on conflict (chapa) do update set grupo = excluded.grupo, base = excluded.base, setor = excluded.setor, coord = excluded.coord,
+    sup = excluded.sup, eq = excluded.eq, teq = excluded.teq, tf = excluded.tf, carga_id = excluded.carga_id, atualizado_em = now()
+  where he_cadastro.manual is not true and (he_cadastro.grupo, he_cadastro.base, he_cadastro.setor, he_cadastro.coord, he_cadastro.sup, he_cadastro.eq, he_cadastro.teq, he_cadastro.tf)
+    is distinct from (excluded.grupo, excluded.base, excluded.setor, excluded.coord, excluded.sup, excluded.eq, excluded.teq, excluded.tf)
+  returning (xmax = 0) as inserido
+)
+select count(*) filter (where inserido)::int as novas, count(*) filter (where not inserido)::int as alteradas from up"""
+
+SQL_BANCO = r"""
+with novos as (
+  select * from jsonb_to_recordset($1::jsonb) as r(chapa text, codccusto text, ccusto text, nome text, secao text, funcao text, perc numeric,
+    ea int, fa int, aa int, sa int, ee int, fe int, ae int, s int, hash text)
+), antigos as (
+  select b.* from he_banco b join novos n on n.chapa = b.chapa and n.codccusto = b.codccusto and b.periodo = $3::date where b.hash <> n.hash
+), aj as (
+  insert into he_banco_ajustes (carga_id, periodo, chapa, codccusto, antes, depois, campos)
+  select $2::bigint, $3::date, a.chapa, a.codccusto,
+    jsonb_build_object('ccusto', a.ccusto, 'secao', a.secao, 'perc', a.perc_rat, 'ea', a.extra_ant, 'fa', a.falta_ant, 'aa', a.atraso_ant, 'sa', a.saldo_ant, 'ee', a.extra_atu, 'fe', a.falta_atu, 'ae', a.atraso_atu, 's', a.saldo),
+    jsonb_build_object('ccusto', n.ccusto, 'secao', n.secao, 'perc', n.perc, 'ea', n.ea, 'fa', n.fa, 'aa', n.aa, 'sa', n.sa, 'ee', n.ee, 'fe', n.fe, 'ae', n.ae, 's', n.s),
+    array_remove(array[
+      case when a.ccusto     is distinct from n.ccusto then 'CCUSTO' end,
+      case when a.secao      is distinct from n.secao  then 'SECAO' end,
+      case when a.perc_rat   is distinct from n.perc   then 'PERC_RAT' end,
+      case when a.extra_ant  is distinct from n.ea then 'EXTRA_ANT' end,
+      case when a.falta_ant  is distinct from n.fa then 'FALTA_ANT' end,
+      case when a.atraso_ant is distinct from n.aa then 'ATRASO_ANT' end,
+      case when a.saldo_ant  is distinct from n.sa then 'SALDOANT' end,
+      case when a.extra_atu  is distinct from n.ee then 'EXTRA_ATU' end,
+      case when a.falta_atu  is distinct from n.fe then 'FALTA_ATU' end,
+      case when a.atraso_atu is distinct from n.ae then 'ATRASO_ATU' end,
+      case when a.saldo      is distinct from n.s  then 'SALDO' end
+    ], null)
+  from antigos a join novos n on n.chapa = a.chapa and n.codccusto = a.codccusto
+  returning 1
+), up as (
+  insert into he_banco (periodo, chapa, codccusto, ccusto, nome, secao, funcao, perc_rat, extra_ant, falta_ant, atraso_ant, saldo_ant,
+      extra_atu, falta_atu, atraso_atu, saldo, hash, carga_id)
+  select $3::date, chapa, codccusto, ccusto, nome, secao, funcao, perc, ea, fa, aa, sa, ee, fe, ae, s, hash, $2::bigint from novos
+  on conflict (periodo, chapa, codccusto) do update set ccusto = excluded.ccusto, nome = excluded.nome, secao = excluded.secao, funcao = excluded.funcao,
+    perc_rat = excluded.perc_rat, extra_ant = excluded.extra_ant, falta_ant = excluded.falta_ant, atraso_ant = excluded.atraso_ant, saldo_ant = excluded.saldo_ant,
+    extra_atu = excluded.extra_atu, falta_atu = excluded.falta_atu, atraso_atu = excluded.atraso_atu, saldo = excluded.saldo,
+    hash = excluded.hash, carga_id = excluded.carga_id, atualizado_em = now()
+  where he_banco.hash <> excluded.hash
+  returning (xmax = 0) as inserido
+)
+select count(*) filter (where inserido)::int as novas, count(*) filter (where not inserido)::int as alteradas from up"""
+
+SQL_PREMISSAS = r"""
+with novos as (select * from jsonb_to_recordset($1::jsonb) as r(tipo text, chave text, valor text)),
+up as (
+  insert into he_premissas (tipo, chave, valor, carga_id) select tipo, chave, valor, $2::bigint from novos
+  on conflict (tipo, chave) do update set valor = excluded.valor, carga_id = excluded.carga_id, atualizado_em = now()
+  where he_premissas.valor <> excluded.valor
+  returning (xmax = 0) as inserido
+)
+select count(*) filter (where inserido)::int as novas, count(*) filter (where not inserido)::int as alteradas from up"""
+
+SQL_DIN = r"""
+with novos as (
+  select * from jsonb_to_recordset($1::jsonb) as r(chapa text, nome text, funcao text, ar int, aa int, "as" int, tr int, ta int, ts int, pos int, neg int, hash text)
+), antigos as (
+  select b.* from he_banco_din b join novos n on n.chapa = b.chapa and b.referencia = $3::date where b.hash <> n.hash
+), aj as (
+  insert into he_banco_ajustes (carga_id, periodo, chapa, codccusto, antes, depois, campos)
+  select $2::bigint, $3::date, a.chapa, 'DIN',
+    jsonb_build_object('ea', a.ant_real, 'aa', a.ant_atr, 'sa', a.ant_saldo, 'ee', a.atu_real, 'ae', a.atu_atr, 's', a.atu_saldo, 'pos', a.positivas, 'neg', a.negativas),
+    jsonb_build_object('ea', n.ar, 'aa', n.aa, 'sa', n."as", 'ee', n.tr, 'ae', n.ta, 's', n.ts, 'pos', n.pos, 'neg', n.neg),
+    array_remove(array[
+      case when a.ant_real  is distinct from n.ar  then 'ANT_REALIZADAS' end,
+      case when a.ant_atr   is distinct from n.aa  then 'ANT_ATRASOS' end,
+      case when a.ant_saldo is distinct from n."as" then 'ANT_SALDO' end,
+      case when a.atu_real  is distinct from n.tr  then 'ATUAL_REALIZADAS' end,
+      case when a.atu_atr   is distinct from n.ta  then 'ATUAL_ATRASOS' end,
+      case when a.atu_saldo is distinct from n.ts  then 'ATUAL_SALDO' end,
+      case when a.positivas is distinct from n.pos then 'POSITIVAS' end,
+      case when a.negativas is distinct from n.neg then 'NEGATIVAS' end
+    ], null)
+  from antigos a join novos n on n.chapa = a.chapa
+  returning 1
+), up as (
+  insert into he_banco_din (referencia, chapa, nome, funcao, ant_real, ant_atr, ant_saldo, atu_real, atu_atr, atu_saldo, positivas, negativas, hash, carga_id)
+  select $3::date, chapa, nome, funcao, ar, aa, "as", tr, ta, ts, pos, neg, hash, $2::bigint from novos
+  on conflict (referencia, chapa) do update set nome = excluded.nome, funcao = excluded.funcao, ant_real = excluded.ant_real, ant_atr = excluded.ant_atr,
+    ant_saldo = excluded.ant_saldo, atu_real = excluded.atu_real, atu_atr = excluded.atu_atr, atu_saldo = excluded.atu_saldo, positivas = excluded.positivas,
+    negativas = excluded.negativas, hash = excluded.hash, carga_id = excluded.carga_id, atualizado_em = now()
+  where he_banco_din.hash <> excluded.hash
+  returning (xmax = 0) as inserido
+)
+select count(*) filter (where inserido)::int as novas, count(*) filter (where not inserido)::int as alteradas from up"""
+
+SINCRONIZAR_FORCADO = r"""
+  insert into he_cadastro (chapa, grupo, base, setor, coord, sup, eq, teq, tf)
+  select b.chapa, case b.grupo when 'Sem vínculo' then 'Só no cadastro geral' else b.grupo end,
+         coalesce(nullif(b.base, ''), '—'), coalesce(nullif(b.setor, ''), '—'),
+         case when b.grupo = 'Indireto' then '—' else coalesce(nullif(b.coordenador, ''), '—') end,
+         case when b.grupo = 'Indireto' then coalesce(nullif(b.responsavel, ''), '—') else coalesce(nullif(b.supervisor, ''), '—') end,
+         coalesce(nullif(b.equipe, ''), '—'), coalesce(nullif(b.tipo_equipe, ''), '—'), coalesce(nullif(b.tipo_funcao, ''), '—')
+    from he_base b where b.chapa = any($1::text[])
+  on conflict (chapa) do update set grupo = excluded.grupo, base = excluded.base, setor = excluded.setor, coord = excluded.coord,
+    sup = excluded.sup, eq = excluded.eq, teq = excluded.teq, tf = excluded.tf, manual = false, atualizado_em = now()
+  """
+
+GUARDAR_SAIDAS = r"""insert into jornada_docs (col, id, data, atualizado_por)
+      select 'tp', 'sai', jsonb_build_object('t', jsonb_object_agg(b.chapa, jsonb_build_object(
+        'chapa', b.chapa, 'nome', b.nome, 'funcao', b.funcao, 'base', b.base, 'grupo', b.grupo, 'setor', b.setor,
+        'equipe', b.equipe, 'tipo_equipe', b.tipo_equipe, 'supervisor', b.supervisor, 'coordenador', b.coordenador, 'responsavel', b.responsavel,
+        'saida', to_char(coalesce(
+          case when b.desligamento ~ '^\d{2}/\d{2}/\d{4}$' then to_date(b.desligamento, 'DD/MM/YYYY')
+               when b.desligamento ~ '^\d{4}-\d{2}-\d{2}' then to_date(left(b.desligamento, 10), 'YYYY-MM-DD') end,
+          (now() at time zone 'America/Sao_Paulo')::date - 1), 'YYYY-MM-DD')))), $2
+      from he_base b where b.chapa = any($1::text[]) and b.grupo in ('Alocado', 'Indireto')
+      having count(*) > 0
+      on conflict (col, id) do update set data = jornada_merge(jornada_docs.data, excluded.data), atualizado_por = excluded.atualizado_por, atualizado_em = now()"""

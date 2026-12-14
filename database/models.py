@@ -27,6 +27,9 @@ class Colaborador(Base):
     ADMISSÃO = Column(Date)
     SEÇÃO = Column(String)
     SITUAÇÃO = Column(String)
+    # "F" ou "M", e o último dia para gozar as férias em aberto -- migrations/033
+    SEXO = Column(String)
+    DATA_LIMITE_FERIAS = Column(Date)
 
     # "DIRETO" ou "INDIRETO" -- so colaboradores DIRETO entram no conjunto
     # de disponiveis para alocacao (ver app.py: obter_colaboradores e

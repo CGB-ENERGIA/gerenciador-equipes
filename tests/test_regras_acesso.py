@@ -3,6 +3,7 @@ memória com chaves estrangeiras ligadas (para o ON DELETE CASCADE valer como no
 Postgres). Não toca no banco de verdade."""
 
 import io
+from datetime import date
 
 import pandas as pd
 import pytest
@@ -1867,3 +1868,52 @@ def test_integracao_nao_exige_escopo_traz_todas_as_bases(Sessao, monkeypatch):
     linhas = linhas_da_integracao(monkeypatch)
     assert {linhas[c]["base"] for c in ("10", "30")} == {"BACABAL", "PEDREIRAS"}
     assert len(linhas) == 5      # cadastro inteiro: 10, 30, 40, 50, 60
+
+
+def planilha_de_cadastro(**extra):
+    linha = {"CHAPA": "10", "NOME": "ANA DA MINHA EQUIPE", "FUNÇÃO": "AUX", "ADMISSÃO": "", "SEÇÃO": "",
+             "SITUAÇÃO": "ATIVO", "TIPO_FUNÇÃO": "DIRETO", **extra}
+    arquivo = io.BytesIO()
+    # linhas do modelo que só têm o PROCX não contam
+    pd.DataFrame([linha, {"TIPO_FUNÇÃO": "VERIFICAR"}]).to_excel(arquivo, index=False)
+    arquivo.seek(0)
+    return arquivo
+
+
+def test_planilha_grava_sexo_e_limite_de_ferias_sem_apagar_no_vazio(Sessao):
+    from database.importacao.importar_colaboradores import processar_planilha_colaboradores
+    def importar(**extra):
+        s = Sessao()
+        resumo = processar_planilha_colaboradores(planilha_de_cadastro(**extra), s, aplicar=True)
+        s.commit()
+        pessoa_ = s.query(Colaborador).filter_by(CHAPA="10").one()
+        s.close()
+        return resumo, (pessoa_.SEXO, pessoa_.DATA_LIMITE_FERIAS)
+
+    resumo, gravado = importar(**{"SEXO": "f", "DATA LIMITE FÉRIAS": "31/03/2027"})
+    assert resumo["erros"] == [] and gravado == ("F", date(2027, 3, 31))
+    assert importar(**{"SEXO": "", "DATA LIMITE FÉRIAS": ""})[1] == ("F", date(2027, 3, 31))
+    assert "SEXO" in importar(**{"SEXO": "X"})[0]["erros"][0]["erro"]
+    assert "VERIFICAR" in importar(**{"TIPO_FUNÇÃO": "VERIFICAR"})[0]["erros"][0]["erro"]
+
+
+def test_modelo_de_cadastro_tem_procx_e_tipo_por_ultimo(Sessao):
+    r = cliente(1).get("/api/colaboradores/planilha/modelo")
+    livro = load_workbook(io.BytesIO(r.data))
+    aba = livro["Colaboradores"]
+    cabecalho = [c.value for c in aba[1]]
+    assert cabecalho[-3:] == ["SEXO", "DATA LIMITE FÉRIAS", "TIPO_FUNÇÃO"]
+    assert [c.value for c in livro["Consulta Colaboradores"][1]] == cabecalho
+    formula = aba.cell(3, len(cabecalho)).value
+    assert "XLOOKUP" in formula and "VERIFICAR" in formula
+
+
+def test_cadastro_um_a_um_mostra_e_grava_a_data_limite_de_ferias(Sessao):
+    import app as modulo
+    campos = {"chapa": "10", "nome": "ANA", "tipo_funcao": "DIRETO", "rateios": [{"rateio": "1.000.01"}]}
+    gravados, _, erro = modulo.validar_cadastro_colaborador({**campos, "data_limite_ferias": "2027-03-31"})
+    assert erro is None and gravados["DATA_LIMITE_FERIAS"] == date(2027, 3, 31)
+    # sem o campo, o que está gravado fica
+    assert "DATA_LIMITE_FERIAS" not in modulo.validar_cadastro_colaborador(campos)[0]
+    lista = cliente(1).get("/api/colaboradores/cadastro").get_json()
+    assert "data_limite_ferias" in lista[0]

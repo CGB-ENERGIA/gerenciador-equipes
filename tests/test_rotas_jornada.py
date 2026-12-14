@@ -1,0 +1,174 @@
+"""As rotas da Jornada: permissão, escopo e filtros. As contas e as equipes são
+as de test_regras_acesso_jornada; o SQL do Postgres é trocado por um falso."""
+
+import json
+
+import pytest
+from sqlalchemy.orm import sessionmaker
+
+import app as modulo_app
+import auth
+import jornada_he
+from database.models import Usuario
+from tests.test_regras_acesso_jornada import (  # noqa: F401
+    ADMIN,
+    INDIRETO,
+    SEM_VINCULO,
+    SUP_BACABAL,
+    sessao,
+)
+
+
+class Banco:
+    """Responde às consultas pelo trecho do SQL e anota o que foi gravado."""
+
+    def __init__(self):
+        self.docs = {}       # col -> {id: data}
+        self.he_base = []
+        self.gravacoes = []
+
+    def __call__(self, session, sql, **p):
+        sql = " ".join(sql.split())
+        if sql.startswith(("insert into jornada_docs", "delete from jornada_docs")):
+            self.gravacoes.append(p)
+            return []
+        if sql.startswith("insert into jornada_auditoria"):
+            return []
+        if "id = 'sai'" in sql:
+            sai = self.docs.get("tp", {}).get("sai")
+            return [{"data": sai}] if sai else []
+        if "col = 'bh' and id = :id" in sql:
+            doc = self.docs.get("bh", {}).get(p["id"])
+            return [{"data": doc}] if doc else []
+        if "from jornada_docs" in sql:
+            linhas = self.docs.get(p["col"], {})
+            if "count(*)" in sql:
+                return [{"n": len(linhas), "m": "1"}]
+            return [{"id": i, "data": d, "m": "1"} for i, d in sorted(linhas.items())]
+        if "from he_base" in sql:
+            if "'Sem vínculo'" in sql:
+                return []
+            return [dict(r) for r in self.he_base]
+        raise AssertionError(sql)
+
+
+@pytest.fixture
+def banco(sessao, monkeypatch):
+    fabrica = sessionmaker(bind=sessao.get_bind(), autoflush=False)
+    monkeypatch.setattr(auth, "SessionLocal", fabrica)
+    monkeypatch.setattr(jornada_he, "SessionLocal", fabrica)
+    monkeypatch.setitem(modulo_app.app.config, "SECRET_KEY", "teste")
+    falso = Banco()
+    monkeypatch.setattr(jornada_he, "consulta", falso)
+    return falso
+
+
+def cliente(usuario_id):
+    c = modulo_app.app.test_client()
+    with c.session_transaction() as s:
+        s[auth.CHAVE_SESSAO] = usuario_id
+        s[auth.CHAVE_MARCA_SENHA] = auth.marca_da_senha("x")
+    return c
+
+
+def postar(usuario_id, col, id, data=None, op="update", **extra):
+    corpo = {"op": op, "col": col, "id": id, "data": data, **extra}
+    return cliente(usuario_id).post("/api/jornada", json=corpo)
+
+
+def test_sem_login_e_sem_vinculo_nao_entram(banco):
+    assert modulo_app.app.test_client().get("/api/jornada?col=emps").status_code == 401
+    assert cliente(SEM_VINCULO).get("/api/jornada?col=emps").status_code == 403
+    assert postar(SEM_VINCULO, "aj", "10", {"m": {}}).status_code == 403
+
+
+def test_eu_no_formato_da_gestao(banco):
+    assert cliente(ADMIN).get("/api/eu").get_json()["modulos"]["horas"]["nivel"] == "gestor"
+    assert cliente(SUP_BACABAL).get("/api/eu").get_json()["modulos"]["horas"]["nivel"] == "usuario"
+    assert cliente(SEM_VINCULO).get("/api/eu").get_json()["modulos"] == {}
+
+
+def test_leitura_so_do_escopo_com_a_versao_de_todos(banco):
+    banco.docs = {
+        "aj": {"10": {"m": {}}, "20": {"m": {}}},
+        "bh": {"2026-12": {"items": {"a": {"mat": "10"}, "b": {"mat": "20"}}}},
+        "tp": {"sai": {"t": {"x": {"chapa": "20"}}}, "cfg": {"t": {"hq|20": 1}}},
+    }
+    r = cliente(SUP_BACABAL).get("/api/jornada?col=aj").get_json()
+    assert [d["id"] for d in r["docs"]] == ["10"] and r["v"] == "2|1"
+    assert cliente(SUP_BACABAL).get("/api/jornada?col=aj&ver=1").get_json() == {"v": "2|1"}
+    bh = cliente(SUP_BACABAL).get("/api/jornada?col=bh").get_json()["docs"][0]
+    assert list(bh["data"]["items"]) == ["a"]
+    tp = {d["id"]: d["data"] for d in cliente(SUP_BACABAL).get("/api/jornada?col=tp").get_json()["docs"]}
+    assert tp["sai"]["t"] == {} and tp["cfg"]["t"] == {"hq|20": 1}
+    assert len(cliente(ADMIN).get("/api/jornada?col=aj").get_json()["docs"]) == 2
+
+
+def test_conferir_filtra_o_cadastro(banco):
+    banco.he_base = [
+        {"chapa": c, "supervisor": "CLIMACO", "coordenador": "JOSE CLIMACO"} for c in ("10", "20")
+    ]
+    r = cliente(SUP_BACABAL).get("/api/jornada?conferir=1").get_json()
+    assert [x["chapa"] for x in r["colab"]] == ["10"]
+    assert r["colab"][0]["supervisor"] == "JOSE CLIMACO"
+
+
+@pytest.mark.parametrize("pedido", [
+    {"col": "aj", "id": "20", "data": {"m": {}}},
+    {"col": "emps", "id": "20", "data": {}, "op": "set"},
+    {"col": "emps", "id": "10", "data": {"mat": "20"}, "op": "set"},
+    {"col": "pt", "id": "20_2026-12", "data": {}},
+    {"col": "bh", "id": "2026-12", "data": {"items": {"n": {"mat": "20"}}}},
+    {"col": "bh", "id": "2026-12", "data": {"items": {"b": None}}},
+    {"col": "bh", "id": "2026-12", "data": {"items": {}}, "op": "set"},
+    {"col": "tp", "id": "cfg", "data": {"t": {"hq|10": 1, "sob|20|2026-12-20": 1}}},
+    {"col": "tp", "id": "cfg", "data": {"t": {"ADMINISTRATIVO": {}}}},
+    {"col": "tp", "id": "cfg", "data": {"t": None}},
+    {"col": "cic", "id": "x", "data": {}},
+    {"col": "aj", "id": "10", "op": "delete"},
+])
+def test_supervisor_recebe_403_fora_do_que_alcanca(banco, pedido):
+    banco.docs = {"bh": {"2026-12": {"items": {"b": {"mat": "20"}}}}}
+    r = postar(SUP_BACABAL, **pedido)
+    assert r.status_code == 403 and r.get_json()["erro"]
+    assert banco.gravacoes == []
+
+
+def test_supervisor_grava_o_que_e_dele(banco):
+    banco.he_base = [{"chapa": "10", "base": "Bacabal", "equipe": "MA-BCB-E001M", "grupo": "Alocado",
+                      "tipo_equipe": "CONSTRUÇÃO", "responsavel": None}]
+    assert postar(SUP_BACABAL, "aj", "10", {"m": {}}).status_code == 200
+    assert postar(SUP_BACABAL, "bh", "2026-12", {"items": {"a": {"mat": "10"}}}).status_code == 200
+    chaves = {"hq|10": {"q": "1"}, "cf|2026-12|Bacabal · MA-BCB-E001M": None}
+    banco.he_base[0]["base"] = "BACABAL"
+    assert postar(SUP_BACABAL, "tp", "cfg", {"t": chaves}).status_code == 200
+    assert len(banco.gravacoes) == 3
+
+
+def test_lote_com_alguem_de_fora_e_recusado_inteiro(banco):
+    docs = [{"id": "10", "data": {}}, {"id": "20", "data": {}}]
+    r = cliente(SUP_BACABAL).post("/api/jornada", json={"op": "setmany", "col": "aj", "docs": docs})
+    assert r.status_code == 403 and "20" in r.get_json()["erro"]
+    assert banco.gravacoes == []
+    r = cliente(SUP_BACABAL).post("/api/jornada", json={"op": "setmany", "col": "aj", "docs": docs[:1]})
+    assert r.get_json() == {"ok": True, "n": 1}
+
+
+def test_perfil_indireto_nao_grava_a_operacao(banco):
+    assert postar(INDIRETO, "aj", "10", {"m": {}}).status_code == 403
+    assert postar(INDIRETO, "aj", "70", {"m": {}}).status_code == 200
+
+
+def test_administrador_grava_tudo_menos_o_historico_de_desligados(banco, sessao):
+    assert postar(ADMIN, "cic", "x", {}, op="set").status_code == 200
+    assert postar(ADMIN, "aj", "20", op="delete").status_code == 200
+    assert postar(ADMIN, "tp", "sai", {"t": {}}).status_code == 403
+    assert postar(ADMIN, "tp", "cfg", op="delete").status_code == 403
+    assert sessao.get(Usuario, ADMIN)
+
+
+def test_posicoes_automaticas_de_fora_nao_derrubam_o_lote(banco):
+    assert postar(SUP_BACABAL, "tp", "cfg", {"t": {"of|10": {"i": 0}, "of|20": {"i": 1}}}).status_code == 200
+    assert list(json.loads(banco.gravacoes[0]["dados"])["t"]) == ["of|10"]
+    assert postar(SUP_BACABAL, "tp", "cfg", {"t": {"of|20": {"i": 1}}}).status_code == 200
+    assert len(banco.gravacoes) == 1

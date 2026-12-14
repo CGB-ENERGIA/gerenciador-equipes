@@ -36,3 +36,7 @@ Microsoft/
 # Pasta local do Vercel CLI (link do projeto, cache de build)
 .vercel
 RELATORIO_AUDITORIA*.md
+
+# de-para de usuarios (tem nomes de pessoas)
+de-para-usuarios.xlsx
+conferencia-alocacoes.json

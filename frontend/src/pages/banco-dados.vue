@@ -1502,9 +1502,11 @@ const veMotivo = computed(() => Boolean(usuario.value?.ve_motivo))
 // quem está livre.
 const souAdministrador = computed(() => Boolean(usuario.value?.ignora_vinculos))
 
-// Perfil Indireto lê tudo e não altera a operação: sem os botões de alocar,
-// trocar, remover, observação e fora de operação (o servidor também barra).
-const somenteLeitura = computed(() => Boolean(usuario.value?.le_tudo))
+// Perfil Indireto e nível Visualizador não alteram a operação: sem os botões de
+// alocar, trocar, remover, observação e fora de operação (o servidor também barra).
+const somenteLeitura = computed(() =>
+  Boolean(usuario.value?.le_tudo || usuario.value?.somente_leitura)
+)
 const { confirmar } = useConfirmacao()
 
 // Sem a permissão remover_alocacao, a única vaga que dá pra remover é o
