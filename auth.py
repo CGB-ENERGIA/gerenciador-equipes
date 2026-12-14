@@ -175,7 +175,7 @@ NIVEIS = {
     NIVEL_VISUALIZADOR: {
         "rotulo": "Visualizador",
         "descricao": (
-            "Só consulta: vê as telas e exporta os dados do que o vínculo cobre, "
+            "Só consulta: vê as telas e exporta os dados (tudo, se não tiver vínculo), "
             "sem alterar nada e sem ver observações, justificativas nem desligamentos."
         ),
         "permissoes": set(PERMISSOES_DE_CONSULTA),
@@ -574,9 +574,10 @@ def descrever_sessao(usuario, session):
     """
     dados = descrever_usuario(usuario, session=session)
     eh_indireto = dados["perfil"] == PERFIL_INDIRETO and not dados["ignora_vinculos"]
-    dados["le_tudo"] = eh_indireto
-    dados["sem_vinculo"] = not eh_indireto and not tem_algum_vinculo(dados)
     dados["somente_leitura"] = dados["nivel"] == NIVEL_VISUALIZADOR
+    # Visualizador sem vínculo consulta tudo; com vínculo, só o que ele cobre
+    dados["le_tudo"] = eh_indireto or (dados["somente_leitura"] and not tem_algum_vinculo(dados))
+    dados["sem_vinculo"] = not dados["le_tudo"] and not tem_algum_vinculo(dados)
 
     if eh_indireto:
         dados["permissoes"] = [

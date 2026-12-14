@@ -53,6 +53,7 @@
                   </q-input>
 
                   <q-btn-dropdown
+                    v-if="!somenteLeitura"
                     outline
                     dense
                     no-caps
@@ -78,6 +79,7 @@
                   </q-btn-dropdown>
 
                   <q-btn
+                    v-if="!somenteLeitura"
                     unelevated
                     dense
                     no-caps
@@ -182,6 +184,7 @@
 
               <div class="row items-center no-wrap q-px-sm q-py-xs text-caption text-grey-7">
                 <q-checkbox
+                  v-if="!somenteLeitura"
                   dense
                   size="sm"
                   :model-value="estadoMarcarTodas"
@@ -222,6 +225,7 @@
                 >
                   <q-item-section side class="q-pr-sm">
                     <q-checkbox
+                      v-if="!somenteLeitura"
                       dense
                       size="sm"
                       :model-value="selecionadas.includes(equipe.id)"
@@ -268,6 +272,7 @@
                 <q-icon name="groups" size="48px" color="grey-5" />
                 <div class="q-mt-sm">Escolha uma equipe na lista para ver e mudar as vagas dela.</div>
                 <q-btn
+                  v-if="!somenteLeitura"
                   outline
                   no-caps
                   color="primary"
@@ -343,7 +348,7 @@
 
               <!-- nova equipe (passo 2) ou equipe existente -->
               <template v-else>
-                <q-card-section class="q-pb-sm">
+                <q-card-section :inert="somenteLeitura || undefined" class="q-pb-sm">
                   <div v-if="painel.modo === 'nova'" class="row items-start no-wrap">
                     <div class="col">
                       <div class="text-overline text-grey-7">Nova equipe · passo 2 de 2</div>
@@ -402,7 +407,7 @@
                   </template>
                 </q-card-section>
 
-                <q-card-section class="q-pt-none q-gutter-y-md">
+                <q-card-section :inert="somenteLeitura || undefined" class="q-pt-none q-gutter-y-md">
                   <div class="text-subtitle2">Vagas por tipo de equipe</div>
 
                   <div
@@ -604,7 +609,7 @@
 
                 <q-card-actions class="q-px-md">
                   <q-btn
-                    v-if="painel.modo === 'editar'"
+                    v-if="painel.modo === 'editar' && !somenteLeitura"
                     flat
                     dense
                     no-caps
@@ -618,8 +623,9 @@
                     </q-tooltip>
                   </q-btn>
                   <q-space />
-                  <q-btn flat no-caps color="grey-8" label="Cancelar" @click="fecharPainel" />
+                  <q-btn flat no-caps color="grey-8" :label="somenteLeitura ? 'Fechar' : 'Cancelar'" @click="fecharPainel" />
                   <q-btn
+                    v-if="!somenteLeitura"
                     unelevated
                     no-caps
                     color="primary"
@@ -1022,7 +1028,7 @@ import { ref, reactive, computed, onMounted } from 'vue'
 import CabecalhoApp from '../components/CabecalhoApp.vue'
 import MarcaDaguaFundo from '../components/MarcaDaguaFundo.vue'
 import SelectFiltroMultiplo from '../components/SelectFiltroMultiplo.vue'
-import { PODE_GERENCIAR_VAGAS, useSessao } from '../composables/useSessao'
+import { PODE_VER_VAGAS, useSessao } from '../composables/useSessao'
 import { useConfirmacao } from '../composables/useConfirmacao'
 import { criarOrdenacaoTabela, ordenarLista } from '../utils/ordenacaoTabela'
 import {
@@ -1044,7 +1050,7 @@ import {
   TIPO_TODOS
 } from '../utils/equipes'
 
-definePage({ meta: { permissao: PODE_GERENCIAR_VAGAS } })
+definePage({ meta: { permissao: PODE_VER_VAGAS } })
 
 const { confirmar } = useConfirmacao()
 
@@ -1351,6 +1357,8 @@ function nomesDasContas(campo) {
 }
 
 function semConta(campo, nome) {
+  // o Visualizador não recebe a lista de contas: não há o que conferir
+  if (somenteLeitura.value) return false
   const procurado = (nome || '').trim().toUpperCase()
   return Boolean(procurado) &&
     !contasResponsaveis.value.some(
@@ -1419,6 +1427,7 @@ const chave = () => ++proximaChave
 
 // Equipe extra e equipe ativa só o Administrador muda (o servidor também barra)
 const { usuario } = useSessao()
+const somenteLeitura = computed(() => Boolean(usuario.value?.somente_leitura))
 const souAdministrador = computed(() => Boolean(usuario.value?.ignora_vinculos))
 
 const painel = reactive({
@@ -2111,12 +2120,18 @@ async function carregarSetoresNegocio() {
 
 onMounted(() => {
   carregarSetoresNegocio()
-  carregarContasResponsaveis()
+  if (!somenteLeitura.value) carregarContasResponsaveis()
   carregarEquipes()
 })
 </script>
 
 <style scoped>
+/* só consulta: o formulário parado não mostra botões nem setas */
+[inert] :deep(.q-btn),
+[inert] :deep(.q-field__append) {
+  visibility: hidden;
+}
+
 .lista-equipes {
   max-height: 68vh;
 }

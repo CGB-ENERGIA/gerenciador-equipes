@@ -168,8 +168,14 @@ export function useSessao() {
     setoresNegocio,
     setoresIndiretos,
     autenticado: computed(() => Boolean(usuario.value)),
-    temPermissao: permissao =>
-      Boolean(usuario.value?.permissoes?.includes(permissao)),
+    temPermissao: permissao => {
+      const tem = nome => Boolean(usuario.value?.permissoes?.includes(nome))
+      // a tela de Vagas abre para quem gerencia e, só para olhar, ao Visualizador
+      if (permissao === PODE_VER_VAGAS) {
+        return tem(PODE_GERENCIAR_VAGAS) || Boolean(usuario.value?.somente_leitura)
+      }
+      return tem(permissao)
+    },
     garantirSessao,
     buscarSessao,
     entrar,
@@ -188,6 +194,7 @@ export const PODE_VER_EQUIPES = 'ver_equipes'
 export const PODE_VER_INDIRETOS = 'ver_indiretos'
 export const PODE_REMOVER_ALOCACAO = 'remover_alocacao'
 export const PODE_GERENCIAR_VAGAS = 'gerenciar_vagas'
+export const PODE_VER_VAGAS = 'ver_vagas'
 export const PODE_GERENCIAR_USUARIOS = 'gerenciar_usuarios'
 export const PODE_GERENCIAR_COLABORADORES = 'gerenciar_colaboradores'
 export const PODE_VER_JORNADA = 'ver_jornada'

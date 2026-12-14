@@ -82,9 +82,20 @@ def test_outros_niveis_continuam_vendo_a_observacao(banco):
     assert "SEGREDO" in cliente(1).get("/api/colaboradores").get_data(as_text=True)
 
 
-def test_visualizador_sem_vinculo_segue_a_regra_geral(banco):
+def test_visualizador_sem_vinculo_consulta_tudo_com_as_mesmas_restricoes(banco):
+    com_vinculo_total = cliente(VIS).get("/api/equipes").get_json()
     s = banco()
     s.query(VinculoUsuario).filter_by(usuario_id=VIS).delete()
     s.commit()
     s.close()
-    assert cliente(VIS).get("/api/equipes").status_code == 403
+    vis = cliente(VIS)
+    assert vis.get("/api/equipes").get_json() == com_vinculo_total
+    usuario = vis.get("/api/sessao").get_json()["usuario"]
+    assert set(usuario["permissoes"]) == set(auth.PERMISSOES_DE_CONSULTA)
+    for rota in ("/api/colaboradores", "/api/pessoas-afastadas", "/api/resumo", "/api/indiretos"):
+        r = vis.get(rota)
+        assert r.status_code == 200 and "SEGREDO" not in r.get_data(as_text=True), rota
+    for metodo, rota in gravacoes_do_sistema():
+        assert vis.open(rota, method=metodo, json={}).status_code == 403, rota
+    for rota in ("/api/usuarios", "/api/colaboradores/cadastro"):
+        assert vis.get(rota).status_code == 403, rota

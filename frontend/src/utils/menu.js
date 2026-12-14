@@ -1,7 +1,7 @@
 import {
   PODE_GERENCIAR_COLABORADORES,
   PODE_GERENCIAR_USUARIOS,
-  PODE_GERENCIAR_VAGAS,
+  PODE_VER_VAGAS,
   PODE_VER_EQUIPES,
   PODE_VER_HORAS_EXTRAS,
   PODE_VER_INDIRETOS,
@@ -34,7 +34,7 @@ export const MENU = [
   { sec: 'Equipes' },
   { nome: 'Banco de Dados', sub: 'Equipes e composição', icone: 'banco', rota: '/banco-dados', permissao: PODE_VER_EQUIPES },
   { nome: 'Indiretos', sub: 'Alocação dos indiretos', icone: 'pessoas', rota: '/alocacao-indiretos', permissao: PODE_VER_INDIRETOS },
-  { nome: 'Vagas', sub: 'Cadastro de vagas', icone: 'vaga', rota: '/cadastro-vagas', permissao: PODE_GERENCIAR_VAGAS },
+  { nome: 'Vagas', sub: 'Cadastro de vagas', icone: 'vaga', rota: '/cadastro-vagas', permissao: PODE_VER_VAGAS },
   { sec: 'Jornada' },
   {
     nome: 'Jornada',
