@@ -32,10 +32,10 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
-import { useRoute, useRouter } from 'vue-router'
 import CabecalhoApp from '../components/CabecalhoApp.vue'
+import { alturaDaPagina, useRecadosDoModulo } from '../composables/useModulo'
 import {
   PODE_GERENCIAR_HORAS_EXTRAS,
   PODE_VER_HORAS_EXTRAS,
@@ -45,9 +45,7 @@ import {
 definePage({ meta: { permissao: PODE_VER_HORAS_EXTRAS } })
 
 const $q = useQuasar()
-const route = useRoute()
-const router = useRouter()
-const { temPermissao, marcarSessaoExpirada } = useSessao()
+const { temPermissao } = useSessao()
 
 const quadro = ref(null)
 const carregando = ref(true)
@@ -55,10 +53,6 @@ const podeCarregar = computed(() => temPermissao(PODE_GERENCIAR_HORAS_EXTRAS))
 const vista = ref('analise')
 // o endereço do quadro não muda: trocar de aba é um recado para o módulo
 let vistaInicial = 'analise'
-
-function alturaDaPagina(cabecalho) {
-  return { height: `calc(100vh - ${cabecalho}px)`, minHeight: '0' }
-}
 
 function enviar(mensagem) {
   quadro.value?.contentWindow?.postMessage(mensagem, window.location.origin)
@@ -82,16 +76,10 @@ function recarregar() {
   janela.location.reload()
 }
 
-function aoReceber(evento) {
-  if (evento.origin !== window.location.origin || evento.data?.tipo !== 'sessao') return
-  marcarSessaoExpirada()
-  router.replace({ path: '/login', query: { destino: route.fullPath } })
-}
+useRecadosDoModulo()
 
 watch(vista, v => enviar({ tipo: 'ir', view: v }))
 watch(() => $q.dark.isActive, aplicarTema)
-onMounted(() => window.addEventListener('message', aoReceber))
-onBeforeUnmount(() => window.removeEventListener('message', aoReceber))
 </script>
 
 <style scoped>

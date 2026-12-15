@@ -1,6 +1,6 @@
 """Login, niveis de acesso e vinculos.
 
-Separado do app.py para deixar claro o que e regra de permissao e o que e
+Separado das rotas para deixar claro o que e regra de permissao e o que e
 regra de negocio das equipes.
 
 COMO FUNCIONA
@@ -307,6 +307,7 @@ def usuario_logado():
         try:
             usuario = (
                 sessao_banco.query(Usuario)
+                .options(joinedload(Usuario.vinculos))
                 .filter(Usuario.id == usuario_id)
                 .first()
             )
@@ -335,6 +336,20 @@ def _permissoes_customizadas(session, nivel):
     if not linhas:
         return None
     return {linha[0] for linha in linhas}
+
+
+def permissoes_de_todos_os_niveis(session=None):
+    """{nivel: permissoes} de todos os niveis, com uma consulta so."""
+    gravadas = {}
+    if session is not None:
+        for nivel, permissao in session.query(
+            NivelPermissao.NIVEL, NivelPermissao.PERMISSAO
+        ).all():
+            gravadas.setdefault(nivel, set()).add(permissao)
+    return {
+        nivel: gravadas.get(nivel) or set(dados.get("permissoes", ()))
+        for nivel, dados in NIVEIS.items()
+    }
 
 
 def permissoes_do_nivel(nivel, session=None):
@@ -695,7 +710,7 @@ def equipe_visivel(usuario, base, tipos_e_setores, equipe_id=None):
 
     'tipos_e_setores' e uma lista de pares (tipo, setor), um por disciplina
     presente na equipe (SETOR e por vaga — ver tipos_e_setores_da_equipe em
-    app.py).
+    rotas/).
     """
     if not usuario:
         return False

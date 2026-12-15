@@ -2,6 +2,7 @@
 memória com chaves estrangeiras ligadas (para o ON DELETE CASCADE valer como no
 Postgres). Não toca no banco de verdade."""
 
+import sys
 import io
 from datetime import date
 
@@ -13,6 +14,8 @@ from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
 import app as modulo_app
+from nucleo.equipes import SETORES_NEGOCIO
+from rotas.acesso import MAX_CADASTROS_POR_IP
 import auth
 import indiretos
 import integracao
@@ -38,7 +41,9 @@ def Sessao(monkeypatch):
     event.listen(motor, "connect", lambda con, _: con.execute("PRAGMA foreign_keys=ON"))
     Base.metadata.create_all(motor)
     fabrica = sessionmaker(autocommit=False, autoflush=False, bind=motor)
-    monkeypatch.setattr(modulo_app, "SessionLocal", fabrica)
+    for nome, modulo in list(sys.modules.items()):
+        if nome.startswith(("rotas.", "nucleo.")) and hasattr(modulo, "SessionLocal"):
+            monkeypatch.setattr(modulo, "SessionLocal", fabrica)
     monkeypatch.setattr(auth, "SessionLocal", fabrica)
     monkeypatch.setattr(indiretos, "SessionLocal", fabrica)
     monkeypatch.setattr(integracao, "SessionLocal", fabrica)
@@ -179,7 +184,7 @@ def test_folguista_extra_de_outra_base_exige_vinculo(Sessao):
 
     sup = cliente(2)
     r = sup.post(f"/api/equipes/{equipe_id}/folguista-extra", json={
-        "funcao_er": "ELETRICISTA", "chapa": "50", "setor": modulo_app.SETORES_NEGOCIO[0],
+        "funcao_er": "ELETRICISTA", "chapa": "50", "setor": SETORES_NEGOCIO[0],
     })
     assert r.status_code == 403
     assert sup.post("/api/equipes/remover", json={"composicao_id": vaga_id}).status_code == 403
@@ -1052,7 +1057,7 @@ def test_cadastro_nao_deixa_escolher_nivel(Sessao):
 
 
 def test_cadastro_tem_limite_por_ip(Sessao):
-    for i in range(modulo_app.MAX_CADASTROS_POR_IP):
+    for i in range(MAX_CADASTROS_POR_IP):
         assert pedir_cadastro(usuario=f"u{i}")[1].status_code == 200
     assert pedir_cadastro(usuario="u-extra")[1].status_code == 429
 

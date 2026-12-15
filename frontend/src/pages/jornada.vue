@@ -28,19 +28,19 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
-import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute, useRouter } from 'vue-router'
+import { onBeforeRouteLeave, onBeforeRouteUpdate, useRoute } from 'vue-router'
 import CabecalhoApp from '../components/CabecalhoApp.vue'
 import ConfiguracaoJornada from '../components/jornada/ConfiguracaoJornada.vue'
+import { alturaDaPagina, temaNoQuadro, useRecadosDoModulo } from '../composables/useModulo'
 import { PODE_VER_JORNADA, useSessao } from '../composables/useSessao'
 
 definePage({ meta: { permissao: PODE_VER_JORNADA } })
 
 const $q = useQuasar()
 const route = useRoute()
-const router = useRouter()
-const { usuario, marcarSessaoExpirada } = useSessao()
+const { usuario } = useSessao()
 
 const quadro = ref(null)
 const carregando = ref(true)
@@ -48,18 +48,7 @@ const carregando = ref(true)
 const configurando = computed(() => ['configuracao', 'pessoas'].includes(route.query.aba))
 const versao = ref(0)
 
-// a página ocupa o que sobra abaixo do cabeçalho; quem rola é o módulo
-function alturaDaPagina(cabecalho) {
-  return { height: `calc(100vh - ${cabecalho}px)`, minHeight: '0' }
-}
-
-// o módulo tem tema próprio (he-tema.css): segue o claro/escuro do sistema
-function aplicarTema() {
-  const raiz = quadro.value?.contentDocument?.documentElement
-  if (!raiz) return
-  if ($q.dark.isActive) raiz.setAttribute('data-tema', 'escuro')
-  else raiz.removeAttribute('data-tema')
-}
+const aplicarTema = () => temaNoQuadro(quadro.value, $q.dark.isActive)
 
 function aoCarregar() {
   carregando.value = false
@@ -98,18 +87,12 @@ function segurarSaida(destino) {
 onBeforeRouteLeave(segurarSaida)
 onBeforeRouteUpdate(segurarSaida)
 
-// o módulo avisa a página de fora: gravações pendentes e sessão expirada (401)
-function aoReceber(evento) {
-  if (evento.origin !== window.location.origin) return
-  if (evento.data?.tipo === 'pendente') pendentes = evento.data.n
-  if (evento.data?.tipo !== 'sessao') return
-  marcarSessaoExpirada()
-  router.replace({ path: '/login', query: { destino: route.fullPath } })
-}
+// o módulo avisa quantas gravações estão pendentes
+useRecadosDoModulo(recado => {
+  if (recado?.tipo === 'pendente') pendentes = recado.n
+})
 
 watch(() => $q.dark.isActive, aplicarTema)
-onMounted(() => window.addEventListener('message', aoReceber))
-onBeforeUnmount(() => window.removeEventListener('message', aoReceber))
 </script>
 
 <style scoped>

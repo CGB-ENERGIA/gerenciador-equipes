@@ -1,0 +1,14 @@
+.barra-selecao {
+  border-bottom: 1px solid var(--q-primary);
+}
+
+.cartao-formulario {
+  width: 100%;
+  max-width: 480px;
+}
+
+/* formulário longo: rola só o miolo e deixa cabeçalho e botões à vista */
+.corpo-formulario {
+  max-height: 68vh;
+  overflow-y: auto;
+}

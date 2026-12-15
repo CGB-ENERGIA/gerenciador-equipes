@@ -296,6 +296,7 @@
 </template>
 
 <script setup>
+import { semAcento } from '../utils/texto'
 import { useQuasar } from 'quasar'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -316,8 +317,6 @@ const $q = useQuasar()
 const route = useRoute()
 const router = useRouter()
 const { marcarSessaoExpirada } = useSessao()
-
-const semAcento = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 
 const rotuloDe = (painel, id) => statusDe(painel, id).rotulo
 const ordemDe = painel => Object.fromEntries(STATUS[painel].map((s, i) => [s.id, i]))

@@ -161,12 +161,12 @@
                   :key="chip.tipo"
                   :color="chip.cor"
                   text-color="white"
-                  :clickable="chip.total > 0"
-                  @click="abrirDetalheLoteUsuarios(chip.tipo)"
+                  :clickable="chip.total > 0 && !chip.semDetalhe"
+                  @click="chip.semDetalhe || abrirDetalheLoteUsuarios(chip.tipo)"
                 >
                   {{ chip.total }} {{ chip.rotulo }}
-                  <q-icon v-if="chip.total > 0" name="visibility" size="16px" class="q-ml-xs" />
-                  <q-tooltip v-if="chip.total > 0">Clique para ver os detalhes</q-tooltip>
+                  <q-icon v-if="chip.total > 0 && !chip.semDetalhe" name="visibility" size="16px" class="q-ml-xs" />
+                  <q-tooltip v-if="chip.total > 0 && !chip.semDetalhe">Clique para ver os detalhes</q-tooltip>
                 </q-chip>
               </div>
 
@@ -379,329 +379,13 @@
         <!-- FORMULÁRIO -->
         <!-- ================================================== -->
 
-        <q-dialog v-model="dialogAberto">
-          <q-card class="cartao-formulario">
-            <q-card-section class="row items-center q-py-sm">
-              <div class="text-subtitle1 text-weight-bold">
-                {{ editando ? 'Editar usuário' : 'Novo usuário' }}
-              </div>
-
-              <q-space />
-
-              <q-btn v-close-popup flat round dense icon="close" />
-            </q-card-section>
-
-            <q-separator />
-
-            <q-card-section class="q-gutter-sm q-px-md q-py-sm corpo-formulario">
-              <q-banner
-                v-if="erroFormulario"
-                dense
-                class="bg-red-1 text-negative"
-                rounded
-              >
-                {{ erroFormulario }}
-              </q-banner>
-
-              <q-input
-                v-model="formulario.usuario"
-                outlined
-                dense
-                label="Usuário (login)"
-                hint="É o que a pessoa digita para entrar"
-              />
-
-              <q-input
-                v-model="formulario.nome"
-                outlined
-                dense
-                label="Nome completo"
-              />
-
-              <q-input
-                v-model="formulario.senha"
-                outlined
-                dense
-                type="password"
-                autocomplete="new-password"
-                :label="editando ? 'Nova senha (deixe em branco para manter)' : 'Senha'"
-                :hint="`Mínimo de ${SENHA_MINIMA} caracteres`"
-              />
-
-              <q-select
-                v-model="formulario.nivel"
-                outlined
-                dense
-                emit-value
-                map-options
-                label="Nível de acesso"
-                :options="opcoesNiveis"
-              />
-
-              <q-select
-                v-if="nivelDoResponsavel"
-                v-model="formulario.responsavel_id"
-                outlined
-                dense
-                clearable
-                emit-value
-                map-options
-                label="Responde a (responsável direto)"
-                :hint="`Escolha um usuário do nível ${niveisDoResponsavel.map(rotuloDoNivel).join(' ou ')}`"
-                :options="opcoesResponsaveis"
-              />
-
-              <q-input
-                v-model="formulario.chapa"
-                outlined
-                dense
-                label="Chapa no cadastro (opcional)"
-                hint="Liga a conta à pessoa no cadastro de colaboradores e nos Indiretos"
-              />
-
-              <div v-if="!nivelIgnoraVinculos">
-                <div class="text-caption text-grey-7 q-mb-xs">Perfil da conta</div>
-                <q-btn-toggle
-                  v-model="formulario.perfil"
-                  unelevated
-                  no-caps
-                  toggle-color="primary"
-                  :options="opcoesPerfil"
-                />
-                <div class="text-caption text-grey-7 q-mt-xs">
-                  <template v-if="formulario.perfil === 'INDIRETO'">
-                    Vê Resumo, Banco de Dados e Indiretos inteiros, sem alterar a operação. Nos
-                    Indiretos, aloca e remove só no(s) setor(es) escolhido(s) abaixo.
-                  </template>
-                  <template v-else>
-                    Vê e aloca as equipes do vínculo (base, setor, tipo). O setor do vínculo (ex.:
-                    GOMAN, GSTC) vale automaticamente também nos Indiretos desse mesmo setor, em
-                    qualquer base. Setores que só existem nos Indiretos (Administrativo, Frota...)
-                    precisam do vínculo "Setor de indiretos". Sem nenhum dos dois, os Indiretos
-                    ficam só para consulta.
-                  </template>
-                </div>
-              </div>
-
-              <q-toggle
-                v-model="formulario.ativo"
-                label="Usuário ativo"
-                :disable="editando && formulario.id === usuario?.id"
-              />
-
-              <!-- ------------------------------------------- -->
-              <!-- VÍNCULOS -->
-              <!-- ------------------------------------------- -->
-
-              <q-separator />
-
-              <div>
-                <div class="text-subtitle2">Vínculos</div>
-
-                <div class="text-caption text-grey-7 q-mb-sm">
-                  <template v-if="nivelIgnoraVinculos">
-                    O nível
-                    <strong>{{ rotuloDoNivel(formulario.nivel) }}</strong>
-                    enxerga todas as equipes — vínculos não se aplicam.
-                  </template>
-
-                  <template v-else>
-                    Cada vínculo preenchido filtra uma dimensão; os que ficam
-                    em branco não restringem. Só SETOR = todas as equipes
-                    daquele setor, em qualquer base. TODOS em uma dimensão
-                    libera todas as opções dela.
-                    <strong>Sem nenhum vínculo a pessoa não enxerga equipe alguma</strong>
-
-                    <template v-if="nivelSomaVinculoDeSubordinados">
-                      — a não ser que algum Supervisor (ou Coordenador)
-                      configurado para responder a ela tenha vínculo próprio:
-                      o alcance final é a <strong>soma</strong> do vínculo
-                      preenchido aqui com o de todos que respondem a ela.
-                    </template>
-                    <template v-else>.</template>
-                  </template>
-                </div>
-
-                <div v-if="!nivelIgnoraVinculos" class="q-gutter-sm">
-                  <template v-for="(rotulo, tipo) in tiposVinculo" :key="tipo">
-                    <!-- Indireto: só o setor de indiretos; Direto: as dimensões das
-                         equipes e, opcionalmente, o setor de indiretos -->
-                    <template v-if="tipo !== 'SETOR_INDIRETO' && formulario.perfil === 'INDIRETO'" />
-                    <q-select
-                      v-else-if="tipo === 'EQUIPE'"
-                      v-model="formulario.vinculos[tipo]"
-                      outlined
-                      dense
-                      multiple
-                      use-chips
-                      emit-value
-                      map-options
-                      :label="rotulo"
-                      :options="opcoesEquipeVinculo"
-                    />
-
-                    <q-select
-                      v-else
-                      v-model="formulario.vinculos[tipo]"
-                      outlined
-                      dense
-                      multiple
-                      use-chips
-                      use-input
-                      new-value-mode="add-unique"
-                      input-debounce="0"
-                      :label="rotulo"
-                      :options="opcoesVinculo[tipo] || []"
-                      @update:model-value="valores => ajustarTodos(tipo, valores)"
-                    />
-                  </template>
-                </div>
-              </div>
-            </q-card-section>
-
-            <q-separator />
-
-            <q-card-actions align="right" class="q-py-sm">
-              <q-btn v-close-popup flat dense label="Cancelar" />
-
-              <q-btn
-                dense
-                color="primary"
-                :label="editando ? 'Salvar' : 'Criar'"
-                :loading="salvando"
-                @click="salvar"
-              />
-            </q-card-actions>
-          </q-card>
-        </q-dialog>
+        <DialogoUsuario ref="refDialogoUsuario" :tela="telaDialogoUsuario" />
 
         <!-- ================================================== -->
         <!-- DETALHE DO LOTE DE USUÁRIOS (novos / alterados / erros) -->
         <!-- ================================================== -->
 
-        <q-dialog v-model="dialogDetalheLoteUsuarios">
-          <q-card style="width: 820px; max-width: 94vw">
-            <q-card-section class="row items-center q-py-sm">
-              <div class="text-h6">{{ tituloDetalheLoteUsuarios }}</div>
-              <q-space />
-              <q-btn v-close-popup flat round dense icon="close" />
-            </q-card-section>
-
-            <q-separator />
-
-            <q-card-section class="q-pa-none" style="max-height: 62vh; overflow: auto">
-              <q-markup-table flat dense separator="horizontal" class="tabela-detalhe">
-                <thead>
-                  <tr v-if="detalheLoteUsuarios === 'criados'">
-                    <th
-                      v-for="coluna in COLUNAS_LOTE_USUARIOS_CRIADOS"
-                      :key="coluna.chave"
-                      class="text-left col-ordenavel"
-                      @click="ordenarLote(coluna.chave)"
-                    >
-                      {{ coluna.rotulo }}
-                      <q-icon
-                        v-if="ordenacaoLote.coluna === coluna.chave"
-                        :name="ordenacaoLote.direcao === 'asc' ? 'arrow_upward' : 'arrow_downward'"
-                        size="14px"
-                        class="q-ml-xs"
-                      />
-                    </th>
-                  </tr>
-                  <tr v-else-if="detalheLoteUsuarios === 'atualizados'">
-                    <th
-                      v-for="coluna in COLUNAS_LOTE_USUARIOS_ATUALIZADOS"
-                      :key="coluna.chave"
-                      class="text-left"
-                      :class="coluna.ordenavel ? 'col-ordenavel' : ''"
-                      @click="coluna.ordenavel && ordenarLote(coluna.chave)"
-                    >
-                      {{ coluna.rotulo }}
-                      <q-icon
-                        v-if="ordenacaoLote.coluna === coluna.chave"
-                        :name="ordenacaoLote.direcao === 'asc' ? 'arrow_upward' : 'arrow_downward'"
-                        size="14px"
-                        class="q-ml-xs"
-                      />
-                    </th>
-                  </tr>
-                  <tr v-else>
-                    <th
-                      v-for="coluna in COLUNAS_LOTE_USUARIOS_ERROS"
-                      :key="coluna.chave"
-                      class="text-left col-ordenavel"
-                      @click="ordenarLote(coluna.chave)"
-                    >
-                      {{ coluna.rotulo }}
-                      <q-icon
-                        v-if="ordenacaoLote.coluna === coluna.chave"
-                        :name="ordenacaoLote.direcao === 'asc' ? 'arrow_upward' : 'arrow_downward'"
-                        size="14px"
-                        class="q-ml-xs"
-                      />
-                    </th>
-                  </tr>
-                </thead>
-
-                <tbody v-if="detalheLoteUsuarios === 'criados'">
-                  <tr v-for="item in criadosLoteOrdenados" :key="item.linha">
-                    <td>{{ item.linha }}</td>
-                    <td>{{ item.usuario }}</td>
-                    <td>{{ item.nome }}</td>
-                    <td>{{ item.nivel_rotulo }}</td>
-                    <td>{{ item.ativo ? 'Ativo' : 'Desativado' }}</td>
-                  </tr>
-                </tbody>
-
-                <!--
-                  Igual ao detalhe de colaboradores atualizados: ordenar por
-                  Campo/De/Para exibe uma linha por mudança (achatada); nas
-                  demais colunas (ou sem ordenação) agrupa por usuário.
-                -->
-                <tbody
-                  v-else-if="detalheLoteUsuarios === 'atualizados' && loteUsuariosOrdenaPorMudanca"
-                >
-                  <tr v-for="(linha, indice) in loteUsuariosLinhasFlatOrdenadas" :key="indice">
-                    <td>{{ linha.linha }}</td>
-                    <td>{{ linha.usuario }}</td>
-                    <td>{{ linha.nome }}</td>
-                    <td class="text-weight-medium">{{ linha.campo }}</td>
-                    <td class="text-grey-7">{{ linha.de }}</td>
-                    <td class="text-positive text-weight-medium">{{ linha.para }}</td>
-                  </tr>
-                </tbody>
-
-                <tbody v-else-if="detalheLoteUsuarios === 'atualizados'">
-                  <template
-                    v-for="item in atualizadosLoteOrdenados"
-                    :key="item.linha"
-                  >
-                    <tr
-                      v-for="(mudanca, indice) in item.mudancas"
-                      :key="`${item.linha}-${indice}`"
-                      :class="indice === 0 ? 'linha-inicio-grupo' : ''"
-                    >
-                      <td>{{ indice === 0 ? item.linha : '' }}</td>
-                      <td>{{ indice === 0 ? item.usuario : '' }}</td>
-                      <td>{{ indice === 0 ? item.nome : '' }}</td>
-                      <td class="text-weight-medium">{{ mudanca.campo }}</td>
-                      <td class="text-grey-7">{{ mudanca.de }}</td>
-                      <td class="text-positive text-weight-medium">{{ mudanca.para }}</td>
-                    </tr>
-                  </template>
-                </tbody>
-
-                <tbody v-else>
-                  <tr v-for="(item, indice) in errosLoteOrdenados" :key="indice">
-                    <td>{{ item.linha }}</td>
-                    <td>{{ item.usuario || '—' }}</td>
-                    <td class="text-negative">{{ item.erro }}</td>
-                  </tr>
-                </tbody>
-              </q-markup-table>
-            </q-card-section>
-          </q-card>
-        </q-dialog>
+        <DialogoLoteUsuarios ref="refDialogoLoteUsuarios" :tela="telaDialogoLoteUsuarios" />
       </q-page>
     </q-page-container>
   </q-layout>
@@ -717,7 +401,9 @@ import {
   useSessao
 } from '../composables/useSessao'
 import { useConfirmacao } from '../composables/useConfirmacao'
-import { criarOrdenacaoTabela, ordenarLista } from '../utils/ordenacaoTabela'
+import { criarOrdenacaoTabela } from '../utils/ordenacaoTabela'
+import DialogoUsuario from '../components/usuarios/DialogoUsuario.vue'
+import DialogoLoteUsuarios from '../components/usuarios/DialogoLoteUsuarios.vue'
 
 definePage({ meta: { permissao: PODE_GERENCIAR_USUARIOS } })
 
@@ -760,14 +446,6 @@ const linhasPlanoUsuarios = computed(() => {
   return [...novos, ...alterados].sort((a, b) => a.linha - b.linha)
 })
 
-// ------------------------------------------------------------
-// Detalhe do lote de usuários — mesmo padrão de "Atualizar cadastro de
-// colaboradores": chips resumem, um diálogo à parte mostra a tabela.
-// ------------------------------------------------------------
-
-const dialogDetalheLoteUsuarios = ref(false)
-const detalheLoteUsuarios = ref('criados')
-
 const chipsLoteUsuarios = computed(() => {
   const plano = planoUsuarios.value || {}
 
@@ -779,7 +457,14 @@ const chipsLoteUsuarios = computed(() => {
       rotulo: 'alterado(s)',
       total: plano.atualizar?.length || 0
     },
-    { tipo: 'ignorados', cor: 'grey-7', rotulo: 'sem mudança', total: 0 },
+    // só a contagem: não há o que detalhar no que não muda
+    {
+      tipo: 'ignorados',
+      cor: 'grey-7',
+      rotulo: 'sem mudança',
+      total: plano.ignoradas || 0,
+      semDetalhe: true
+    },
     {
       tipo: 'erros',
       cor: plano.erros?.length ? 'negative' : 'grey-5',
@@ -789,136 +474,8 @@ const chipsLoteUsuarios = computed(() => {
   ]
 })
 
-const TITULOS_DETALHE_LOTE_USUARIOS = {
-  criados: 'Usuários novos',
-  atualizados: 'Usuários atualizados (de → para)',
-  erros: 'Linhas com erro'
-}
-
-const tituloDetalheLoteUsuarios = computed(
-  () => TITULOS_DETALHE_LOTE_USUARIOS[detalheLoteUsuarios.value] || 'Detalhes'
-)
-
-function abrirDetalheLoteUsuarios(tipo) {
-  const chip = chipsLoteUsuarios.value.find(item => item.tipo === tipo)
-
-  if (!chip?.total) {
-    return
-  }
-
-  detalheLoteUsuarios.value = tipo
-  resetarOrdenacaoLote()
-  dialogDetalheLoteUsuarios.value = true
-}
-
 const { estado: ordenacaoLote, ordenarPor: ordenarLote, resetar: resetarOrdenacaoLote } =
   criarOrdenacaoTabela()
-
-const COLUNAS_LOTE_USUARIOS_CRIADOS = [
-  { chave: 'linha', rotulo: 'Linha' },
-  { chave: 'usuario', rotulo: 'Usuário' },
-  { chave: 'nome', rotulo: 'Nome' },
-  { chave: 'nivel_rotulo', rotulo: 'Nível' },
-  { chave: 'ativo', rotulo: 'Situação' }
-]
-
-const COLUNAS_LOTE_USUARIOS_ERROS = [
-  { chave: 'linha', rotulo: 'Linha' },
-  { chave: 'usuario', rotulo: 'Usuário' },
-  { chave: 'erro', rotulo: 'Erro' }
-]
-
-// Campo/De/Para não são ordenáveis aqui: cada mudança é por usuário, não
-// por colaborador — ordenar por essas colunas troca para a lista achatada
-// (loteUsuariosLinhasFlatOrdenadas), que já cobre esse caso.
-const COLUNAS_LOTE_USUARIOS_ATUALIZADOS = [
-  { chave: 'linha', rotulo: 'Linha', ordenavel: true },
-  { chave: 'usuario', rotulo: 'Usuário', ordenavel: true },
-  { chave: 'nome', rotulo: 'Nome', ordenavel: true },
-  { chave: 'campo', rotulo: 'Campo', ordenavel: true },
-  { chave: 'de', rotulo: 'De', ordenavel: true },
-  { chave: 'para', rotulo: 'Para', ordenavel: true }
-]
-
-const EXTRATORES_LOTE_CRIADOS = {
-  linha: item => item.linha,
-  usuario: item => item.usuario,
-  nome: item => item.nome,
-  nivel_rotulo: item => item.nivel_rotulo,
-  ativo: item => item.ativo
-}
-
-const criadosLoteOrdenados = computed(() => {
-  const extrair = EXTRATORES_LOTE_CRIADOS[ordenacaoLote.coluna]
-  const lista = planoUsuarios.value?.criar || []
-  return extrair ? ordenarLista(lista, extrair, ordenacaoLote) : lista
-})
-
-const EXTRATORES_LOTE_ERROS = {
-  linha: item => item.linha,
-  usuario: item => item.usuario,
-  erro: item => item.erro
-}
-
-const errosLoteOrdenados = computed(() => {
-  const extrair = EXTRATORES_LOTE_ERROS[ordenacaoLote.coluna]
-  const lista = planoUsuarios.value?.erros || []
-  return extrair ? ordenarLista(lista, extrair, ordenacaoLote) : lista
-})
-
-const EXTRATORES_LOTE_ATUALIZADOS = {
-  linha: item => item.linha,
-  usuario: item => item.usuario,
-  nome: item => item.nome
-}
-
-const atualizadosLoteOrdenados = computed(() => {
-  const extrair = EXTRATORES_LOTE_ATUALIZADOS[ordenacaoLote.coluna]
-  const lista = planoUsuarios.value?.atualizar || []
-  return extrair ? ordenarLista(lista, extrair, ordenacaoLote) : lista
-})
-
-// Igual ao detalhe de colaboradores: ordenar por Campo/De/Para só faz
-// sentido linha a linha (por mudança), quebrando o agrupamento por usuário.
-const COLUNAS_LOTE_POR_MUDANCA = ['campo', 'de', 'para']
-
-const loteUsuariosOrdenaPorMudanca = computed(() =>
-  COLUNAS_LOTE_POR_MUDANCA.includes(ordenacaoLote.coluna)
-)
-
-const loteUsuariosLinhasFlat = computed(() => {
-  const linhas = []
-
-  ;(planoUsuarios.value?.atualizar || []).forEach(item => {
-    (item.mudancas || []).forEach(mudanca => {
-      linhas.push({
-        linha: item.linha,
-        usuario: item.usuario,
-        nome: item.nome,
-        campo: mudanca.campo,
-        de: mudanca.de,
-        para: mudanca.para
-      })
-    })
-  })
-
-  return linhas
-})
-
-const EXTRATORES_LOTE_POR_MUDANCA = {
-  campo: linha => linha.campo,
-  de: linha => linha.de,
-  para: linha => linha.para
-}
-
-const loteUsuariosLinhasFlatOrdenadas = computed(() => {
-  const extrair = EXTRATORES_LOTE_POR_MUDANCA[ordenacaoLote.coluna]
-  return extrair
-    ? ordenarLista(loteUsuariosLinhasFlat.value, extrair, ordenacaoLote)
-    : loteUsuariosLinhasFlat.value
-})
-
-const SENHA_MINIMA = 6
 
 const usuarios = ref([])
 const equipes = ref([])
@@ -933,11 +490,6 @@ const primeiraCarga = ref(true)
 const erro = ref('')
 const sucesso = ref('')
 
-const dialogAberto = ref(false)
-const editando = ref(false)
-const salvando = ref(false)
-const erroFormulario = ref('')
-
 const formulario = reactive({
   id: null,
   usuario: '',
@@ -950,15 +502,6 @@ const formulario = reactive({
   chapa: '',
   perfil: 'DIRETO'
 })
-
-const opcoesPerfil = [
-  { label: 'Direto', value: 'DIRETO' },
-  { label: 'Indireto', value: 'INDIRETO' }
-]
-
-const opcoesNiveis = computed(() =>
-  niveis.value.map(nivel => ({ label: nivel.rotulo, value: nivel.valor }))
-)
 
 const nivelIgnoraVinculos = computed(
   () =>
@@ -973,106 +516,6 @@ const niveisDoResponsavel = computed(
 )
 
 const nivelDoResponsavel = computed(() => niveisDoResponsavel.value.length > 0)
-
-// Gerente/Coordenador: o alcance soma o vinculo da propria conta com o de
-// todo Supervisor (ou Coordenador) que responde a ela — ver
-// auth.escopo_efetivo. So pra ajustar o aviso da secao de Vinculos.
-const nivelSomaVinculoDeSubordinados = computed(
-  () =>
-    niveis.value.find(nivel => nivel.valor === formulario.nivel)
-      ?.soma_vinculo_de_subordinados ?? false
-)
-
-const opcoesResponsaveis = computed(() => {
-  if (!nivelDoResponsavel.value) {
-    return []
-  }
-
-  const variosNiveis = niveisDoResponsavel.value.length > 1
-  return usuarios.value
-    .filter(
-      pessoa =>
-        niveisDoResponsavel.value.includes(pessoa.nivel) && pessoa.id !== formulario.id
-    )
-    .map(pessoa => ({
-      label: variosNiveis ? `${pessoa.nome} · ${rotuloDoNivel(pessoa.nivel)}` : pessoa.nome,
-      value: pessoa.id
-    }))
-    .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'))
-})
-
-// Sugestões vindas do que já está cadastrado nas vagas, para não digitar
-// setor e supervisor de novo — mas o campo aceita texto novo também.
-const opcoesVinculo = computed(() => {
-  const mapa = {
-    BASE: new Set(),
-    TIPO_EQUIPE: new Set(),
-    SETOR: new Set(),
-    SUPERVISOR: new Set(),
-    COORDENADOR: new Set(),
-    SETOR_INDIRETO: new Set(setoresIndiretos.value)
-  }
-
-  for (const equipe of equipes.value) {
-    if (equipe.base) {
-      mapa.BASE.add(String(equipe.base).trim())
-    }
-
-    for (const vaga of equipe.vagas || []) {
-      const tipo = String(vaga.tipo || '').trim()
-      if (tipo) {
-        mapa.TIPO_EQUIPE.add(tipo)
-      }
-
-      for (const campo of ['setor', 'supervisor', 'coordenador']) {
-        const valor = String(vaga[campo] || '').trim()
-
-        if (valor) {
-          mapa[campo.toUpperCase()].add(valor)
-        }
-      }
-    }
-  }
-
-  return Object.fromEntries(
-    Object.entries(mapa).map(([tipo, valores]) => [
-      tipo,
-      [
-        ...(VINCULOS_COM_TODOS.includes(tipo) ? [VALOR_TODOS] : []),
-        ...[...valores].sort((a, b) => a.localeCompare(b, 'pt-BR'))
-      ]
-    ])
-  )
-})
-
-// "TODOS" libera a dimensão inteira (mesmo valor de auth.VALOR_TODOS): não
-// convive com valores avulsos. Escolher TODOS limpa os outros; escolher um
-// valor avulso depois tira o TODOS.
-const VALOR_TODOS = 'TODOS'
-const VINCULOS_COM_TODOS = ['BASE', 'TIPO_EQUIPE', 'SETOR', 'SETOR_INDIRETO']
-
-function ajustarTodos(tipo, valores) {
-  if (!VINCULOS_COM_TODOS.includes(tipo)) {
-    return
-  }
-  const lista = (valores || []).map(v => (String(v).trim().toUpperCase() === VALOR_TODOS ? VALOR_TODOS : v))
-  const ultimo = lista[lista.length - 1]
-  formulario.vinculos[tipo] =
-    ultimo === VALOR_TODOS ? [VALOR_TODOS] : lista.filter(v => v !== VALOR_TODOS)
-}
-
-const opcoesEquipeVinculo = computed(() =>
-  [...equipes.value]
-    .map(equipe => ({
-      label: `${equipe.prefixo || 'Equipe'} — ${equipe.base || ''}`,
-      value: String(equipe.id)
-    }))
-    .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'))
-)
-
-function rotuloDoNivel(valor) {
-  return niveis.value.find(nivel => nivel.valor === valor)?.rotulo || valor
-}
 
 function resumoVinculos(pessoa) {
   const partes = Object.entries(pessoa.vinculos || {})
@@ -1161,88 +604,6 @@ async function carregarTudo() {
   } finally {
     carregando.value = false
     primeiraCarga.value = false
-  }
-}
-
-function preencher(pessoa) {
-  formulario.id = pessoa?.id ?? null
-  formulario.usuario = pessoa?.usuario || ''
-  formulario.nome = pessoa?.nome || ''
-  formulario.senha = ''
-  formulario.nivel = pessoa?.nivel || niveis.value[0]?.valor || ''
-  formulario.ativo = pessoa ? pessoa.ativo : true
-  formulario.responsavel_id = pessoa?.responsavel_id ?? null
-  formulario.chapa = pessoa?.chapa || ''
-  formulario.perfil = pessoa?.perfil || 'DIRETO'
-  // os da própria conta, não a soma com os subordinados que a lista mostra
-  const proprios = pessoa?.vinculos_proprios || pessoa?.vinculos || {}
-  formulario.vinculos = Object.fromEntries(
-    Object.keys(tiposVinculo.value).map(tipo => [tipo, [...(proprios[tipo] || [])]])
-  )
-}
-
-function abrirNovo() {
-  erroFormulario.value = ''
-  editando.value = false
-  preencher(null)
-  dialogAberto.value = true
-}
-
-function abrirEdicao(pessoa) {
-  erroFormulario.value = ''
-  editando.value = true
-  preencher(pessoa)
-  dialogAberto.value = true
-}
-
-async function salvar() {
-  erroFormulario.value = ''
-  salvando.value = true
-
-  try {
-    const corpo = {
-      usuario: formulario.usuario.trim(),
-      nome: formulario.nome.trim(),
-      nivel: formulario.nivel,
-      ativo: formulario.ativo,
-      vinculos: nivelIgnoraVinculos.value ? {} : formulario.vinculos,
-      responsavel_id: nivelDoResponsavel.value ? formulario.responsavel_id : null,
-      chapa: (formulario.chapa || '').trim(),
-      perfil: nivelIgnoraVinculos.value ? 'DIRETO' : formulario.perfil
-    }
-
-    if (formulario.senha) {
-      corpo.senha = formulario.senha
-    }
-
-    const resposta = await fetch(
-      editando.value ? `/api/usuarios/${formulario.id}` : '/api/usuarios',
-      {
-        method: editando.value ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(corpo)
-      }
-    )
-
-    const dados = await resposta.json()
-
-    if (!resposta.ok || dados.erro) {
-      throw new Error(dados.erro || 'Não foi possível salvar o usuário.')
-    }
-
-    dialogAberto.value = false
-    sucesso.value = editando.value ? 'Usuário atualizado.' : 'Usuário criado.'
-
-    await carregarTudo()
-
-    // se a pessoa mexeu no próprio cadastro, o menu precisa refletir isso
-    if (formulario.id === usuario.value?.id) {
-      await buscarSessao()
-    }
-  } catch (e) {
-    erroFormulario.value = e.message || 'Não foi possível salvar o usuário.'
-  } finally {
-    salvando.value = false
   }
 }
 
@@ -1352,7 +713,7 @@ async function aplicarPlanilhaUsuarios() {
 const pendentes = computed(() => usuarios.value.filter(pessoa => pessoa.pendente))
 const aprovandoId = ref(null)
 
-// Libera a conta criada pela própria pessoa (ver app.py, aprovar_usuario).
+// Libera a conta criada pela própria pessoa (ver rotas/usuarios.py, aprovar_usuario).
 async function aprovarUsuario(pessoa) {
   limparAvisos()
   aprovandoId.value = pessoa.id
@@ -1409,7 +770,7 @@ async function recusarCadastro(pessoa) {
 
 const desbloqueandoId = ref(null)
 
-// Zera as senhas erradas registradas para a conta (ver app.py,
+// Zera as senhas erradas registradas para a conta (ver rotas/usuarios.py,
 // desbloquear_usuario), sem esperar os 15 minutos do bloqueio.
 async function desbloquearUsuario(pessoa) {
   limparAvisos()
@@ -1488,99 +849,48 @@ watch(nivelDoResponsavel, permitido => {
 })
 
 onMounted(carregarTudo)
+
+// Conta de acesso e seus vínculos.
+const refDialogoUsuario = ref(null)
+
+function abrirNovo(...args) {
+  return refDialogoUsuario.value.abrirNovo(...args)
+}
+
+function abrirEdicao(...args) {
+  return refDialogoUsuario.value.abrirEdicao(...args)
+}
+
+const telaDialogoUsuario = {
+  buscarSessao,
+  carregarTudo,
+  equipes,
+  formulario,
+  niveis,
+  niveisDoResponsavel,
+  nivelDoResponsavel,
+  nivelIgnoraVinculos,
+  setoresIndiretos,
+  sucesso,
+  tiposVinculo,
+  usuario,
+  usuarios
+}
+
+// Detalhe da planilha de usuários.
+const refDialogoLoteUsuarios = ref(null)
+
+function abrirDetalheLoteUsuarios(...args) {
+  return refDialogoLoteUsuarios.value.abrirDetalheLoteUsuarios(...args)
+}
+
+const telaDialogoLoteUsuarios = {
+  chipsLoteUsuarios,
+  ordenacaoLote,
+  ordenarLote,
+  planoUsuarios,
+  resetarOrdenacaoLote
+}
 </script>
 
-<style scoped>
-.cartao-formulario {
-  width: 100%;
-  max-width: 440px;
-}
-
-/* o formulário é longo (dados + 4 vínculos); prende a altura na viewport pra
-   o cartão não passar da tela em monitor baixo — rola só o miolo, deixando
-   cabeçalho e botões sempre à vista */
-.corpo-formulario {
-  max-height: 68vh;
-  overflow-y: auto;
-}
-
-/* caixas de usuários por nível */
-.caixa-nivel {
-  overflow: hidden;
-  border: 1px solid var(--linha);
-  border-radius: var(--raio);
-  background: var(--superficie);
-  box-shadow: var(--sombra);
-}
-
-.caixa-nivel__cabecalho {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  padding: 10px 16px;
-  background: var(--gradiente-marca);
-  color: #fff;
-}
-
-.caixa-nivel__titulo {
-  font-family: var(--fonte-ui);
-  font-size: 1.05rem;
-  font-weight: 700;
-  letter-spacing: 0.03em;
-}
-
-.caixa-nivel__contagem {
-  padding: 1px 10px;
-  border-radius: 999px;
-  background: rgba(255, 255, 255, 0.2);
-  font-size: 0.78rem;
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-}
-
-.caixa-nivel__vazio {
-  padding: 14px 16px;
-  color: var(--tinta-fraca);
-  font-size: 0.85rem;
-}
-
-/* caixa muito cheia rola por dentro, sem empurrar as outras */
-.caixa-nivel__lista {
-  max-height: 460px;
-  overflow-y: auto;
-}
-
-/* tabela do diálogo de detalhe da importação */
-.tabela-detalhe :deep(th) {
-  font-family: var(--fonte-ui);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  font-size: 0.7rem;
-  position: sticky;
-  top: 0;
-  z-index: 1;
-}
-
-.tabela-detalhe :deep(td) {
-  font-size: 0.8rem;
-}
-
-.tabela-detalhe :deep(th.col-ordenavel) {
-  cursor: pointer;
-  user-select: none;
-  white-space: nowrap;
-}
-
-.tabela-detalhe :deep(th.col-ordenavel:hover) {
-  color: var(--q-primary);
-}
-
-/* no "de-para", cada colaborador ocupa várias linhas (uma por campo
-   alterado); a régua mais forte marca onde começa a próxima pessoa */
-.tabela-detalhe :deep(tr.linha-inicio-grupo:not(:first-child) td),
-.tabela-detalhe :deep(tr.linha-sem-mudanca:not(:first-child) td) {
-  border-top: 2px solid var(--linha-forte);
-}
-</style>
+<style scoped src="../css/paginas/usuarios.css"></style>

@@ -1,0 +1,174 @@
+.busca-topo {
+  min-width: 220px;
+}
+
+.contagens-topo {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+}
+
+.contagens-topo .q-chip {
+  margin: 0;
+}
+
+/* situação dos colaboradores: 4 partes iguais numa linha, número em cima */
+.segmentado-situacao {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  border: 1px solid var(--linha);
+  border-radius: 10px;
+  overflow: hidden;
+  background: var(--superficie);
+}
+
+.segmentado-situacao__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1px;
+  min-width: 0;
+  padding: 6px 4px;
+  border: 0;
+  border-left: 1px solid var(--linha);
+  background: transparent;
+  color: var(--tinta-fraca);
+  font: inherit;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.segmentado-situacao__item:first-child {
+  border-left: 0;
+}
+
+.segmentado-situacao__item:hover {
+  background: var(--superficie-2);
+}
+
+.segmentado-situacao__item:focus-visible {
+  outline: 2px solid var(--marca-clara);
+  outline-offset: -2px;
+}
+
+.segmentado-situacao__num {
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1.1;
+  color: var(--tinta);
+  font-variant-numeric: tabular-nums;
+}
+
+.segmentado-situacao__rotulo {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.segmentado-situacao__item.ativo {
+  background: color-mix(in srgb, var(--cor-chip) 12%, var(--superficie));
+  color: color-mix(in srgb, var(--cor-chip) 88%, #000);
+  box-shadow: inset 0 -2px 0 var(--cor-chip);
+}
+
+.segmentado-situacao__item.ativo .segmentado-situacao__num {
+  color: inherit;
+}
+
+body.body--dark .segmentado-situacao__item.ativo {
+  background: color-mix(in srgb, var(--cor-chip) 22%, var(--superficie));
+  color: color-mix(in srgb, var(--cor-chip) 45%, #fff);
+}
+
+/* ações da vaga: uma linha só, sem quebrar, mesma posição em todas as vagas */
+.acoes-vaga {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  justify-content: flex-start;
+  padding-left: 12px;
+  gap: 4px;
+}
+/* observação livre do colaborador (ex.: férias) — tom de "lembrete" */
+.observacao-colaborador {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 2px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  border: 1px dashed var(--linha-forte);
+  background: var(--superficie-2);
+  color: var(--tinta);
+  font-size: 0.75rem;
+  font-weight: 500;
+  white-space: normal;
+}
+
+.caixa-observacao {
+  display: flex;
+  align-items: center;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px dashed var(--linha-forte);
+  background: var(--superficie-2);
+  color: var(--tinta);
+}
+
+.observacao-colaborador .q-icon,
+.caixa-observacao > .q-icon {
+  color: var(--marca-clara);
+}
+.tabela-detalhe :deep(th) {
+  font-family: var(--fonte-ui);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+}
+
+.tabela-detalhe :deep(td) {
+  font-size: 0.8rem;
+  white-space: normal;
+}
+
+.tabela-detalhe :deep(th.col-ordenavel) {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.tabela-detalhe :deep(th.col-ordenavel:hover) {
+  color: var(--q-primary);
+}
+
+.banco-page :deep(.q-list .q-item__section--main) {
+  text-align: center;
+}
+
+.banco-page :deep(.equipe-header .q-item__section--main) {
+  align-items: flex-start !important;
+  justify-content: flex-start !important;
+  text-align: left !important;
+  width: 100%;
+}
+
+.banco-page :deep(.equipe-header .q-item__label) {
+  display: block;
+  width: 100%;
+  text-align: left !important;
+}
+
+/* linha da pessoa que a busca encontrou: a equipe pode ter 8+ vagas, então o
+   destaque é o que faz o olho cair direto em quem foi procurado */
+.linha-encontrada {
+  background: var(--realce);
+  border-left: 3px solid var(--marca);
+  border-radius: 4px;
+  font-weight: 600;
+}

@@ -1,6 +1,8 @@
+import { dataBR } from './texto'
+
 // Status, cores e textos dos painéis de Baixada e de Férias.
 
-export const data = iso => (iso ? iso.split('-').reverse().join('/') : '—')
+export const data = iso => dataBR(iso) || '—'
 
 export const STATUS = {
   baixada: [

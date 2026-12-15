@@ -30,7 +30,7 @@ def montar(session):
     """As linhas do Gerenciador no formato da he_base, inclusive o que a
     integração externa não entrega (observação e motivo de fora de operação):
     aqui é o mesmo banco, e a leitura esconde de quem não pode ver."""
-    from app import data_br  # tardio: app.py importa este módulo
+    from nucleo.comum import data_br  # tardio: nucleo importa este módulo
 
     motivos = {
         c.CHAPA: {

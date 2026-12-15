@@ -193,7 +193,7 @@ def processar_planilha_colaboradores(arquivo, session, aplicar):
         "detalhes_rateios": [],
         "detalhes_rateios_removidos": [],
         # quem virou INDIRETO ocupando uma vaga: a vaga é liberada, como na
-        # edição pela tela (ver liberar_vagas em app.py)
+        # edição pela tela (ver liberar_vagas em nucleo/equipes.py)
         "vagas_liberadas": 0,
         "detalhes_vagas_liberadas": [],
     }
@@ -364,7 +364,7 @@ def processar_planilha_colaboradores(arquivo, session, aplicar):
         resumo["vagas_liberadas"] = len(membros)
 
     # quem virou DIRETO perde a alocação de indireto (ver
-    # apagar_alocacao_de_indireto em app.py)
+    # apagar_alocacao_de_indireto em nucleo/equipes.py)
     diretos = [
         chapa for chapa in chapas_ja_contadas
         if colaboradores_existentes[chapa].TIPO_FUNÇÃO == "DIRETO"

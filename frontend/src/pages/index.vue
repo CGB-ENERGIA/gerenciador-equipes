@@ -2326,7 +2326,7 @@ const exportandoPessoas = ref(false)
 // O mesmo arquivo nos dois botões (ícone do Excel em "Pessoas alocadas" e
 // "Exportar Base" da Composição): alocadas e não alocadas respeitando os
 // filtros da tela, mais Indiretos e o cadastro inteiro (ver
-// exportar_pessoas_resumo no app.py). A tela manda só quem está em cada
+// exportar_pessoas_resumo em rotas/resumo.py). A tela manda só quem está em cada
 // lista; os detalhes vêm do banco.
 async function exportarPessoasExcel() {
   exportandoPessoas.value = true

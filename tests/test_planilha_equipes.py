@@ -287,8 +287,9 @@ def test_gerente_que_veio_da_hierarquia_nao_e_gravado_ao_reenviar(monkeypatch):
     """A planilha baixada traz o gerente calculado; reenvia-la sem mexer nao
     pode congelar esse nome nas vagas. Trocar o nome na celula grava."""
     import app as aplicacao
+    from rotas import planilha_equipes
 
-    monkeypatch.setattr(aplicacao, "mapa_hierarquia_usuarios", lambda _: {
+    monkeypatch.setattr(planilha_equipes, "mapa_hierarquia_usuarios", lambda _: {
         1: ("GERENTE UM", "GERENTE", None), 2: ("COORD", "COORDENADOR", 1),
     })
     vaga = VagaFalsa(10, "Eletricista", "CONSTRUÇÃO", coordenador="COORD")

@@ -89,7 +89,7 @@
         <p class="text-caption">Só as equipes de plantão trabalham no feriado; as demais folgam.</p>
         <q-list dense bordered separator>
           <q-item v-for="f in dados.feriados" :key="f.data + f.base">
-            <q-item-section side>{{ br(f.data) }}</q-item-section>
+            <q-item-section side>{{ dataBR(f.data) }}</q-item-section>
             <q-item-section>{{ f.desc || 'Feriado' }}</q-item-section>
             <q-item-section side>{{ f.base }}</q-item-section>
             <q-item-section v-if="dados.pode.feriados" side>
@@ -110,22 +110,17 @@
 </template>
 
 <script setup>
+import { temaNoQuadro } from '../../composables/useModulo'
+import { dataBR, semAcento } from '../../utils/texto'
 import { computed, reactive, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
 import { useCadastros } from '../../composables/useCadastros'
 
 const props = defineProps({ inicial: { type: String, default: 'feriados' } })
 
-const br = iso => (iso ? iso.split('-').reverse().join('/') : '')
 const $q = useQuasar()
 const { dados, erro, gravar } = useCadastros()
 const aba = ref(props.inicial)
-
-const semAcento = t =>
-  String(t || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
 
 const COLUNAS = [
   { name: 'base', label: 'Base', field: 'base', align: 'left', sortable: true },
@@ -158,10 +153,7 @@ function apagarInicio(equipe) {
 // o quadro da Jornada segue o claro/escuro do sistema
 function aplicarTema(evento) {
   const quadro = evento?.target || document.querySelector('iframe.quadro')
-  const raiz = quadro?.contentDocument?.documentElement
-  if (!raiz) return
-  if ($q.dark.isActive) raiz.setAttribute('data-tema', 'escuro')
-  else raiz.removeAttribute('data-tema')
+  temaNoQuadro(quadro, $q.dark.isActive)
 }
 watch(
   () => $q.dark.isActive,
@@ -176,7 +168,7 @@ async function incluirFeriado() {
 function excluirFeriado(f) {
   $q.dialog({
     title: 'Excluir feriado',
-    message: `Excluir ${br(f.data)} (${f.desc || 'Feriado'}) de ${f.base}?`,
+    message: `Excluir ${dataBR(f.data)} (${f.desc || 'Feriado'}) de ${f.base}?`,
     cancel: true
   }).onOk(() => gravar({ acao: 'excluir_feriado', data: f.data, base: f.base }))
 }

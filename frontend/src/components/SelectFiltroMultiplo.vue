@@ -95,6 +95,7 @@
 </template>
 
 <script setup>
+import { semAcento } from '../utils/texto'
 import { ref, computed, nextTick } from 'vue'
 
 const props = defineProps({
@@ -148,10 +149,6 @@ const resumo = computed(() => {
   }
   return `${valores.length} selecionados`
 })
-
-function semAcento(texto) {
-  return String(texto).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
-}
 
 const opcoesVisiveis = computed(() => {
   const termo = semAcento(busca.value.trim())

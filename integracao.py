@@ -75,14 +75,10 @@ def montar_linhas(session):
     Prioridade do grupo, como na importação da planilha: Alocado, depois
     Indireto, depois Não alocado (direto sem vaga) e, por fim, Sem vínculo.
     """
-    # import tardio: app.py importa este módulo
-    from app import (
-        base_da_secao,
-        eh_extra,
-        subsetor_efetivo,
-        tipo_equipe_da_vaga,
-        topo_do_setor,
-    )
+    # import tardio: nucleo importa módulos que passam por este
+    from indiretos import subsetor_efetivo, topo_do_setor
+    from nucleo.comum import base_da_secao
+    from nucleo.equipes import eh_extra, tipo_equipe_da_vaga
 
     colaboradores = {c.CHAPA: c for c in session.query(Colaborador).all()}
 

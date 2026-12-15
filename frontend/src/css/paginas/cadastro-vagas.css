@@ -1,0 +1,85 @@
+/* só consulta: o formulário parado não mostra botões nem setas */
+[inert] :deep(.q-btn),
+[inert] :deep(.q-field__append) {
+  visibility: hidden;
+}
+
+.lista-equipes {
+  max-height: 68vh;
+}
+
+.item-ativo {
+  background: var(--realce, rgba(122, 26, 44, 0.08));
+  color: inherit;
+}
+
+.contagem-vagas {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.barra-selecao {
+  border-bottom: 1px solid var(--q-primary);
+}
+
+@media (min-width: 1024px) {
+  .painel-equipe {
+    position: sticky;
+    top: 70px;
+  }
+}
+
+.bloco-disciplina {
+  border: 1px solid var(--linha, rgba(0, 0, 0, 0.12));
+  border-radius: 10px;
+  padding: 12px;
+}
+
+.linha-funcao + .linha-funcao {
+  margin-top: 6px;
+}
+
+.campo-quantidade {
+  width: 58px;
+}
+
+.campo-quantidade :deep(input) {
+  font-variant-numeric: tabular-nums;
+}
+
+.info-ocupadas {
+  width: 96px;
+  white-space: nowrap;
+}
+
+@media (max-width: 599px) {
+  .linha-funcao {
+    flex-wrap: wrap;
+  }
+
+  .info-ocupadas {
+    width: auto;
+  }
+}
+
+.tabela-detalhe :deep(th) {
+  font-family: var(--fonte-ui);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+}
+
+.tabela-detalhe :deep(td) {
+  font-size: 0.8rem;
+}
+
+.tabela-detalhe :deep(th.col-ordenavel) {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.tabela-detalhe :deep(th.col-ordenavel:hover) {
+  color: var(--q-primary);
+}

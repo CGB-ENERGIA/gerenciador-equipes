@@ -40,7 +40,7 @@
         <q-item-section>
           <q-item-label>{{ a.chapa }} · {{ pessoa[a.chapa]?.nome }}</q-item-label>
           <q-item-label caption>
-            {{ CODIGOS[a.tipo] }}: {{ br(a.inicio) }} a {{ br(a.fim) }}
+            {{ CODIGOS[a.tipo] }}: {{ dataBR(a.inicio) }} a {{ dataBR(a.fim) }}
           </q-item-label>
         </q-item-section>
         <q-item-section v-if="dados.pode.ausencias" side>
@@ -60,6 +60,7 @@
 </template>
 
 <script setup>
+import { dataBR, semAcento } from '../../utils/texto'
 import { computed, reactive, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useCadastros } from '../../composables/useCadastros'
@@ -69,14 +70,12 @@ const $q = useQuasar()
 function excluirAusencia(a) {
   $q.dialog({
     title: 'Excluir lançamento',
-    message: `${CODIGOS[a.tipo]} de ${br(a.inicio)} a ${br(a.fim)} (chapa ${a.chapa}). Excluir?`,
+    message: `${CODIGOS[a.tipo]} de ${dataBR(a.inicio)} a ${dataBR(a.fim)} (chapa ${a.chapa}). Excluir?`,
     cancel: true
   }).onOk(() => gravar({ acao: 'excluir_ausencia', id: a.id }))
 }
 
 const CODIGOS = { FER: 'Férias', AF: 'Afastamento', FJ: 'Falta justificada' }
-const br = iso => (iso ? iso.split('-').reverse().join('/') : '')
-
 const TIPOS_DE_AUSENCIA = [
   { value: 'FER', label: 'Férias' },
   { value: 'AF', label: 'Afastamento' },
@@ -84,12 +83,6 @@ const TIPOS_DE_AUSENCIA = [
 ]
 
 const { dados, erro, gravar } = useCadastros()
-
-const semAcento = t =>
-  String(t || '')
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .toLowerCase()
 
 const pessoa = computed(() => Object.fromEntries(dados.value.pessoas.map(p => [p.chapa, p])))
 const busca = ref('')

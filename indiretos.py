@@ -9,7 +9,7 @@ Vagas (BID, migrations/025): o previsto de cada setor, uma linha por vaga
 (SETOR + FUNÇÃO). A pessoa alocada ocupa uma vaga do setor dela (VAGA_ID),
 mesmo com outra função real; sem vaga, é EXTRA. Sem setor = livre.
 
-Rotas num Blueprint próprio para não engordar o app.py. Todos que veem
+Rotas num Blueprint próprio para não engordar as outras rotas. Todos que veem
 equipes consultam a página (GET /api/indiretos); alterar — alocar, mover,
 trocar responsável, planilha — continua só com o Administrador
 (auth.exige_administrador).
@@ -99,7 +99,7 @@ LINHAS_EXTRAS_PLANILHA = 600
 
 def texto_padrao(valor):
     """Maiúsculas, sem espaço sobrando — setor e base são comparados assim
-    (mesma ideia de funcao_da_vaga no app.py)."""
+    (mesma ideia de funcao_da_vaga em nucleo/comum.py)."""
     if valor is None or (isinstance(valor, float) and pd.isna(valor)):
         return ""
     return " ".join(str(valor).split()).upper()
@@ -124,8 +124,8 @@ def texto_livre(valor):
 
 
 def base_do_cadastro(colaborador):
-    # import tardio: app.py importa este módulo
-    from app import base_da_secao
+    # import tardio: nucleo.equipes importa este módulo
+    from nucleo.comum import base_da_secao
     return base_da_secao(colaborador.SEÇÃO)["codigo"] or ""
 
 
@@ -1292,7 +1292,7 @@ def analisar_planilha_indiretos(arquivo, session):
 def _arquivo_enviado():
     """Chamada fora do try das rotas de propósito: arquivo acima do limite de
     upload estoura aqui (413), e o except genérico da rota o transformaria em
-    erro 500 sem explicação, em vez da mensagem do limite (ver app.py)."""
+    erro 500 sem explicação, em vez da mensagem do limite (ver app.py, MAX_CONTENT_LENGTH)."""
     arquivo = request.files.get("arquivo")
     if not arquivo:
         raise ValueError("Arquivo não enviado.")

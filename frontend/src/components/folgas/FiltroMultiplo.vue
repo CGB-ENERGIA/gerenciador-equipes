@@ -34,6 +34,7 @@
 </template>
 
 <script setup>
+import { semAcento } from '../../utils/texto'
 import { computed, ref } from 'vue'
 
 const props = defineProps({
@@ -45,7 +46,6 @@ const emit = defineEmits(['update:modelValue'])
 
 const campo = ref(null)
 const busca = ref('')
-const semAcento = t => String(t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 const visiveis = computed(() => props.opcoes.filter(o => semAcento(o).includes(semAcento(busca.value))))
 
 function filtrar(texto, atualizar) {
