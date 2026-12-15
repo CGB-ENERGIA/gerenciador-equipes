@@ -15,6 +15,7 @@
               toggle-color="primary"
               :options="[
                 { label: 'Dia', value: 'dia' },
+                { label: `Horizonte da escala (${nEscalaAlerta})`, value: 'horizonte' },
                 { label: `Sugestões (${comSugestao.length})`, value: 'sugestoes' }
               ]"
             />
@@ -45,24 +46,41 @@
         <q-banner v-if="dados.dia === null && !carregando && !erro" dense rounded class="bg-orange-2 text-orange-10 q-mb-sm">
           Ainda não há batidas carregadas. A carga é feita na aba Horas Extras.
         </q-banner>
+        <q-banner v-if="dados.simulado" dense rounded class="simulado q-mb-sm">
+          <template #avatar><q-icon name="science" /></template>
+          <b>Batidas simuladas para teste.</b> Cada pessoa segue um cenário (atraso, jornada longa, interjornada, plantão de 16h…).
+          Nada disto vem do banco de ponto.
+          <span v-if="dados.dia === dados.ate" class="q-ml-sm">
+            Conferência dos alertas: <b>{{ conferem }} de {{ comCenario }}</b> cenários batem com o esperado.
+          </span>
+        </q-banner>
 
         <template v-if="painel === 'dia'">
           <div class="cartoes q-mb-md">
-            <q-card class="cartao-painel q-pa-md">
-              <div class="rotulo">Com batidas no dia</div>
-              <div class="numero">{{ filtradas.length }}</div>
-              <div class="text-caption">{{ dataBR(dados.dia) }}</div>
-            </q-card>
-            <q-card class="cartao-painel q-pa-md">
-              <div class="rotulo">Com alerta</div>
-              <div class="numero">{{ totalComAlerta }}</div>
-              <div class="text-caption">{{ filtradas.length ? Math.round((100 * totalComAlerta) / filtradas.length) : 0 }}% do dia</div>
-            </q-card>
-            <q-card class="cartao-painel q-pa-md">
-              <div class="rotulo">Alertas graves (CLT)</div>
-              <div class="numero" :class="{ grave: totalGraves }">{{ totalGraves }}</div>
-              <div class="text-caption">jornada, intervalo, descanso</div>
-            </q-card>
+            <button type="button" class="indicador" :class="{ ativo: !soAlerta && !codigo }" style="--cor: #711424" @click="soAlerta = false; codigo = ''">
+              <span class="indicador__rotulo">Com batidas no dia</span>
+              <span class="indicador__numero">{{ nBatidas }}</span>
+              <span class="indicador__nota">{{ dataBR(dados.dia) }}</span>
+              <q-icon name="groups" class="indicador__icone" aria-hidden="true" />
+            </button>
+            <button type="button" class="indicador" :class="{ ativo: soAlerta && !codigo }" style="--cor: #b7791f" @click="soAlerta = !soAlerta; codigo = ''">
+              <span class="indicador__rotulo">Com alerta</span>
+              <span class="indicador__numero">{{ nAlerta }}</span>
+              <span class="indicador__nota">{{ filtradas.length ? Math.round((100 * totalComAlerta) / filtradas.length) : 0 }}% do dia</span>
+              <q-icon :name="soAlerta && !codigo ? 'close' : 'arrow_forward'" class="indicador__seta" aria-hidden="true" />
+            </button>
+            <button type="button" class="indicador" :class="{ ativo: codigo === 'graves' }" style="--cor: #b3261e" @click="codigo = codigo === 'graves' ? '' : 'graves'; soAlerta = false">
+              <span class="indicador__rotulo">Alertas graves (CLT)</span>
+              <span class="indicador__numero">{{ nGraves }}</span>
+              <span class="indicador__nota">jornada, intervalo, descanso</span>
+              <q-icon :name="codigo === 'graves' ? 'close' : 'arrow_forward'" class="indicador__seta" aria-hidden="true" />
+            </button>
+            <button type="button" class="indicador" style="--cor: #1f5f8b" @click="painel = 'sugestoes'">
+              <span class="indicador__rotulo">Ajustes sugeridos</span>
+              <span class="indicador__numero">{{ nSugestoes }}</span>
+              <span class="indicador__nota">para os próximos dias</span>
+              <q-icon name="arrow_forward" class="indicador__seta" aria-hidden="true" />
+            </button>
           </div>
 
           <q-card class="cartao-painel q-pa-md q-mb-md">
@@ -86,7 +104,7 @@
           <div class="row items-center q-gutter-sm q-mb-xs">
             <div class="cartao-painel__titulo">Espelho do dia</div>
             <q-chip v-if="codigo" removable color="primary" text-color="white" @remove="codigo = ''">
-              {{ dados.artigos?.[codigo] }}
+              {{ codigo === 'graves' ? 'Alertas graves' : dados.artigos?.[codigo] }}
             </q-chip>
             <q-toggle v-model="soAlerta" dense label="Só com alerta" />
             <div class="text-caption">{{ linhas.length }} pessoa(s)</div>
@@ -94,16 +112,51 @@
 
           <q-table
             v-model:pagination="paginacao"
-            class="cartao-painel q-card"
+            class="cartao-painel q-card tabela-ponto"
             flat
             dense
             row-key="chapa"
             :rows="linhas"
-            :columns="COLUNAS"
+            :columns="colunas"
             :rows-per-page-options="[25, 50, 100, 0]"
             no-data-label="Ninguém com batidas neste dia e estes filtros."
             @row-click="(_, pessoa) => (aberta = pessoa)"
           >
+            <template #body-cell-nome="{ row }">
+              <q-td class="celula-pessoa">
+                <div class="pessoa__nome">{{ row.nome }}</div>
+                <div class="pessoa__sub">{{ row.chapa }} · {{ row.funcao }}</div>
+              </q-td>
+            </template>
+            <template #body-cell-previsto="{ row }">
+              <q-td>
+                <span v-if="row.ausencia" class="turno turno--ausente"><q-icon name="beach_access" size="16px" aria-hidden="true" />{{ AUSENCIAS[row.ausencia] || row.ausencia }}</span>
+                <span v-else-if="turno(row.previsto)" class="turno" :class="turno(row.previsto).classe">
+                  <q-icon :name="turno(row.previsto).icone" size="16px" aria-hidden="true" />
+                  <b>{{ turno(row.previsto).faixa }}</b>
+                  <span class="turno__nome">{{ turno(row.previsto).nome }}</span>
+                </span>
+                <span v-else class="text-caption">Folga</span>
+              </q-td>
+            </template>
+            <template #body-cell-batidas="{ row }">
+              <q-td>
+                <div class="linha-tempo" :title="`Previsto ${faixaPrevista(row.previsto)}`" aria-hidden="true">
+                  <span v-if="banda(row.previsto)" class="linha-tempo__previsto" :style="banda(row.previsto)" />
+                  <span
+                    v-for="(g, i) in segmentos(row.batidas)"
+                    :key="i"
+                    class="linha-tempo__trabalho"
+                    :class="{ 'com-alerta': row.alertas.length, 'continua': g.continua }"
+                    :style="{ left: g.de + '%', width: g.largura + '%' }"
+                  />
+                </div>
+                <div class="batidas__horas">{{ batidas(row.batidas) }}</div>
+              </q-td>
+            </template>
+            <template #body-cell-saldo="{ row }">
+              <q-td :class="classeSaldo(row.saldo)">{{ duracao(row.saldo) }}</q-td>
+            </template>
             <template #body-cell-alertas="{ row }">
               <q-td>
                 <span
@@ -116,7 +169,96 @@
                 <span v-if="!row.alertas.length" class="text-caption">—</span>
               </q-td>
             </template>
+            <template #body-cell-cenario="{ row }">
+              <q-td>
+                <div v-if="row.cenario" class="cenario" :class="{ ruim: !row.cenario.confere }" :title="`Esperado: ${row.cenario.esperado.join(', ') || 'nenhum'} | obtido: ${row.cenario.obtido.join(', ') || 'nenhum'}`">
+                  <q-icon :name="row.cenario.confere ? 'check_circle' : 'error'" size="16px" />
+                  {{ row.cenario.descricao }}
+                </div>
+              </q-td>
+            </template>
           </q-table>
+        </template>
+
+        <template v-else-if="painel === 'horizonte'">
+          <q-card class="cartao-painel q-pa-md q-mb-md">
+            <div class="row items-center q-gutter-sm">
+              <div>
+                <div class="cartao-painel__titulo">Escala planejada dos próximos dias</div>
+                <div class="text-caption">
+                  Vem da Escala do mês. Os alertas aqui são da CLT sobre o planejado (descanso entre jornadas, jornada longa, dias seguidos):
+                  corrija na Escala antes de o dia chegar.
+                </div>
+              </div>
+              <q-space />
+              <q-btn-toggle
+                v-model="qtdHorizonte"
+                no-caps
+                unelevated
+                rounded
+                dense
+                class="abas-pill"
+                toggle-color="primary"
+                :options="[{ label: '7 dias', value: 7 }, { label: '14 dias', value: 14 }, { label: '21 dias', value: 21 }, { label: '30 dias', value: 30 }]"
+              />
+              <q-toggle v-model="soAlertaEscala" dense label="Só com alerta na escala" />
+            </div>
+            <div class="legenda text-caption q-mt-sm">
+              <span class="turno turno--mini turno--manha"><q-icon name="wb_sunny" size="14px" />Manhã (entrada antes das 12h)</span>
+              <span class="turno turno--mini turno--tarde"><q-icon name="wb_twilight" size="14px" />Tarde (12h às 18h)</span>
+              <span class="turno turno--mini turno--noite"><q-icon name="bedtime" size="14px" />Noite (18h em diante)</span>
+              <span class="grade__celula grade__celula--folga legenda__folga">F</span><span>Folga / repouso</span>
+              <span>Borda amarela: alerta · borda vermelha: alerta grave · clique na linha para abrir a pessoa</span>
+            </div>
+            <div class="row q-gutter-xs q-mt-sm">
+              <q-chip
+                v-for="c in codigosEscala"
+                :key="c.codigo"
+                clickable
+                :color="codigoEscala === c.codigo ? 'primary' : GRAVES.has(c.codigo) ? 'red-2' : 'orange-2'"
+                :text-color="codigoEscala === c.codigo ? 'white' : GRAVES.has(c.codigo) ? 'red-10' : 'orange-10'"
+                @click="codigoEscala = codigoEscala === c.codigo ? '' : c.codigo"
+              >
+                {{ dados.artigos?.[c.codigo] || c.codigo }}: <b class="q-ml-xs">{{ c.n }}</b>
+              </q-chip>
+              <span v-if="!codigosEscala.length" class="text-caption">Nenhum alerta na escala dos próximos {{ qtdHorizonte }} dias.</span>
+            </div>
+          </q-card>
+
+          <div v-if="!dados.escala?.length && !carregando" class="text-caption q-pa-md">
+            Nenhuma pessoa com escala montada para estes filtros. A escala é montada na tela Controle de Jornada.
+          </div>
+          <div v-else class="grade-escala cartao-painel q-card">
+            <table>
+              <thead>
+                <tr>
+                  <th class="grade__pessoa">Colaborador</th>
+                  <th v-for="d in horizonteDias" :key="d" :class="{ sabado: diaSemana(d) === 6, domingo: diaSemana(d) === 0 }">
+                    <span class="grade__sem">{{ semana(d) }}</span>
+                    <span class="grade__dia">{{ d.slice(8) }}/{{ d.slice(5, 7) }}</span>
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr v-for="e in escalaFiltrada" :key="e.chapa" @click="abrirPessoa(e.chapa)">
+                  <td class="grade__pessoa">
+                    <div class="pessoa__nome">{{ e.nome }}</div>
+                    <div class="pessoa__sub">{{ e.chapa }} · {{ e.funcao }}</div>
+                  </td>
+                  <td v-for="d in e.dias" :key="d.data" :class="{ 'fim-de-semana': ehFimDeSemana(d.data) }">
+                    <span
+                      class="grade__celula"
+                      :class="[celulaEscala(d).classe, { 'grade__celula--alerta': d.alertas.length, 'grade__celula--grave': d.alertas.some(a => a.nivel === 'grave') }]"
+                      :title="tituloDaCelula(d)"
+                    >
+                      <q-icon v-if="d.alertas.length" name="warning_amber" size="13px" aria-label="Alerta na escala" />
+                      {{ celulaEscala(d).texto }}
+                    </span>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
         </template>
 
         <template v-else>
@@ -125,7 +267,7 @@
             supervisor, que ajusta na Escala do mês.
           </div>
           <q-table
-            class="cartao-painel q-card"
+            class="cartao-painel q-card tabela-ponto"
             flat
             dense
             row-key="chapa"
@@ -134,7 +276,14 @@
             :rows-per-page-options="[25, 50, 100, 0]"
             no-data-label="Nenhuma sugestão para estes filtros."
             @row-click="(_, pessoa) => (aberta = pessoa)"
-          />
+          >
+            <template #body-cell-nome="{ row }">
+              <q-td class="celula-pessoa">
+                <div class="pessoa__nome">{{ row.nome }}</div>
+                <div class="pessoa__sub">{{ row.chapa }} · {{ row.funcao }}</div>
+              </q-td>
+            </template>
+          </q-table>
         </template>
       </q-page>
     </q-page-container>
@@ -149,6 +298,44 @@
           <q-space />
           <q-btn v-close-popup flat round dense icon="close" aria-label="Fechar" />
         </q-card-section>
+        <q-card-section v-if="aberta.cenario" class="q-pt-none">
+          <div class="cenario cenario--bloco" :class="{ ruim: !aberta.cenario.confere }">
+            <q-icon :name="aberta.cenario.confere ? 'check_circle' : 'error'" size="18px" />
+            <div>
+              <b>Cenário simulado: {{ aberta.cenario.descricao }}</b>
+              <div class="text-caption">
+                Esperado: {{ aberta.cenario.esperado.join(', ') || 'nenhum alerta' }} · obtido: {{ aberta.cenario.obtido.join(', ') || 'nenhum alerta' }}
+                <template v-if="aberta.cenario.sugestao.length || aberta.cenario.sugestao_obtida.length">
+                  · sugestão esperada: {{ aberta.cenario.sugestao.join(', ') || 'nenhuma' }}, obtida: {{ aberta.cenario.sugestao_obtida.join(', ') || 'nenhuma' }}
+                </template>
+              </div>
+            </div>
+          </div>
+        </q-card-section>
+        <q-card-section v-if="escalaDe(aberta)" class="q-pt-none">
+          <div class="text-subtitle2">Próximos dias na escala</div>
+          <div class="proximos">
+            <span
+              v-for="d in escalaDe(aberta).dias.slice(0, 10)"
+              :key="d.data"
+              class="grade__celula"
+              :class="[celulaEscala(d).classe, { 'grade__celula--alerta': d.alertas.length, 'grade__celula--grave': d.alertas.some(a => a.nivel === 'grave') }]"
+              :title="tituloDaCelula(d)"
+            >
+              <small>{{ semana(d.data) }} {{ d.data.slice(8) }}</small>
+              {{ celulaEscala(d).texto }}
+            </span>
+          </div>
+        </q-card-section>
+        <q-card-section v-if="aberta.amanha" class="q-pt-none">
+          <div class="text-subtitle2">Amanhã na escala</div>
+          <span v-if="turno(aberta.amanha)" class="turno" :class="turno(aberta.amanha).classe">
+            <q-icon :name="turno(aberta.amanha).icone" size="16px" aria-hidden="true" />
+            <b>{{ turno(aberta.amanha).faixa }}</b>
+            <span class="turno__nome">{{ turno(aberta.amanha).nome }}</span>
+          </span>
+          <span v-else class="text-caption">Folga</span>
+        </q-card-section>
         <q-card-section v-if="aberta.sugestoes.length" class="q-pt-none">
           <div class="text-subtitle2">Sugestões de ajuste</div>
           <div v-for="s in aberta.sugestoes" :key="s.tipo" class="sugestao">
@@ -160,12 +347,15 @@
           <div class="text-subtitle2">Últimos dias</div>
           <q-markup-table flat dense>
             <thead>
-              <tr><th class="text-left">Dia</th><th class="text-left">Previsto</th><th class="text-left">Batidas</th><th class="text-left">Alertas</th></tr>
+              <tr><th class="text-left">Dia</th><th class="text-left">Turno previsto</th><th class="text-left">Batidas</th><th class="text-left">Alertas</th></tr>
             </thead>
             <tbody>
               <tr v-for="h in aberta.historico" :key="h.data" :class="{ destaque: h.data === dados.dia }">
                 <td>{{ dataBR(h.data) }}</td>
-                <td>{{ previsto(h.previsto) }}</td>
+                <td>
+                  <span v-if="turno(h.previsto)" class="turno turno--mini" :class="turno(h.previsto).classe">{{ turno(h.previsto).faixa }} {{ turno(h.previsto).nome }}</span>
+                  <span v-else class="text-caption">Folga</span>
+                </td>
                 <td>{{ batidas(h.batidas) }}</td>
                 <td>{{ h.alertas.map(c => dados.artigos?.[c] || c).join('; ') || '—' }}</td>
               </tr>
@@ -179,7 +369,7 @@
 
 <script setup>
 import { semAcento } from '../utils/texto'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CabecalhoApp from '../components/CabecalhoApp.vue'
 import FiltroMultiplo from '../components/folgas/FiltroMultiplo.vue'
@@ -208,28 +398,63 @@ const hhmm = m => {
 }
 const duracao = m => (m === null || m === undefined ? '—' : `${m < 0 ? '-' : ''}${Math.floor(Math.abs(m) / 60)}h${String(Math.abs(m) % 60).padStart(2, '0')}`)
 const batidas = lista => (lista.length ? lista.map(hhmm).join(' · ') : '—')
-const previsto = s => {
-  const partes = []
-  if (s[0] && s[1]) partes.push(`${hhmm(s[0])}–${hhmm(s[1])}`)
-  if (s[2] && s[3]) partes.push(`${hhmm(s[2])}–${hhmm(s[3])}`)
-  return partes.join(' · ') || '—'
+const hm = m => {
+  const v = m % 1440
+  return `${String(Math.floor(v / 60)).padStart(2, '0')}:${String(v % 60).padStart(2, '0')}`
 }
+const previsto = s => {
+  if (s[0] && s[3]) return `${hm(s[0])}–${hm(s[3])}`
+  return [s[0] && s[1] ? `${hm(s[0])}–${hm(s[1])}` : '', s[2] && s[3] ? `${hm(s[2])}–${hm(s[3])}` : ''].filter(Boolean).join(' · ') || '—'
+}
+const faixaPrevista = s => previsto(s)
+
+// O turno da escala, em palavras: 07:00 ~ 15:00 Manhã. Entrada ao meio-dia ou depois é Tarde;
+// a partir das 18h, ou saída depois da meia-noite, é Noite.
+const AUSENCIAS = { FER: 'Férias', FOL: 'Folga', AFA: 'Afastado', ATE: 'Atestado' }
+const TURNOS = {
+  manha: { nome: 'Manhã', icone: 'wb_sunny', classe: 'turno--manha' },
+  tarde: { nome: 'Tarde', icone: 'wb_twilight', classe: 'turno--tarde' },
+  noite: { nome: 'Noite', icone: 'bedtime', classe: 'turno--noite' }
+}
+function turno(s) {
+  if (!s || !s[0]) return null
+  const fim = s[3] || s[1] || 0
+  const tipo = s[0] >= 1080 || fim > 1440 ? 'noite' : s[0] >= 720 ? 'tarde' : 'manha'
+  return { ...TURNOS[tipo], faixa: fim ? `${hm(s[0])} ~ ${hm(fim)}${fim > 1440 ? ' (+1)' : ''}` : hm(s[0]) }
+}
+
+// A linha do tempo da célula: 24h, o previsto em faixa clara e o trabalhado em barra cheia.
+const pct = m => Math.min(100, Math.max(0, (m / 1440) * 100))
+function banda(s) {
+  if (!s || !s[0]) return null
+  const fim = s[3] || s[1]
+  if (!fim) return null
+  return { left: `${pct(s[0])}%`, width: `${Math.max(pct(fim) - pct(s[0]), 1.5)}%` }
+}
+function segmentos(lista) {
+  const saida = []
+  for (let i = 0; i < lista.length; i += 2) {
+    const de = lista[i]
+    const ate = lista[i + 1] ?? null
+    saida.push({ de: pct(de), largura: Math.max(pct(ate ?? de + 20) - pct(de), 1.2), continua: ate === null || ate > 1440 })
+  }
+  return saida
+}
+const classeSaldo = saldo => (saldo === null || saldo === undefined ? '' : saldo > 0 ? 'saldo--mais' : saldo < 0 ? 'saldo--menos' : '')
 
 const coluna = (name, label, field, extra = {}) => ({ name, label, field, align: 'left', sortable: true, ...extra })
 const COLUNAS = [
-  coluna('chapa', 'Chapa', 'chapa'),
-  coluna('nome', 'Nome', 'nome'),
-  coluna('funcao', 'Função', 'funcao'),
+  coluna('nome', 'Colaborador', 'nome'),
   coluna('supervisor', 'Supervisor', 'supervisor'),
-  coluna('previsto', 'Previsto', r => previsto(r.previsto), { sortable: false }),
+  coluna('previsto', 'Turno previsto', r => previsto(r.previsto), { sortable: true }),
   coluna('batidas', 'Batidas', r => batidas(r.batidas), { sortable: false }),
   coluna('trabalhado', 'Trabalhado', r => duracao(r.trabalhado), { sort: (_a, _b, x, y) => (x.trabalhado ?? -1) - (y.trabalhado ?? -1) }),
-  coluna('saldo', 'Saldo', r => duracao(r.saldo)),
+  coluna('saldo', 'Saldo', r => duracao(r.saldo), { sort: (_a, _b, x, y) => (x.saldo ?? -9999) - (y.saldo ?? -9999) }),
   coluna('alertas', 'Alertas', r => r.alertas.length, { sortable: true })
 ]
+const colunas = computed(() => (dados.value.simulado ? [...COLUNAS, coluna('cenario', 'Cenário (teste)', r => r.cenario?.descricao || '')] : COLUNAS))
 const COLUNAS_SUGESTAO = [
-  coluna('chapa', 'Chapa', 'chapa'),
-  coluna('nome', 'Nome', 'nome'),
+  coluna('nome', 'Colaborador', 'nome'),
   coluna('supervisor', 'Supervisor', 'supervisor'),
   coluna('sugestao', 'Sugestão', r => r.sugestoes.map(s => s.texto).join('; ')),
   coluna('motivo', 'Motivo (CLT)', r => r.sugestoes.map(s => s.motivo).join(' '), { sortable: false })
@@ -244,12 +469,17 @@ const aberta = ref(null)
 const paginacao = ref({ rowsPerPage: 50, sortBy: 'alertas', descending: true })
 const carregando = ref(false)
 const erro = ref('')
-const dados = ref({ dia: null, de: null, ate: null, pessoas: [], resumo: {}, artigos: {} })
+const dados = ref({ dia: null, de: null, ate: null, pessoas: [], resumo: {}, artigos: {}, escala: [] })
+const soAlertaEscala = ref(false)
+const codigoEscala = ref('')
 
+const qtdHorizonte = ref(14)
 async function carregar(dia) {
   carregando.value = true
   try {
-    const resposta = await fetch(`/api/ponto-diario${dia ? `?dia=${dia}` : ''}`)
+    const consulta = new URLSearchParams({ horizonte: String(qtdHorizonte.value) })
+    if (dia) consulta.set('dia', dia)
+    const resposta = await fetch(`/api/ponto-diario?${consulta}`)
     if (resposta.status === 401) {
       marcarSessaoExpirada()
       router.replace({ path: '/login', query: { destino: route.fullPath } })
@@ -265,6 +495,7 @@ async function carregar(dia) {
   }
 }
 onMounted(() => carregar())
+watch(qtdHorizonte, () => carregar(dados.value.dia))
 
 function mover(passo) {
   const d = new Date(`${dados.value.dia}T12:00:00Z`)
@@ -292,7 +523,7 @@ const filtradas = computed(() => {
 })
 const linhas = computed(() =>
   filtradas.value
-    .filter(p => !codigo.value || p.alertas.some(a => a.codigo === codigo.value))
+    .filter(p => !codigo.value || p.alertas.some(a => (codigo.value === 'graves' ? a.nivel === 'grave' : a.codigo === codigo.value)))
     .filter(p => !soAlerta.value || p.alertas.length)
 )
 const comSugestao = computed(() => filtradas.value.filter(p => p.sugestoes.length))
@@ -305,6 +536,88 @@ const codigosDoDia = computed(() => {
     .map(([c, qtd]) => ({ codigo: c, n: qtd }))
     .sort((a, b) => Number(GRAVES.has(b.codigo)) - Number(GRAVES.has(a.codigo)) || b.n - a.n)
 })
+
+const comCenario = computed(() => dados.value.pessoas.filter(p => p.cenario).length)
+const conferem = computed(() => dados.value.pessoas.filter(p => p.cenario?.confere).length)
+
+// Os números dos cartões sobem até o valor novo (sem animação com movimento reduzido).
+function animado(fonte) {
+  const atual = ref(0)
+  let quadro = 0
+  watch(fonte, alvo => {
+    cancelAnimationFrame(quadro)
+    const parado = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
+    if (parado || alvo === atual.value) {
+      atual.value = alvo
+      return
+    }
+    const origem = atual.value
+    const inicio = performance.now()
+    const passo = agora => {
+      const t = Math.min(1, (agora - inicio) / 450)
+      atual.value = Math.round(origem + (alvo - origem) * (1 - Math.pow(1 - t, 3)))
+      if (t < 1) quadro = requestAnimationFrame(passo)
+    }
+    quadro = requestAnimationFrame(passo)
+  }, { immediate: true })
+  onBeforeUnmount(() => cancelAnimationFrame(quadro))
+  return atual
+}
+const nBatidas = animado(computed(() => filtradas.value.length))
+const nAlerta = animado(computed(() => totalComAlerta.value))
+const nGraves = animado(computed(() => totalGraves.value))
+const nSugestoes = animado(computed(() => comSugestao.value.length))
+
+// ---------- Horizonte: a escala planejada dos próximos dias ----------
+const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
+const semana = iso => SEMANA[new Date(`${iso}T12:00:00Z`).getUTCDay()]
+const diaSemana = iso => new Date(`${iso}T12:00:00Z`).getUTCDay()
+const ehFimDeSemana = iso => [0, 6].includes(new Date(`${iso}T12:00:00Z`).getUTCDay())
+const CODIGOS = { F: 'Folga', FER: 'Férias', FE: 'Feriado', AF: 'Afast.', FJ: 'Falta just.', FI: 'Falta', FC: 'Comp.', FO: 'Folga', SA: 'Sobreaviso', DES: 'Deslig.', BR: '—', '?': '—' }
+const hora = m => {
+  const v = m % 1440
+  return v % 60 ? hm(m) : String(Math.floor(v / 60)).padStart(2, '0')
+}
+function celulaEscala(d) {
+  if (d.hb && d.s?.[0]) {
+    const t = turno(d.s)
+    return { texto: `${hora(d.s[0])}–${hora(d.s[3] || d.s[1])}`, classe: ['grade__celula--turno', t?.classe] }
+  }
+  return { texto: CODIGOS[d.cod] || d.cod, classe: ['grade__celula--folga'] }
+}
+const tituloDaCelula = d =>
+  [`${dataBR(d.data)} (${semana(d.data)})`, d.hb && d.s?.[0] ? `${turno(d.s)?.faixa} · ${turno(d.s)?.nome}` : CODIGOS[d.cod] || d.cod, ...d.alertas.map(a => `${dados.value.artigos?.[a.codigo] || a.codigo}: ${a.detalhe}`)].join('\n')
+const horizonteDias = computed(() => (dados.value.escala?.[0]?.dias || []).map(d => d.data))
+const escalaPorChapa = computed(() => Object.fromEntries((dados.value.escala || []).map(e => [e.chapa, e])))
+const escalaDe = pessoa => escalaPorChapa.value[pessoa.chapa] || null
+const escalaDosFiltros = computed(() => {
+  const termo = semAcento(busca.value)
+  return (dados.value.escala || []).filter(
+    p =>
+      FILTROS.every(f => !filtros[f.campo].length || filtros[f.campo].includes(p[f.campo])) &&
+      (!termo || semAcento(`${p.chapa} ${p.nome}`).includes(termo))
+  )
+})
+const escalaFiltrada = computed(() =>
+  escalaDosFiltros.value
+    .filter(e => !soAlertaEscala.value || e.dias.some(d => d.alertas.length))
+    .filter(e => !codigoEscala.value || e.dias.some(d => d.alertas.some(a => a.codigo === codigoEscala.value)))
+)
+const nEscalaAlerta = computed(() => escalaDosFiltros.value.filter(e => e.dias.some(d => d.alertas.length)).length)
+const codigosEscala = computed(() => {
+  const n = {}
+  for (const e of escalaDosFiltros.value) {
+    const vistos = new Set(e.dias.flatMap(d => d.alertas.map(a => a.codigo)))
+    for (const c of vistos) n[c] = (n[c] || 0) + 1
+  }
+  return Object.entries(n)
+    .map(([c, qtd]) => ({ codigo: c, n: qtd }))
+    .sort((a, b) => Number(GRAVES.has(b.codigo)) - Number(GRAVES.has(a.codigo)) || b.n - a.n)
+})
+function abrirPessoa(chapa) {
+  const pessoa = dados.value.pessoas.find(p => p.chapa === chapa)
+  if (pessoa) aberta.value = pessoa
+}
 
 const temFiltro = computed(() => Boolean(busca.value) || FILTROS.some(f => filtros[f.campo].length))
 function limparFiltros() {
@@ -337,28 +650,105 @@ function limparFiltros() {
 }
 .cartoes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
   gap: 12px;
 }
-.rotulo {
-  font-size: 12px;
-  font-weight: 700;
-  opacity: 0.75;
+@media (max-width: 599px) {
+  .cartoes {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .indicador {
+    min-height: 96px;
+    padding: 10px 12px;
+  }
+  .indicador__numero {
+    font-size: 30px;
+  }
+  .indicador__nota {
+    font-size: 11.5px;
+    padding-right: 24px;
+  }
 }
-.numero {
-  font-size: 34px;
+.indicador {
+  --txt: #fff;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 112px;
+  padding: 14px 16px;
+  overflow: hidden;
+  text-align: left;
+  color: var(--txt);
+  cursor: pointer;
+  border: 0;
+  border-radius: 16px;
+  font: inherit;
+  background: linear-gradient(135deg, var(--cor), color-mix(in srgb, var(--cor) 80%, #000));
+  box-shadow: 0 2px 8px color-mix(in srgb, var(--cor) 28%, transparent);
+  transition: box-shadow 250ms cubic-bezier(0.22, 1, 0.36, 1), outline-color 150ms ease;
+}
+.indicador::after {
+  content: '';
+  position: absolute;
+  top: -26px;
+  right: -26px;
+  width: 78px;
+  height: 78px;
+  background: rgba(255, 255, 255, 0.16);
+  transform: rotate(45deg);
+  border-radius: 10px;
+}
+.indicador:hover {
+  box-shadow: 0 6px 18px color-mix(in srgb, var(--cor) 38%, transparent);
+}
+.indicador:focus-visible {
+  outline: 3px solid var(--cor);
+  outline-offset: 2px;
+}
+.indicador.ativo {
+  outline: 3px solid color-mix(in srgb, var(--cor) 55%, #fff);
+  outline-offset: 2px;
+}
+.indicador__rotulo {
+  font-size: 12.5px;
+  font-weight: 700;
+  opacity: 0.92;
+}
+.indicador__numero {
+  font-size: 38px;
   font-weight: 800;
   line-height: 1.1;
+  font-variant-numeric: tabular-nums;
 }
-.numero.grave {
-  color: #c00000;
+.indicador__nota {
+  font-size: 12.5px;
+  opacity: 0.9;
+}
+.indicador__seta,
+.indicador__icone {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  font-size: 22px;
+  opacity: 0.85;
+  transition: transform 250ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.indicador:hover .indicador__seta {
+  transform: translateX(3px);
+}
+.simulado {
+  background: #e3f0fa;
+  color: #0b3a5c;
+  border: 1px dashed #1f5f8b;
 }
 .selo {
   display: inline-block;
   margin: 1px 4px 1px 0;
-  padding: 1px 8px;
-  border-radius: 10px;
-  font-size: 11px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-size: 11.5px;
   font-weight: 700;
   white-space: nowrap;
 }
@@ -369,6 +759,279 @@ function limparFiltros() {
 .selo.atencao {
   background: #fff0cc;
   color: #7a5200;
+}
+.celula-pessoa {
+  min-width: 190px;
+}
+.pessoa__nome {
+  font-weight: 700;
+  line-height: 1.2;
+}
+.pessoa__sub {
+  font-size: 12px;
+  opacity: 0.72;
+}
+.turno {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  white-space: nowrap;
+  color: var(--t-txt);
+  background: var(--t-fundo);
+  --t-txt: #5a3b00;
+  --t-fundo: #fdecc8;
+}
+.turno b {
+  font-variant-numeric: tabular-nums;
+}
+.turno__nome {
+  font-size: 11.5px;
+  opacity: 0.85;
+}
+.turno--manha {
+  --t-txt: #0b4a4d;
+  --t-fundo: #cdeceb;
+}
+.turno--tarde {
+  --t-txt: #7a3300;
+  --t-fundo: #fbd9c4;
+}
+.turno--noite {
+  --t-txt: #0f3556;
+  --t-fundo: #d3e4f3;
+}
+.turno--ausente {
+  --t-txt: #14532d;
+  --t-fundo: #d6f0de;
+}
+.turno--mini {
+  padding: 1px 8px;
+  font-size: 12px;
+  font-weight: 600;
+}
+.linha-tempo {
+  position: relative;
+  width: 168px;
+  height: 10px;
+  margin-bottom: 3px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.16);
+  overflow: hidden;
+}
+.linha-tempo__previsto {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-radius: 999px;
+  background: rgba(113, 20, 36, 0.22);
+}
+.linha-tempo__trabalho {
+  position: absolute;
+  top: 2px;
+  bottom: 2px;
+  min-width: 3px;
+  border-radius: 999px;
+  background: #2e7d4f;
+  transition: width 400ms cubic-bezier(0.22, 1, 0.36, 1), left 400ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+.linha-tempo__trabalho.com-alerta {
+  background: #c27b0e;
+}
+.linha-tempo__trabalho.continua {
+  border-top-right-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.batidas__horas {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  opacity: 0.85;
+}
+.saldo--mais {
+  color: #1c6b3e;
+  font-weight: 700;
+}
+.saldo--menos {
+  color: #b3261e;
+  font-weight: 700;
+}
+.cenario {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: #14532d;
+}
+.cenario.ruim {
+  color: #b3261e;
+  font-weight: 700;
+}
+.cenario--bloco {
+  align-items: flex-start;
+  gap: 8px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #e8f5ec;
+  font-size: 14px;
+}
+.cenario--bloco.ruim {
+  background: #fde0e0;
+}
+.tabela-ponto :deep(thead th) {
+  background: rgba(128, 128, 128, 0.12);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.tabela-ponto :deep(tbody tr) {
+  cursor: pointer;
+  transition: background-color 150ms ease;
+}
+.tabela-ponto :deep(tbody tr:hover) {
+  background: rgba(113, 20, 36, 0.06);
+}
+.tabela-ponto :deep(td) {
+  padding-top: 8px;
+  padding-bottom: 8px;
+}
+/* Calendário no mesmo desenho da tela Escala: cabeçalho bordô, sábado e domingo em azul, células quadradas arredondadas */
+.grade-escala {
+  max-height: 68vh;
+  overflow: auto;
+  padding: 0;
+}
+.grade-escala table {
+  border-collapse: separate;
+  border-spacing: 0;
+  min-width: 100%;
+}
+.grade-escala th,
+.grade-escala td {
+  padding: 6px 3px;
+  text-align: center;
+  white-space: nowrap;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.16);
+  border-right: 1px solid rgba(128, 128, 128, 0.1);
+}
+.grade-escala thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 7px 3px;
+  background: #711622;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  border-right-color: rgba(255, 255, 255, 0.18);
+}
+.grade-escala thead th.sabado {
+  background: #4f7fb0;
+}
+.grade-escala thead th.domingo {
+  background: #1f4e79;
+}
+.grade-escala .grade__pessoa {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  min-width: 200px;
+  text-align: left;
+  padding-left: 12px;
+  background: var(--superficie, #fff);
+  border-right: 2px solid rgba(113, 22, 34, 0.25);
+}
+.grade-escala thead th.grade__pessoa {
+  z-index: 3;
+  background: #711622;
+}
+.grade-escala tbody tr {
+  cursor: pointer;
+}
+.grade-escala tbody tr:hover td,
+.grade-escala tbody tr:hover .grade__pessoa {
+  background: color-mix(in srgb, var(--q-primary, #711424) 7%, var(--superficie, #fff));
+}
+.grade-escala td.fim-de-semana {
+  background: rgba(79, 127, 176, 0.09);
+}
+.grade__sem {
+  display: block;
+  text-transform: uppercase;
+  opacity: 0.85;
+  letter-spacing: 0.04em;
+}
+.grade__dia {
+  display: block;
+  font-variant-numeric: tabular-nums;
+}
+.grade__celula {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-width: 56px;
+  height: 30px;
+  padding: 0 6px;
+  border-radius: 7px;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  border: 2px solid transparent;
+}
+.grade__celula small {
+  font-size: 10.5px;
+  font-weight: 700;
+  opacity: 0.8;
+  text-transform: uppercase;
+}
+.grade__celula--turno {
+  color: var(--t-txt);
+  background: var(--t-fundo);
+}
+.grade__celula--folga {
+  color: #6b5200;
+  background: #fbe9a6;
+  font-weight: 700;
+}
+.grade__celula--alerta {
+  border-color: #c27b0e;
+}
+.grade__celula--grave {
+  border-color: #b3261e;
+  box-shadow: 0 0 0 2px rgba(179, 38, 30, 0.18);
+}
+.legenda__folga {
+  min-width: 26px;
+  height: 22px;
+  padding: 0 6px;
+}
+.legenda {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.proximos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.proximos .grade__celula {
+  flex-direction: column;
+  gap: 0;
+  padding: 3px 10px;
+  border-radius: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .indicador,
+  .indicador__seta,
+  .linha-tempo__trabalho,
+  .tabela-ponto :deep(tbody tr) {
+    transition: none;
+  }
 }
 .sugestao {
   margin: 6px 0;

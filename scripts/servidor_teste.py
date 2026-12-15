@@ -23,6 +23,8 @@ if ARQUIVO.exists():
 # antes de importar o app: database.database lê isto (e o load_dotenv não sobrescreve)
 os.environ["DATABASE_URL"] = f"sqlite:///{ARQUIVO.as_posix()}"
 os.environ["AUTO_CREATE_SCHEMA"] = "true"
+# Ponto Diário com batidas fictícias (ponto_simulado.py): só liga com SQLite, nunca no Neon
+os.environ["PONTO_SIMULADO"] = "1"
 
 from werkzeug.security import generate_password_hash  # noqa: E402
 
@@ -83,6 +85,17 @@ def semear():
             CHAPA=chapa, NOME=nome, FUNÇÃO=funcao, TIPO_FUNÇÃO="DIRETO", AFASTADO=False,
             SEÇÃO=secoes.get(chapa, "BACABAL"),
         ))
+    # mais gente (fictícia) para o Ponto Diário simulado cobrir todos os cenários
+    for n, (nome, funcao) in enumerate([
+        ("JOAO PLANTONISTA", "ELETRICISTA"), ("KARLA PLANTONISTA", "ELETRICISTA"), ("LUCAS NOTURNO", "MOTORISTA"),
+        ("MARIA TURNO", "ELETRICISTA"), ("NELSON TURNO", "MOTORISTA"), ("OLIVIA TURNO", "ELETRICISTA"),
+        ("PAULO TURNO", "ELETRICISTA"), ("QUITERIA TURNO", "MOTORISTA"), ("RAUL TURNO", "ELETRICISTA"),
+        ("SANDRA TURNO", "ELETRICISTA"), ("TIAGO TURNO", "MOTORISTA"), ("URSULA TURNO", "ELETRICISTA"),
+    ]):
+        s.add(Colaborador(
+            CHAPA=str(1010 + n), NOME=nome, FUNÇÃO=funcao, TIPO_FUNÇÃO="DIRETO", AFASTADO=False,
+            SEÇÃO="BACABAL" if n % 2 == 0 else "PEDREIRAS",
+        ))
     s.add(Colaborador(
         CHAPA="1009", NOME="IRENE AFASTADA", FUNÇÃO="ELETRICISTA", TIPO_FUNÇÃO="DIRETO",
         SEÇÃO="BACABAL", AFASTADO=True, JUSTIFICATIVA_AFASTAMENTO="LICENÇA MÉDICA", AFASTADO_POR="admin",
@@ -98,6 +111,22 @@ def semear():
     ])
     s.commit()
     s.close()
+
+    # tabelas de documentos de Folgas e Férias, Cadastros e Jornada (no Neon vem da migration 032);
+    # vazia, só para essas telas abrirem no banco de teste
+    from sqlalchemy import text
+
+    with engine.begin() as con:
+        con.execute(text(
+            "create table if not exists folgas_docs(col text not null, id text not null, "
+            "data text not null default '{}', atualizado_por text, atualizado_em text default CURRENT_TIMESTAMP, "
+            "primary key(col, id))"
+        ))
+        con.execute(text(
+            "create table if not exists jornada_docs(col text not null, id text not null, ym text, "
+            "data text not null default '{}', atualizado_por text, atualizado_em text default CURRENT_TIMESTAMP, "
+            "primary key(col, id))"
+        ))
 
 
 if __name__ == "__main__":

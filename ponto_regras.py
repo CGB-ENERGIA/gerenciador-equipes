@@ -162,9 +162,11 @@ def sequencia_final(dias, limites=LIMITES):
     return n
 
 
-def sugestoes(dias, limites=LIMITES):
+def sugestoes(dias, limites=LIMITES, proximo=None):
     """O que ajustar nos dias que vêm depois do último informado, para a
-    pessoa não cair em regra da CLT. É proposta: quem aprova é o supervisor."""
+    pessoa não cair em regra da CLT. É proposta: quem aprova é o supervisor.
+    'proximo' é o dia seguinte já na escala ({"s": previsto, "hb": base}): a
+    entrada dele é a que vale; sendo folga, não há o que adiantar."""
     if not dias:
         return []
     dias = ajustar_viradas(dias, limites)
@@ -184,7 +186,9 @@ def sugestoes(dias, limites=LIMITES):
         cedo = (fim + limites["interjornada_min"]) % 1440
         habituais = sorted(d["s"][0] for d in dias if d.get("s") and d["s"][0] > 0)
         habitual = habituais[len(habituais) // 2] if habituais else None
-        if habitual is not None and (habitual - cedo) % 1440 > 720:  # a entrada habitual é antes do mínimo
+        if proximo is not None:
+            habitual = proximo["s"][0] if proximo.get("s") and proximo["s"][0] > 0 else None
+        if habitual is not None and ((habitual - fim) % 1440 or 1440) < limites["interjornada_min"]:  # entra antes de 11h de descanso
             lista.append({
                 "data": seguinte.isoformat(), "tipo": "entrada",
                 "texto": f"Entrada em {seguinte:%d/%m} a partir de {hora(cedo)}",
@@ -199,3 +203,25 @@ def sugestoes(dias, limites=LIMITES):
             "motivo": f"Art. 59: {longas} dos últimos 5 dias passaram de 10h.",
         })
     return lista
+
+
+ALERTAS_DA_ESCALA = {"jornada_longa", "interjornada", "dias_seguidos"}
+
+
+def analisar_escala(dias, limites=LIMITES):
+    """Os alertas da CLT sobre a escala PLANEJADA, para revisar antes de o dia
+    chegar. 'dias' em ordem: [{"data", "s": previsto do ponto, "hb": minutos}].
+    O previsto vira batidas (entrada e saída, com o intervalo quando há) e passa
+    pelas mesmas regras; ficam só as que cabem ao planejamento: jornada acima de
+    10h, menos de 11h entre jornadas e mais de 6 dias seguidos. Intervalo e
+    desvio dependem do ponto batido."""
+    simulados = []
+    for d in dias:
+        s = d["s"]
+        if d["hb"] and s[0]:
+            p = [s[0], s[1], s[2], s[3]] if s[1] and s[2] else [s[0], s[3]]
+        else:
+            p = []
+        simulados.append({"data": d["data"], "p": p, "s": s, "hb": d["hb"], "ht": d["hb"] or None})
+    achados = analisar(simulados, limites)
+    return {data: [a for a in lista if a["codigo"] in ALERTAS_DA_ESCALA] for data, lista in achados.items()}

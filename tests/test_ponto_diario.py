@@ -108,3 +108,57 @@ def test_montar_devolve_so_quem_tem_batida_no_dia():
     assert ana["trabalhado"] == H(12) and ana["saldo"] == H(4)
     assert {"jornada_longa", "extra_acima", "desvio"} <= set(resumo)
     assert len(ana["historico"]) == 2
+
+
+def test_sugestao_usa_o_previsto_do_dia_seguinte():
+    tarde = [dia(0, [H(15), H(19), H(20), H(23)], (H(15), 0, 0, H(23)), hb=420)]
+    amanha_manha = {"s": [H(7), 0, 0, H(15)], "hb": 420}
+    amanha_tarde = {"s": [H(15), 0, 0, H(23)], "hb": 420}
+    folga = {"s": [0, 0, 0, 0], "hb": 0}
+    assert [s["tipo"] for s in regras.sugestoes(tarde, proximo=amanha_manha)] == ["entrada"]
+    assert "10:00" in regras.sugestoes(tarde, proximo=amanha_manha)[0]["texto"]  # 23:00 + 11h
+    assert regras.sugestoes(tarde, proximo=amanha_tarde) == []  # 16h de descanso
+    assert regras.sugestoes(tarde, proximo=folga) == []
+
+
+def test_cenarios_simulados_batem_com_o_esperado():
+    import ponto_simulado as sim
+
+    ate = sim.ultimo_dia_util(date(2026, 12, 15))
+    for nome, (_, construir, esperado, sugerido, na_escala) in sim.CENARIOS.items():
+        dias = construir(ate)
+        ajustados = regras.ajustar_viradas(dias)
+        obtido = {a["codigo"] for a in regras.analisar(dias)[ate]}
+        proximo = next((d for d in ajustados if d["data"] == ate + timedelta(days=1)), None)
+        sugestao = {s["tipo"] for s in regras.sugestoes([d for d in ajustados if d["data"] <= ate], proximo=proximo)}
+        assert obtido == esperado, nome
+        assert sugestao == sugerido, nome
+        previstos = {d["data"]: sim._dia_da_escala(d) for d in dias}
+        horizonte = ponto_diario._horizonte(previstos, ate, 14)
+        assert {a["codigo"] for d in horizonte for a in d["alertas"]} == na_escala, nome
+
+
+def test_simulacao_so_liga_no_servidor_de_teste(monkeypatch):
+    import ponto_simulado as sim
+
+    monkeypatch.delenv("PONTO_SIMULADO", raising=False)
+    assert sim.ativo() is False
+
+
+def test_previsto_e_turno_vem_da_escala_quando_ha_escala():
+    pessoas = [{"chapa": "0010", "nome": "ANA", "funcao": "ELETRICISTA", "base": "BACABAL", "setor": "",
+                "coordenador": "", "supervisor": "SUP", "equipe": "E1"}]
+    # o arquivo de ponto diz 07:00-16:00, mas a Escala do mês põe a pessoa na tarde (15-23)
+    linhas = [{"chapa": "10", "data": INICIO, "batidas": [H(15), H(23)], "previsto": [H(7), 0, 0, H(16)], "hbase": 540, "htrab": None}]
+    escala = {"10": {
+        INICIO: {"data": INICIO, "cod": "T", "trabalha": True, "turno": "B", "s": [H(15), 0, 0, H(23)], "hb": 480},
+        INICIO + timedelta(days=1): {"data": INICIO + timedelta(days=1), "cod": "F", "trabalha": False, "turno": None, "s": [0, 0, 0, 0], "hb": 0},
+    }}
+    saida, resumo = ponto_diario.montar(pessoas, linhas, INICIO, previstos=escala)
+    ana = saida[0]
+    assert ana["previsto"] == [H(15), 0, 0, H(23)] and ana["turno"] == "B" and ana["origem_previsto"] == "escala"
+    assert "desvio" not in resumo  # bateu 15:00-23:00, como a escala previa
+    sem = ponto_diario.montar(pessoas, linhas, INICIO)[0][0]
+    assert sem["origem_previsto"] == "ponto" and sem["previsto"] == [H(7), 0, 0, H(16)]
+    horizonte = ponto_diario.montar_horizonte(pessoas, escala, INICIO, 3)
+    assert horizonte[0]["dias"][0]["cod"] == "F"
