@@ -558,6 +558,9 @@ def _planilha(titulo, colunas, linhas):
         c.alignment = Alignment(horizontal="center")
     for linha in linhas:
         aba.append(linha)
+        for c in aba[aba.max_row]:
+            if isinstance(c.value, date):
+                c.number_format = "DD/MM/YYYY"
     for i, nome in enumerate(colunas, 1):
         aba.column_dimensions[aba.cell(1, i).column_letter].width = 40 if nome == "NOME" else max(len(nome) + 4, 14)
     aba.freeze_panes = "A2"
@@ -660,8 +663,11 @@ def modelo():
     session = SessionLocal()
     try:
         escopo = _escopo(session, usuario)
+        # a data limite já cadastrada vem preenchida; quem não tem fica em branco
+        limites = dict(session.query(Colaborador.CHAPA, Colaborador.DATA_LIMITE_FERIAS))
         linhas = sorted(
-            ([_celula(p["chapa"]), _celula(p["nome"])] for p in roster(session, com_livres=True)
+            ([_celula(p["chapa"]), _celula(p["nome"]), limites.get(p["chapa"])]
+             for p in roster(session, com_livres=True)
              if escopos.no_escopo(escopo, p["chapa"])),
             key=lambda x: x[1])
     finally:

@@ -262,6 +262,16 @@ def test_modelo_e_excel_sem_virar_formula(base):
     assert load_workbook(BytesIO(r.data)).active["B2"].value == "'=1+1"
 
 
+def test_modelo_traz_a_data_limite_ja_cadastrada(base):
+    base.query(Colaborador).filter_by(CHAPA="0010").one().DATA_LIMITE_FERIAS = date(2027, 8, 20)
+    base.commit()
+    aba = load_workbook(BytesIO(cliente(ADMIN).get("/api/folgas/modelo").data)).active
+    limites = {str(l[0].value): l[2].value for l in aba.iter_rows(min_row=2)}
+    assert limites["0010"].date() == date(2027, 8, 20)
+    assert all(v is None for k, v in limites.items() if k != "0010")
+    assert aba["C1"].value == folgas.COLUNAS_DA_PLANILHA[2]
+
+
 def test_visualizador_ve_e_exporta_sem_gravar(base):
     base.add_all([
         Usuario(id=90, USUARIO="vis", NOME="VIS", SENHA_HASH="x", NIVEL="VISUALIZADOR", ATIVO=True),
