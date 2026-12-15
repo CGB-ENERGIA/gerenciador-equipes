@@ -7,7 +7,20 @@ Sistema para administrar equipes, vagas, colaboradores e alocações.
 - **Hospedagem:** Vercel. O frontend compilado (`frontend/dist/spa`) é servido
   como site estático e a API (`/api/*`) roda como função serverless em
   `api/index.py`, que só importa o `app` do `app.py`. Detalhes em
-  [DEPLOY.md](DEPLOY.md).
+  [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## Pastas
+
+| Pasta | O que tem |
+|---|---|
+| `rotas/`, `nucleo/` | rotas da API e regras compartilhadas das equipes |
+| raiz (`*.py`) | login e permissões (`auth.py`), Indiretos, Jornada, Horas Extras, Folgas e integração |
+| `frontend/` | as telas (Vue + Quasar); Jornada e Horas Extras em `frontend/public/modulos/` |
+| `database/`, `migrations/` | modelos do banco, importação do cadastro e as migrations SQL |
+| `scripts/` | ambiente de teste e migração dos dados da Gestão Administrativa |
+| `tests/` | testes automáticos (`pytest`) |
+| `docs/` | deploy, identidade visual, relatórios e auditoria |
+| `docs/notas/`, `dados/` | anotações de trabalho e planilhas com dados reais; ficam só no computador (fora do git) |
 
 ## Telas
 

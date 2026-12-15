@@ -46,6 +46,20 @@ Resumo, Banco de Dados, Indiretos, Vagas, Colaboradores, Usuários, Jornada, Hor
 
 Havia 4 avisos de vulnerabilidade, em ferramentas usadas só para montar o site (Vite, Terser) e num recurso do Quasar para celular que o sistema não usa. As bibliotecas foram atualizadas dentro das versões já permitidas (Quasar 2.36, Vite 8.4): o verificador agora acusa 0. O site compilou e as 9 telas abriram sem erro.
 
+## Simulação de usuários reais
+
+Três contas de teste fizeram o dia a dia pela API, no banco de teste: **83 situações, todas como esperado**. Cada gravação foi desfeita e o banco terminou igual ao início.
+
+| Perfil | O que fez |
+|---|---|
+| Supervisor de Bacabal | viu só Bacabal; escreveu e apagou observação; removeu e realocou; foi barrado fora da base, em vaga ocupada, em afastamento sem justificativa, em Usuários, Colaboradores e criação de equipe; abriu Jornada, Folgas, Cadastros, Horas Extras e Indiretos; exportou o Resumo |
+| Visualizador | viu todas as bases, sem observações nem justificativas; abriu todas as telas e exportou; foi barrado em 8 tipos de gravação e em Usuários e Colaboradores |
+| Administrador | abriu tudo; criou e excluiu equipe e usuário; foi barrado ao repetir um usuário |
+| Todos | senha errada recusada; sem login não vê nada; depois de sair perde o acesso |
+| Dois ao mesmo tempo | admin e supervisor puseram pessoas diferentes na mesma vaga no mesmo instante: só uma entrou |
+
+Observação: quem tem vínculo (mesmo "todas as bases") vê em Horas Extras só quem está alocado ou é indireto. O Visualizador sem vínculo vê todos. É a regra atual, não um erro.
+
 ## Limites
 
 - Os tempos de carga das telas não são confiáveis: o navegador de teste estava em segundo plano.

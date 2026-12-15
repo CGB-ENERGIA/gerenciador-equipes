@@ -40,3 +40,8 @@ RELATORIO_AUDITORIA*.md
 # de-para de usuarios (tem nomes de pessoas)
 de-para-usuarios.xlsx
 conferencia-alocacoes.json
+
+# anotações de trabalho e dados reais: só no computador
+docs/notas/
+docs/design-padrao-cgb/
+dados/
