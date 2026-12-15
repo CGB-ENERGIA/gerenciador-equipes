@@ -18,7 +18,7 @@ export const ICONES = {
   calendario: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4M9 15l2 2 4-4"/>',
   grade: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 10h18M3 15h18M9 4v16M15 4v16"/>',
   ajustes: '<path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"/><circle cx="16" cy="6" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="18" r="2"/>',
-  sol: '<circle cx="12" cy="12" r="4"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/>',
+  guardasol: '<path d="M22 12a10.06 10.06 0 0 0-20 0Z"/><path d="M12 12v8a2 2 0 0 0 4 0"/><path d="M12 2v1"/>',
   relogio: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   cracha: '<rect x="4" y="5" width="16" height="15" rx="2"/><circle cx="12" cy="11" r="2.5"/><path d="M8 17a4 4 0 018 0M10 3h4v4h-4z"/>',
   chave: '<circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3"/>',
@@ -43,10 +43,11 @@ export const MENU = [
     permissao: PODE_VER_JORNADA,
     paginas: [
       { nome: 'Escala', sub: 'Grade e alertas do mês', icone: 'grade', rota: '/jornada', permissao: PODE_VER_JORNADA },
+      { nome: 'Ponto Diário', sub: 'Batidas contra a escala, dia a dia', icone: 'relogio', rota: '/ponto-diario', permissao: PODE_VER_JORNADA },
       { nome: 'Configuração', sub: 'Feriados, ciclos e pessoas', icone: 'ajustes', rota: '/jornada?aba=configuracao', permissao: PODE_VER_JORNADA }
     ]
   },
-  { nome: 'Folgas e Férias', sub: 'Baixada, férias e afastamentos', icone: 'sol', rota: '/folgas', permissao: PODE_VER_JORNADA },
+  { nome: 'Folgas e Férias', sub: 'Férias e baixada', icone: 'guardasol', rota: '/folgas', permissao: PODE_VER_JORNADA },
   { nome: 'Horas Extras', sub: 'Onde as horas são geradas', icone: 'relogio', rota: '/horas-extras', permissao: PODE_VER_HORAS_EXTRAS },
   { sec: 'Administração' },
   { nome: 'Colaboradores', sub: 'Cadastro e planilha', icone: 'cracha', rota: '/cadastro-colaboradores', permissao: PODE_GERENCIAR_COLABORADORES },

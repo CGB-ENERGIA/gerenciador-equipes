@@ -47,11 +47,13 @@ from rotas.planilha_equipes import analisar_planilha_equipes  # noqa: E402,F401
 from jornada_he import bp as bp_jornada_he  # noqa: E402
 from horas_extras import bp as bp_horas_extras  # noqa: E402
 from folgas import bp as bp_folgas  # noqa: E402
+from ponto_diario import bp as bp_ponto_diario  # noqa: E402
 from cadastros import bp as bp_cadastros  # noqa: E402
 
 app.register_blueprint(bp_jornada_he)
 app.register_blueprint(bp_horas_extras)
 app.register_blueprint(bp_folgas)
+app.register_blueprint(bp_ponto_diario)
 app.register_blueprint(bp_cadastros)
 
 # Assina o cookie de sessao. Sem um valor fixo no .env, todo reinicio do

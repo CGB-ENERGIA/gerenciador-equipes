@@ -14,13 +14,11 @@
             class="abas-pill"
             toggle-color="primary"
             :options="[
-              { label: 'Baixada', value: 'baixada' },
               { label: 'Férias', value: 'ferias' },
-              { label: 'Afastamentos', value: 'afastamentos' }
+              { label: 'Baixada', value: 'baixada' }
             ]"
           />
           <q-space />
-          <template v-if="painel !== 'afastamentos'">
           <q-btn v-if="temFiltro" flat no-caps icon="filter_alt_off" label="Limpar filtros" @click="limparFiltros" />
           <template v-if="dados.pode.editar">
             <q-btn
@@ -47,10 +45,9 @@
             <input ref="arquivo" type="file" accept=".xlsx" class="hidden" @change="importar" />
           </template>
           <q-btn outline no-caps icon="table_view" label="Excel" :disable="!linhas.length" @click="excel" />
-          </template>
         </div>
 
-        <div v-if="painel !== 'afastamentos'" class="filtros">
+        <div class="filtros">
           <q-input v-model="busca" class="filtros__busca" dense outlined clearable debounce="250" label="Buscar por chapa ou nome" />
           <FiltroMultiplo
             v-for="f in FILTROS"
@@ -67,9 +64,6 @@
           {{ aviso }}
         </q-banner>
 
-        <Afastamentos v-if="painel === 'afastamentos'" />
-
-        <template v-else>
         <PainelAlertas
           v-model:situacao="situacao"
           v-model:programacao="programacao"
@@ -165,7 +159,6 @@
             marcadas aqui já aparecem preenchidas na Jornada.
           </template>
         </p>
-        </template>
       </q-page>
     </q-page-container>
 
@@ -207,6 +200,7 @@
           <q-card-section class="text-h6">{{ TITULOS[dialogo.tipo] }}</q-card-section>
           <q-card-section class="q-gutter-sm q-pt-none">
             <q-select
+              ref="seletorDePessoas"
               v-model="dialogo.chapas"
               dense
               outlined
@@ -220,6 +214,7 @@
               :options="pessoasFiltradas"
               :max-values="['baixada', 'programar'].includes(dialogo.tipo) ? undefined : 1"
               @filter="filtrarPessoas"
+              @update:model-value="seletorDePessoas?.hidePopup()"
             />
             <template v-if="dialogo.tipo === 'baixada'">
               <q-input v-model="dialogo.retorno" dense outlined type="date" stack-label label="Último retorno" hint="Vazio: fica sem dados até informar" />
@@ -287,7 +282,7 @@
           </q-card-section>
           <q-card-actions align="right">
             <q-btn v-close-popup flat no-caps label="Cancelar" />
-            <q-btn type="submit" color="primary" no-caps label="Salvar" :disable="!podeSalvar" />
+            <q-btn type="submit" color="primary" no-caps label="Salvar" :loading="salvando" :disable="!podeSalvar" />
           </q-card-actions>
         </q-form>
       </q-card>
@@ -301,7 +296,6 @@ import { useQuasar } from 'quasar'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CabecalhoApp from '../components/CabecalhoApp.vue'
-import Afastamentos from '../components/folgas/Afastamentos.vue'
 import FiltroMultiplo from '../components/folgas/FiltroMultiplo.vue'
 import GraficoSaidas from '../components/folgas/GraficoSaidas.vue'
 import HorizonteFerias from '../components/folgas/HorizonteFerias.vue'
@@ -385,7 +379,7 @@ const TITULOS = {
   limite: 'Data limite das férias'
 }
 
-const painel = ref('baixada')
+const painel = ref('ferias')
 const situacao = ref('')
 const programacao = ref('')
 const soAlerta = ref(false)
@@ -412,9 +406,7 @@ function limparRecortes() {
   programacao.value = ''
   soAlerta.value = false
 }
-watch(painel, (novo, anterior) => {
-  // o que foi lançado nos afastamentos muda as férias
-  if (anterior === 'afastamentos') carregar()
+watch(painel, () => {
   limparRecortes()
   selecionadas.value = []
   aviso.value = ''
@@ -467,22 +459,29 @@ async function carregar() {
   try {
     dados.value = await (await chamar('/api/folgas')).json()
     erro.value = ''
+    return true
   } catch (e) {
     erro.value = e.message
+    return false
   } finally {
     carregando.value = false
   }
 }
 onMounted(carregar)
 
+// grava e devolve na hora; a lista é recarregada em seguida, sem segurar quem salvou
 async function gravar(url, corpo) {
   try {
     await chamar(url, emJson(corpo))
-    await carregar()
     return true
   } catch (e) {
     erro.value = `Não foi salvo: ${e.message}`
     return false
+  }
+}
+async function atualizarDepoisDeGravar() {
+  if (!(await carregar())) {
+    erro.value = `Salvo, mas a lista não atualizou (${erro.value}). Use o botão de atualizar.`
   }
 }
 
@@ -581,6 +580,8 @@ const marcadas = computed(() => selecionadas.value)
 
 const dialogo = reactive({ aberto: false, tipo: 'baixada', chapas: [] })
 const termoDaPessoa = ref('')
+// depois de escolher, a lista fecha: aberta, ela cobre o botão Salvar e o 1º clique só a fecharia
+const seletorDePessoas = ref(null)
 const opcoesDePessoas = computed(() =>
   dados.value.pessoas.map(p => ({ value: p.chapa, label: `${p.chapa} · ${p.nome}` }))
 )
@@ -636,7 +637,18 @@ function vespera(iso) {
   return dia.toISOString().slice(0, 10)
 }
 
+const salvando = ref(false)
 async function salvar() {
+  if (salvando.value) return
+  salvando.value = true
+  try {
+    await gravarDoDialogo()
+  } finally {
+    salvando.value = false
+  }
+}
+
+async function gravarDoDialogo() {
   const { tipo, chapas } = dialogo
   let gravou
   if (tipo === 'baixada') {
@@ -658,6 +670,7 @@ async function salvar() {
   if (gravou) {
     dialogo.aberto = false
     selecionadas.value = []
+    await atualizarDepoisDeGravar()
   }
 }
 
@@ -666,7 +679,9 @@ function tirar(pessoa) {
     title: 'Tirar da baixada',
     message: `${pessoa.nome} deixa de ser acompanhado na baixada.`,
     cancel: true
-  }).onOk(() => gravar('/api/folgas', { acao: 'sem_baixada', chapas: [pessoa.chapa] }))
+  }).onOk(async () => {
+    if (await gravar('/api/folgas', { acao: 'sem_baixada', chapas: [pessoa.chapa] })) await atualizarDepoisDeGravar()
+  })
 }
 
 // ---------- planilhas ----------
