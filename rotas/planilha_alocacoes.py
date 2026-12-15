@@ -309,6 +309,12 @@ def analisar_planilha_alocacoes(arquivo, session):
             continue
 
         # acao in ("alocar", "editar")
+        # mesma regra da tela (alocar e trocar): equipe inativa não recebe ninguém;
+        # remover continua permitido, para esvaziar a equipe
+        if equipe is not None and not equipe.ATIVA:
+            registrar_erro(numero, rotulo, "Esta equipe está inativa.")
+            continue
+
         colaborador = colaboradores_por_chapa.get(chapa_planilha)
         if not colaborador:
             registrar_erro(numero, rotulo, f"Colaborador de CHAPA {chapa_planilha} não encontrado.")

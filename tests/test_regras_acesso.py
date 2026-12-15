@@ -1922,3 +1922,49 @@ def test_cadastro_um_a_um_mostra_e_grava_a_data_limite_de_ferias(Sessao):
     assert "DATA_LIMITE_FERIAS" not in modulo.validar_cadastro_colaborador(campos)[0]
     lista = cliente(1).get("/api/colaboradores/cadastro").get_json()
     assert "data_limite_ferias" in lista[0]
+
+
+# ------------------------------------------------------------
+# Planilha de alocações: equipe inativa, a mesma regra da tela
+# ------------------------------------------------------------
+
+def _planilha_alocacoes(linhas):
+    import io
+    import pandas as pd
+    from rotas.planilha_alocacoes import COLUNA_ALOC_CHAPA, COLUNA_ALOC_COMPOSICAO_ID
+    buffer = io.BytesIO()
+    pd.DataFrame({
+        COLUNA_ALOC_COMPOSICAO_ID: [v for v, _ in linhas],
+        COLUNA_ALOC_CHAPA: [c for _, c in linhas],
+    }).to_excel(buffer, index=False)
+    return {"arquivo": (io.BytesIO(buffer.getvalue()), "alocacoes.xlsx")}
+
+
+def _inativar_equipe(Sessao, base):
+    s = Sessao()
+    s.query(Equipe).filter_by(BASE=base).one().ATIVA = False
+    s.commit()
+    s.close()
+
+
+def test_planilha_nao_aloca_em_equipe_inativa(Sessao):
+    _inativar_equipe(Sessao, "BACABAL")
+    r = cliente(1).post(
+        "/api/alocacoes/planilha/aplicar",
+        data=_planilha_alocacoes([(2, "40")]),
+        content_type="multipart/form-data",
+    )
+    assert r.status_code == 400
+    assert "inativa" in r.get_json()["plano"]["erros"][0]["erro"].lower()
+    assert ocupante(Sessao, 2) is None
+
+
+def test_planilha_ainda_remove_de_equipe_inativa(Sessao):
+    _inativar_equipe(Sessao, "BACABAL")
+    r = cliente(1).post(
+        "/api/alocacoes/planilha/aplicar",
+        data=_planilha_alocacoes([(1, "")]),
+        content_type="multipart/form-data",
+    )
+    assert r.status_code == 200, r.get_json()
+    assert ocupante(Sessao, 1) is None
