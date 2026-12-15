@@ -538,8 +538,37 @@ const cascataDaVisaoGeral = computed(() => {
     if (raizes.length === 1) raizes[0].filhos.push(noSem)
     else raizes.push(noSem)
   }
-  return raizes
+  return raizes.map(raiz => unirGerenteComSeuSetor(raiz, null))
 })
+
+// Quem é da Gerência e também o único responsável de um setor é uma pessoa só:
+// o cartão do setor, quando está junto dela (abaixo dela ou ao lado, no mesmo
+// gerente), vira o próprio quadro dela, em vez de repetir o nome em dois.
+function unirGerenteComSeuSetor(no, pai) {
+  const juntarCom = (gerente, lugar) => {
+    if (!lugar || gerente.setorUnido) return
+    for (const lista of ['filhos', 'apoios']) {
+      const i = lugar[lista].findIndex(
+        cartao =>
+          cartao.tipo === 'setor' &&
+          cartao.responsaveis.length === 1 &&
+          cartao.responsaveis[0].chapa === gerente.id
+      )
+      if (i >= 0) {
+        gerente.setorUnido = lugar[lista].splice(i, 1)[0]
+        return
+      }
+    }
+  }
+  if (no.tipo !== 'gerente') return no
+  juntarCom(no, no)
+  juntarCom(no, pai)
+  // primeiro une os filhos (que podem tirar cartões da lista deste nó), depois desce
+  const gerentesAbaixo = [...no.filhos, ...no.apoios].filter(f => f.tipo === 'gerente')
+  gerentesAbaixo.forEach(g => juntarCom(g, no))
+  gerentesAbaixo.forEach(g => unirGerenteComSeuSetor(g, no))
+  return no
+}
 
 // Desenho da visão geral: os mesmos nós do organograma do setor. Gerente é
 // uma pessoa. Setor com um responsável só é um cartão único (o setor na faixa,
@@ -610,7 +639,7 @@ function noDaVisaoGeral(no) {
       assessores: []
     }
   }
-  return {
+  const pessoa = {
     id: no.id,
     tipo: 'pessoa',
     chapa: no.id,
@@ -621,6 +650,18 @@ function noDaVisaoGeral(no) {
     apoioDosDoisLados: true,
     filhos: no.filhos.map(noDaVisaoGeral),
     assessores: no.apoios.map(noDaVisaoGeral)
+  }
+  if (!no.setorUnido) return pessoa
+  // um quadro só: a pessoa e o setor que ela responde (faixa, total e clique do setor)
+  return {
+    ...noDaVisaoGeral(no.setorUnido),
+    id: no.id,
+    chapa: no.id,
+    naoRecebe: false,
+    acimaDeTodos: no.acimaDeTodos,
+    apoioDosDoisLados: true,
+    filhos: pessoa.filhos,
+    assessores: pessoa.assessores
   }
 }
 
