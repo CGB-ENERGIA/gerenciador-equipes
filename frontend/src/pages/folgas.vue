@@ -39,9 +39,16 @@
             />
             <q-btn v-else color="primary" no-caps icon="beach_access" label="Marcar férias" @click="abrirFerias()" />
           </template>
+          <q-btn
+            v-if="painel === 'ferias' && dados.pode.editar"
+            outline
+            no-caps
+            icon="auto_fix_high"
+            label="Programar automático"
+            @click="abrirAutomatica"
+          />
           <template v-if="painel === 'ferias' && dados.pode.importar">
-            <q-btn outline no-caps icon="download" label="Modelo" href="/api/folgas/modelo" />
-            <q-btn outline no-caps icon="upload_file" label="Importar planilha" @click="arquivo.click()" />
+            <q-btn outline no-caps icon="upload_file" label="Planilha de férias" @click="planilhaAberta = true" />
             <input ref="arquivo" type="file" accept=".xlsx" class="hidden" @change="importar" />
           </template>
           <q-btn outline no-caps icon="table_view" label="Excel" :disable="!linhas.length" @click="excel" />
@@ -190,6 +197,73 @@
         </q-table>
         <q-card-section v-if="dados.pode.editar" class="text-caption q-pt-xs">
           Clique numa pessoa para marcar as férias.
+        </q-card-section>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="automatica.aberta">
+      <q-card style="width: 560px; max-width: 95vw">
+        <q-card-section class="row items-center q-pb-none">
+          <div class="text-h6">Programar férias automaticamente</div>
+          <q-space />
+          <q-btn v-close-popup flat round dense icon="close" aria-label="Fechar" />
+        </q-card-section>
+        <q-card-section v-if="automatica.carregando" class="text-center"><q-spinner size="32px" /></q-card-section>
+        <q-card-section v-else-if="automatica.resumo">
+          <p>
+            Todo mundo que ainda não tem férias marcadas e tem data limite recebe uma data, sempre numa segunda-feira, com 30 dias
+            de aviso e começando até a data limite. Cada supervisor e tipo de função respeita a cota do mês (total ÷ 12);
+            quando o mês está cheio, as férias são adiantadas ou adiadas.
+          </p>
+          <div class="text-subtitle2">{{ automatica.resumo.total }} pessoa(s) seriam programadas</div>
+          <div v-for="(n, mes) in automatica.resumo.por_mes" :key="mes" class="text-caption">{{ mes }}: {{ n }}</div>
+          <p v-if="automatica.resumo.acima_da_cota" class="text-warning q-mt-sm">
+            {{ automatica.resumo.acima_da_cota }} não couberam na cota de nenhum mês antes do vencimento e ficam acima dela.
+          </p>
+          <p v-if="automatica.resumo.atrasadas" class="text-negative">
+            {{ automatica.resumo.atrasadas }} já estão vencidas: começam na primeira segunda possível.
+          </p>
+          <p v-if="automatica.resumo.sem_limite" class="text-caption">
+            {{ automatica.resumo.sem_limite }} sem data limite ficam de fora.
+          </p>
+          <p class="text-caption">As datas gravadas podem ser corrigidas depois em "Marcar férias".</p>
+        </q-card-section>
+        <q-card-actions align="right">
+          <q-btn v-close-popup flat no-caps label="Cancelar" />
+          <q-btn
+            color="primary"
+            no-caps
+            label="Gravar as férias"
+            :disable="!automatica.resumo || !automatica.resumo.total"
+            :loading="carregando"
+            @click="gravarAutomatica"
+          />
+        </q-card-actions>
+      </q-card>
+    </q-dialog>
+
+    <q-dialog v-model="planilhaAberta">
+      <q-card style="width: 520px; max-width: 95vw">
+        <q-card-section class="row items-center q-pb-none">
+          <div class="text-h6">Planilha de férias</div>
+          <q-space />
+          <q-btn v-close-popup flat round dense icon="close" aria-label="Fechar" />
+        </q-card-section>
+        <q-card-section>
+          <div class="text-subtitle2">1. Baixar o modelo</div>
+          <div class="text-caption q-mb-sm">
+            Vem com todas as pessoas do seu acesso, a data limite e as férias já informadas (início e volta, uma linha por período).
+            Corrija ou preencha e envie de volta.
+          </div>
+          <q-btn outline no-caps icon="download" label="Baixar modelo" href="/api/folgas/modelo" />
+        </q-card-section>
+        <q-separator inset />
+        <q-card-section>
+          <div class="text-subtitle2">2. Importar a planilha preenchida</div>
+          <div class="text-caption q-mb-sm">
+            Aceita só .xlsx com as colunas do modelo. Reenviar uma linha já informada não duplica nada.
+          </div>
+          <q-btn color="primary" no-caps icon="upload_file" label="Escolher e importar" :loading="carregando" @click="arquivo.click()" />
         </q-card-section>
       </q-card>
     </q-dialog>
@@ -394,6 +468,9 @@ const carregando = ref(false)
 const erro = ref('')
 const aviso = ref('')
 const arquivo = ref(null)
+const planilhaAberta = ref(false)
+const JSON_HEADERS = { 'Content-Type': 'application/json' }
+const automatica = reactive({ aberta: false, carregando: false, resumo: null })
 const dados = ref({
   pessoas: [],
   grupos_de_funcao: [],
@@ -686,10 +763,40 @@ function tirar(pessoa) {
 
 // ---------- planilhas ----------
 
+async function abrirAutomatica() {
+  Object.assign(automatica, { aberta: true, carregando: true, resumo: null })
+  try {
+    const r = await (await chamar('/api/folgas/programar-ferias', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({}) })).json()
+    automatica.resumo = r.resumo
+  } catch (e) {
+    automatica.aberta = false
+    erro.value = e.message
+  } finally {
+    automatica.carregando = false
+  }
+}
+
+async function gravarAutomatica() {
+  carregando.value = true
+  try {
+    const r = await (
+      await chamar('/api/folgas/programar-ferias', { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ aplicar: true }) })
+    ).json()
+    automatica.aberta = false
+    await carregar()
+    aviso.value = `${r.resumo.total} férias programadas.`
+  } catch (e) {
+    erro.value = e.message
+  } finally {
+    carregando.value = false
+  }
+}
+
 async function importar(evento) {
   const escolhido = evento.target.files[0]
   evento.target.value = ''
   if (!escolhido) return
+  planilhaAberta.value = false
   const corpo = new FormData()
   corpo.append('arquivo', escolhido)
   carregando.value = true

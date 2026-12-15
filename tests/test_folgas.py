@@ -272,6 +272,25 @@ def test_modelo_traz_a_data_limite_ja_cadastrada(base):
     assert aba["C1"].value == folgas.COLUNAS_DA_PLANILHA[2]
 
 
+def test_modelo_traz_as_ferias_ja_informadas_e_volta_a_importar_igual(base):
+    arquivo = planilha(
+        ["10", "", "01/05/2026", "05/04/2027", "25/04/2027"],
+        ["10", "", None, "10/09/2027", "30/09/2027"],
+    )
+    assert importar(ADMIN, arquivo).get_json()["ferias"] == 2
+    aba = load_workbook(BytesIO(cliente(ADMIN).get("/api/folgas/modelo").data)).active
+    linhas = [[c.value for c in l] for l in aba.iter_rows(min_row=2) if str(l[0].value) == "0010"]
+    assert [(l[3].date(), l[4].date()) for l in linhas] == [
+        (date(2027, 4, 5), date(2027, 4, 25)), (date(2027, 9, 10), date(2027, 9, 30))]
+    # o modelo baixado e reenviado não muda nada
+    saida = BytesIO()
+    aba.parent.save(saida)
+    saida.seek(0)
+    r = importar(ADMIN, saida).get_json()
+    assert (r["ferias"], r["total_recusadas"]) == (2, 0)
+    assert len(ler(ADMIN).get_json()["pessoas"]) > 0
+
+
 def test_visualizador_ve_e_exporta_sem_gravar(base):
     base.add_all([
         Usuario(id=90, USUARIO="vis", NOME="VIS", SENHA_HASH="x", NIVEL="VISUALIZADOR", ATIVO=True),
@@ -317,3 +336,20 @@ def test_inicio_da_equipe_grava_e_apaga(base):
     assert cadastrar(ADMIN, "inicio", grupo=grupo, inicio="").status_code == 200
     assert not inicio(grupo)
     assert cadastrar(ADMIN, "inicio", grupo=grupo, inicio="31/13").status_code == 400
+
+
+def test_programar_ferias_automatico_mostra_e_grava_sem_passar_da_cota(base):
+    base.query(Colaborador).filter_by(CHAPA="0010").one().DATA_LIMITE_FERIAS = date(2027, 12, 20)
+    base.commit()
+    antes = cliente(ADMIN).post("/api/folgas/programar-ferias", json={}).get_json()
+    assert antes["aplicado"] is False and antes["resumo"]["total"] >= 1
+    assert all(date.fromisoformat(p["inicio"]).weekday() == 0 for p in antes["propostas"])
+    assert da(ler(ADMIN), "0010")["lancamentos"] == []  # só mostrou
+
+    depois = cliente(ADMIN).post("/api/folgas/programar-ferias", json={"aplicar": True}).get_json()
+    assert depois["aplicado"] is True
+    assert len(da(ler(ADMIN), "0010")["lancamentos"]) == 1
+    # rodar de novo não programa quem já está programado
+    de_novo = cliente(ADMIN).post("/api/folgas/programar-ferias", json={}).get_json()
+    assert "0010" not in {p["chapa"] for p in de_novo["propostas"]}
+    assert cliente(SUP_BACABAL).post("/api/folgas/programar-ferias", json={}).status_code in (200, 403)

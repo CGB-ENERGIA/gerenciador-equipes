@@ -41,6 +41,7 @@ import jornada_he as nucleo
 from database.database import SessionLocal
 from database.models import Colaborador
 from integracao import montar_linhas
+import programar_ferias as programacao
 
 bp = Blueprint("folgas", __name__)
 
@@ -298,7 +299,8 @@ def roster(session, com_livres=False):
             "base": regras.padronizar_base(x.get("base")),
             "base_origem": x.get("base") or "",  # a Jornada agrupa por este
             "setor": x.get("setor") or "",
-            "coordenador": "" if indireto else x.get("coordenador") or "",
+            # indireto não tem coordenador: o responsável ocupa o lugar (igual à Escala), senão o card "por coordenador" fica vazio
+            "coordenador": (x.get("coordenador") or x.get("responsavel") if indireto else x.get("coordenador")) or "",
             "supervisor": (x.get("responsavel") if indireto else x.get("supervisor")) or "",
             "equipe": (x.get("subsetor") or x.get("setor") or "") if indireto else x.get("equipe") or "",
             "tipo_equipe": "INDIRETO" if indireto else x.get("tipo_equipe") or "",
@@ -327,6 +329,34 @@ def _dia(valor):
     return date.fromisoformat(str(valor)[:10]) if valor and regras.data_real(str(valor)[:10]) else None
 
 
+def _pessoas_com_ferias(session, usuario, hoje):
+    """Quem aparece na tela de Folgas e Férias, com a situação das férias de cada um."""
+    escopo = _escopo(session, usuario)
+    baixadas = ler_colecao(session, "baixada")
+    limites = dict(session.query(Colaborador.CHAPA, Colaborador.DATA_LIMITE_FERIAS))
+    ferias = {}
+    for a in ler_colecao(session, "ausencia").values():
+        if a["tipo"] == "FER":
+            ferias.setdefault(a["chapa"], []).append((_dia(a["inicio"]), _dia(a["fim"])))
+
+    pessoas = []
+    for p in roster(session, com_livres=True):
+        chapa, saida = p["chapa"], p.pop("saida")
+        if (saida and saida < hoje.isoformat()) or not escopos.no_escopo(escopo, chapa):
+            continue
+        marcacao = baixadas.get(chapa)
+        p["baixada"] = {**marcacao, **situacao_da_baixada(hoje, marcacao)} if marcacao else None
+        p["grupo_funcao"] = grupo_de_funcao(p["funcao"], p["setor"], p["tipo_equipe"])
+        limite = limites.get(chapa)
+        marcadas = sorted(ferias.get(chapa, []))
+        p["ferias"] = situacao_das_ferias(
+            hoje, _dia(p["admissao"]), mais_anos(limite, -1) if limite else None, marcadas)
+        # todas as férias lançadas, para o horizonte do ano: [saída, volta]
+        p["lancamentos"] = [[i.isoformat(), (u + timedelta(days=1)).isoformat()] for i, u in marcadas]
+        pessoas.append(p)
+    return pessoas
+
+
 @bp.route("/api/folgas", methods=["GET"])
 @auth.exige_permissao(auth.VER_JORNADA)
 def dados():
@@ -334,29 +364,7 @@ def dados():
     session = SessionLocal()
     try:
         hoje = _hoje()
-        escopo = _escopo(session, usuario)
-        baixadas = ler_colecao(session, "baixada")
-        limites = dict(session.query(Colaborador.CHAPA, Colaborador.DATA_LIMITE_FERIAS))
-        ferias = {}
-        for a in ler_colecao(session, "ausencia").values():
-            if a["tipo"] == "FER":
-                ferias.setdefault(a["chapa"], []).append((_dia(a["inicio"]), _dia(a["fim"])))
-
-        pessoas = []
-        for p in roster(session, com_livres=True):
-            chapa, saida = p["chapa"], p.pop("saida")
-            if (saida and saida < hoje.isoformat()) or not escopos.no_escopo(escopo, chapa):
-                continue
-            marcacao = baixadas.get(chapa)
-            p["baixada"] = {**marcacao, **situacao_da_baixada(hoje, marcacao)} if marcacao else None
-            p["grupo_funcao"] = grupo_de_funcao(p["funcao"], p["setor"], p["tipo_equipe"])
-            limite = limites.get(chapa)
-            marcadas = sorted(ferias.get(chapa, []))
-            p["ferias"] = situacao_das_ferias(
-                hoje, _dia(p["admissao"]), mais_anos(limite, -1) if limite else None, marcadas)
-            # todas as férias lançadas, para o horizonte do ano: [saída, volta]
-            p["lancamentos"] = [[i.isoformat(), (u + timedelta(days=1)).isoformat()] for i, u in marcadas]
-            pessoas.append(p)
+        pessoas = _pessoas_com_ferias(session, usuario, hoje)
 
         permissoes = set(usuario.get("permissoes") or ())
         return responder({
@@ -656,6 +664,39 @@ def importar():
     return responder({**resumo, "recusadas": recusadas[:100], "total_recusadas": len(recusadas)})
 
 
+@bp.route("/api/folgas/programar-ferias", methods=["POST"])
+@auth.exige_permissao(auth.EDITAR_ESCALA)
+def programar_ferias():
+    """Distribui as férias de quem ainda não tem, dentro da cota de cada mês.
+    Sem 'aplicar' só mostra a proposta; com 'aplicar' recalcula na hora e grava."""
+    usuario = auth.usuario_logado()
+    aplicar = bool((request.get_json(silent=True) or {}).get("aplicar"))
+    session = SessionLocal()
+    try:
+        hoje = _hoje()
+        propostas, sem_limite = programacao.programar(_pessoas_com_ferias(session, usuario, hoje), hoje)
+        if aplicar and propostas:
+            gravar_varios(session, "ausencia", {
+                f"{p['chapa']}|{p['inicio']}|FER": {
+                    "chapa": p["chapa"], "tipo": "FER", "inicio": p["inicio"], "fim": p["fim"], "origem": "automatica"}
+                for p in propostas
+            }, usuario["nome"])
+            session.commit()
+    finally:
+        session.close()
+    por_mes = {}
+    for p in propostas:
+        por_mes[p["inicio"][:7]] = por_mes.get(p["inicio"][:7], 0) + 1
+    resumo = {
+        "total": len(propostas), "por_mes": por_mes, "sem_limite": len(sem_limite),
+        "acima_da_cota": sum(p["acima_da_cota"] for p in propostas),
+        "atrasadas": sum(p["atrasada"] for p in propostas),
+    }
+    if aplicar:
+        nucleo.auditar(usuario, "folgas.programar_ferias", "folgas", "automatica", None, resumo)
+    return responder({"aplicado": aplicar and bool(propostas), "resumo": resumo, "propostas": propostas[:500]})
+
+
 @bp.route("/api/folgas/modelo", methods=["GET"])
 @auth.exige_permissao(auth.VER_JORNADA)
 def modelo():
@@ -663,13 +704,26 @@ def modelo():
     session = SessionLocal()
     try:
         escopo = _escopo(session, usuario)
-        # a data limite já cadastrada vem preenchida; quem não tem fica em branco
+        # a data limite e as férias já informadas vêm preenchidas; quem não tem fica em branco.
+        # Uma linha por período de férias (a planilha traz a volta, que é o dia seguinte ao último dia)
         limites = dict(session.query(Colaborador.CHAPA, Colaborador.DATA_LIMITE_FERIAS))
-        linhas = sorted(
-            ([_celula(p["chapa"]), _celula(p["nome"]), limites.get(p["chapa"])]
-             for p in roster(session, com_livres=True)
-             if escopos.no_escopo(escopo, p["chapa"])),
-            key=lambda x: x[1])
+        ferias = {}
+        for doc in ler_colecao(session, "ausencia").values():
+            if doc.get("tipo") != "FER" or not doc.get("inicio") or not doc.get("fim"):
+                continue
+            try:
+                inicio, volta = date.fromisoformat(doc["inicio"]), date.fromisoformat(doc["fim"]) + timedelta(days=1)
+            except ValueError:
+                continue
+            ferias.setdefault(escopos.chp(str(doc.get("chapa"))), []).append((inicio, volta))
+        linhas = []
+        for p in roster(session, com_livres=True):
+            if not escopos.no_escopo(escopo, p["chapa"]):
+                continue
+            base = [_celula(p["chapa"]), _celula(p["nome"]), limites.get(p["chapa"])]
+            periodos = sorted(ferias.get(escopos.chp(p["chapa"]), [])) or [(None, None)]
+            linhas.extend(base + [i, v] for i, v in periodos)
+        linhas.sort(key=lambda x: (x[1], x[3] or date.min))
     finally:
         session.close()
     return send_file(_planilha("Férias", list(COLUNAS_DA_PLANILHA), linhas), as_attachment=True,

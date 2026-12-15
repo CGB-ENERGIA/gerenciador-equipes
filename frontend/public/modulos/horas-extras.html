@@ -654,7 +654,7 @@ const nome2=s=>{s=String(s??'').trim();if(!s||/^[—(]/.test(s))return s||'—';
 function montarCadastro(S){
   const M=new Map(),put=(ch,o)=>{if(ch&&!M.has(ch))M.set(ch,{chapa:ch,...o})};
   for(const r of S.alocadas)put(r.CHAPA,{grupo:'Alocado',base:V(r.BASE),setor:V(r.SETOR),coord:V(r.COORDENADOR),sup:V(r.SUPERVISOR),eq:V(r.EQUIPE),teq:V(r['TIPO EQUIPE'])});
-  for(const r of S.indiretos)put(r.CHAPA,{grupo:'Indireto',base:V(r.BASE),setor:V(r.SETOR),coord:'—',sup:V(r.RESPONSAVEL),eq:'—',teq:'—'});
+  for(const r of S.indiretos)put(r.CHAPA,{grupo:'Indireto',base:V(r.BASE),setor:V(r.SETOR),coord:V(r.RESPONSAVEL),sup:V(r.RESPONSAVEL),eq:'—',teq:'—'});
   for(const r of S.naoAloc)put(r.CHAPA,{grupo:'Não alocado',base:V(r['BASE CADASTRO']),setor:'—',coord:'—',sup:'—',eq:'—',teq:'—'});
   const tf=new Map();
   for(const r of S.colab){tf.set(r.CHAPA,V(r.TIPO_FUNCAO));put(r.CHAPA,{grupo:'Só no cadastro geral',base:'—',setor:'—',coord:'—',sup:'—',eq:'—',teq:'—'})}
