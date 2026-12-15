@@ -209,15 +209,248 @@ tr[data-ch]:hover{background:var(--soft)}
 </style>
 
 <link rel="stylesheet" href="he-tema.css"><script src="he-tema.js"></script>
+<style>
+/* ===== Transições (prévia): receitas da skill transitions-dev, na escala de movimento da transitions-polish ===== */
+:root{--duration-stagger:40ms;--duration-micro:80ms;--duration-quick:150ms;--duration-fast:250ms;--duration-medium:350ms;--duration-slow:400ms;
+  --ease-smooth-out:cubic-bezier(0.22,1,0.36,1);--ease-out:ease-out;
+  --dropdown-open-dur:250ms;--dropdown-close-dur:150ms;--dropdown-pre-scale:.97;--dropdown-closing-scale:.99;
+  --tabs-dur:250ms;--subtle-dur:455ms;--subtle-distance:.14em;--subtle-blur:.042em}
+/* 1. Menu dropdown (filtros): abre em 250 ms, fecha em 150 ms, parte do canto do botão */
+.fmenu{transform-origin:top left;transition:transform var(--dropdown-open-dur) var(--ease-smooth-out),opacity var(--dropdown-open-dur) var(--ease-smooth-out),visibility 0s;will-change:transform,opacity}
+.fmenu.hidden{display:block!important;opacity:0;transform:scale(var(--dropdown-pre-scale));visibility:hidden;pointer-events:none;
+  transition:transform var(--dropdown-close-dur) var(--ease-smooth-out),opacity var(--dropdown-close-dur) var(--ease-smooth-out),visibility 0s linear var(--dropdown-close-dur)}
+.fmenu:not(.hidden){opacity:1;transform:scale(1)}
+.fopt{transition:background var(--duration-quick) var(--ease-smooth-out)}
+/* 2. Abas deslizantes (Base/Setor/..., Dia da semana/Semana): a pílula anda até a opção ativa */
+.seg.t-tabs{position:relative}
+.seg.t-tabs button{position:relative;z-index:1;transition:color var(--tabs-dur) var(--ease-smooth-out),background var(--tabs-dur) var(--ease-smooth-out)}
+.seg.t-tabs button.on,.seg.t-tabs button.on:hover:not(:disabled){background:transparent!important;border-color:transparent!important;color:#fff!important}
+.t-tabs-pill{position:absolute;left:0;top:0;width:0;height:0;border-radius:999px;background:var(--grad);z-index:0;pointer-events:none;will-change:transform,width,height;
+  transition:transform var(--tabs-dur) var(--ease-smooth-out),width var(--tabs-dur) var(--ease-smooth-out),height var(--tabs-dur) var(--ease-smooth-out),opacity var(--duration-quick) linear}
+/* 3. Número com mudança sutil (indicadores do Resumo): só os dígitos que mudam sobem ou descem */
+.t-subtle-number{display:block;white-space:pre-wrap;font-variant-numeric:tabular-nums}
+.t-subtle-slot{position:relative;display:inline-block}.t-subtle-new{display:inline-block}
+.t-subtle-old{position:absolute;inset:0;text-align:center;pointer-events:none}
+.t-subtle-number.is-animating .t-subtle-new{animation:t-subtle-in var(--subtle-dur) var(--ease-smooth-out) both}
+.t-subtle-number.is-animating .t-subtle-old{animation:t-subtle-out var(--subtle-dur) var(--ease-smooth-out) both}
+@keyframes t-subtle-in{from{transform:translateY(calc(var(--subtle-distance)*var(--subtle-dir,1)));opacity:0;filter:blur(var(--subtle-blur))}}
+@keyframes t-subtle-out{to{transform:translateY(calc(var(--subtle-distance)*var(--subtle-dir,1)*-1));opacity:0;filter:blur(var(--subtle-blur))}}
+/* 4. Janela de detalhe: sobe com escala 0,96 e o fundo aparece */
+@keyframes t-modal-bg{from{opacity:0}}
+@keyframes t-modal-in{from{opacity:0;transform:scale(.96)}}
+#modal[style*="flex"]{animation:t-modal-bg var(--duration-fast) var(--ease-smooth-out) both}
+#modal[style*="flex"]>.card,#modal[style*="flex"]>div>.card{transform-origin:top center;animation:t-modal-in var(--duration-fast) var(--ease-smooth-out) both}
+#modalPrev[style*="flex"]{animation:t-modal-bg var(--duration-fast) var(--ease-smooth-out) both}
+/* 5. Dica do gráfico: some e aparece rápido, sem atraso na saída */
+.dgdica{transition:opacity var(--duration-quick) var(--ease-out),visibility 0s}
+.dgdica.hidden{display:block!important;opacity:0;visibility:hidden;transition:opacity var(--duration-quick) var(--ease-out),visibility 0s linear var(--duration-quick)}
+/* 6. Resposta ao mouse: entrada rápida, saída um pouco mais calma */
+.opc,.fchip,.ghb,.mt,.kpi{transition:transform var(--duration-fast) var(--ease-smooth-out),background var(--duration-fast) var(--ease-smooth-out),box-shadow var(--duration-fast) var(--ease-smooth-out)}
+.opc:hover,.mt:hover{transform:translateY(-2px)}
+button{transition:transform var(--duration-quick) var(--ease-smooth-out),background var(--duration-quick) var(--ease-smooth-out),border-color var(--duration-quick) var(--ease-smooth-out)}
+button:active:not(:disabled){transform:scale(.98)}
+tbody tr{transition:background var(--duration-quick) var(--ease-smooth-out)}
+/* regra de acessibilidade: sem movimento para quem pediu menos */
+@media (prefers-reduced-motion:reduce){
+  .fmenu,.fmenu.hidden,.fopt,.t-tabs-pill,.seg.t-tabs button,.dgdica,.dgdica.hidden,.opc,.fchip,.ghb,.mt,.kpi,button,tbody tr{transition:none!important}
+  .t-subtle-number .t-subtle-new{animation:none!important}.t-subtle-number .t-subtle-old{display:none}
+  #modal[style*="flex"],#modal[style*="flex"] .card,#modalPrev[style*="flex"]{animation:none!important}
+  .opc:hover,.mt:hover,button:active:not(:disabled){transform:none}}
+
+/* ===== Modernização (modo painel de trabalho): uma elevação só, sem barras laterais, hierarquia no Resumo ===== */
+:root{--painel:color-mix(in srgb,var(--ink) 4%,var(--card));--hov:color-mix(in srgb,var(--acc) 7%,var(--card));--r-ctl:10px}
+/* a seção é o cartão; o que está dentro é painel liso, sem sombra nem borda própria */
+.card{border-radius:16px}
+.card>h2{padding-bottom:10px;margin-bottom:14px;border-bottom:1px solid var(--line)}
+.card .gc{border:0;background:var(--painel);box-shadow:none;border-radius:12px}
+.gc:hover,.kpi.opc:hover,.mt:hover{box-shadow:none}
+.kpi,.mt{box-shadow:none}
+.mt{border:1px solid color-mix(in srgb,var(--acc) 12%,var(--line))}
+.gleg .it:hover,.ghb:hover,.opc:hover{background:var(--hov)}
+/* faixa de indicadores: uma moldura, divisórias finas, o primeiro com mais peso (sem cartão sobrando) */
+#kpis,#dgDestaques{display:grid;gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;background:var(--card)}
+#kpis .kpi,#dgDestaques .kpi{border:0;border-radius:0;background:transparent;padding:14px 16px;box-shadow:1px 0 0 0 var(--line),0 1px 0 0 var(--line)}
+#kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+#kpis .kpi:first-child{grid-column:1/-1}
+@media(min-width:900px){#kpis{grid-template-columns:1.35fr repeat(4,minmax(0,1fr))}#kpis .kpi:first-child{grid-column:auto}}
+#kpis .kpi .v{font-size:26px;line-height:1.15}
+#kpis .kpi:first-child .v{font-size:32px;color:var(--acc)}
+#dgDestaques{grid-template-columns:repeat(auto-fit,minmax(190px,1fr))}
+/* cartões com cor de significado: borda inteira, fundo suave e um ponto, sem barra */
+.kpi[style*="--k"]{border:1px solid color-mix(in srgb,var(--k) 38%,var(--line));background:color-mix(in srgb,var(--k) 6%,var(--card));border-radius:12px}
+.kpi[style*="--k"] .dot{display:none}
+.kpi[style*="--k"]>.l:first-child::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--k);margin-right:7px;vertical-align:0}
+.kpi.opc.sel[style*="--k"]{outline:2px solid var(--k);outline-offset:-2px}
+.fi,.fi.alta,.fi.info{border:1px solid color-mix(in srgb,var(--k,var(--alm)) 38%,var(--line));background:color-mix(in srgb,var(--k,var(--alm)) 6%,var(--card));border-radius:12px}
+.fi.alta{--k:var(--bad)}.fi.info{--k:var(--mut)}
+.fi>b::before{content:"";display:inline-block;width:9px;height:9px;border-radius:50%;background:var(--k,var(--alm));margin-right:7px}
+/* controles do mesmo jeito: rótulo em frase, 38 px, raio único */
+.row>label,.bar label{font-size:12px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--mut)}
+.fbtn,.fclear,select,input:not([type=checkbox]):not([type=file]):not([type=radio]){border-radius:var(--r-ctl)!important;height:38px;min-height:38px}
+button.pri,#copiar{border-radius:var(--r-ctl)}
+.fmenu{border-radius:12px}
+.seg button{height:32px;border-radius:999px}
+/* tabelas leves: cabeçalho claro, sem caixa alta */
+th,.grid thead th{background:var(--painel);color:var(--mut);font-size:11.5px;font-weight:700;text-transform:none;letter-spacing:.01em;border-bottom:1px solid var(--linha-forte)}
+.tbl{border-radius:12px;box-shadow:none}
+tr:hover td{background:var(--hov)}
+/* blocos recolhíveis: título de frase, seta que gira */
+details{padding:12px 16px;border-radius:12px;box-shadow:none}
+details>summary{font-size:13px;font-weight:700;text-transform:none;letter-spacing:0;color:var(--ink);list-style:none;display:flex;align-items:center;gap:8px}
+details>summary::-webkit-details-marker{display:none}
+details>summary::before{content:"";width:7px;height:7px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(-45deg);transition:transform var(--duration-fast) var(--ease-smooth-out);flex:none}
+details[open]>summary::before{transform:rotate(45deg)}
+/* barra fixa: ir para a seção + limpar filtros sem voltar ao topo */
+.card[id]{scroll-margin-top:66px}
+#navhe{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:12px;padding:8px 12px;margin:0 0 14px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sombra)}
+#navhe .fdd{min-width:250px}
+#navhe .navsp{flex:1}
+#navhe .navdica{font-size:12px;color:var(--mut)}
+#navflt{white-space:nowrap}
+/* linhas de indicadores sem cartão órfão: a última linha se estica */
+.kpis:not(#kpis):not(#dgDestaques){display:flex;flex-wrap:wrap;gap:10px}
+.kpis:not(#kpis):not(#dgDestaques)>.kpi{flex:1 1 210px}
+#dgDestaques{display:flex;flex-wrap:wrap}
+#dgDestaques>.kpi{flex:1 1 170px}
+#navhe .fbtn .fv{max-width:300px}
+@media(max-width:640px){#navhe .navdica{display:none}#navhe .fdd{min-width:0;flex:1}}
+
+/* ===== 2ª passada (auditoria, tipografia, adaptação, movimento reduzido) ===== */
+/* hover nunca move o próprio elemento: mudar fundo e contorno, sem deslocar (evita piscar perto da borda) */
+.opc:hover,.mt:hover{transform:none}
+.fmenu,.t-tabs-pill{will-change:auto}
+/* contraste dos selos (AA) e tamanho mínimo de letra */
+.tag{font-size:12px}
+.tag.ok{color:color-mix(in srgb,var(--sai) 62%,var(--ink));background:color-mix(in srgb,var(--sai) 16%,var(--card))}
+.tag.bad{color:color-mix(in srgb,var(--bad) 70%,var(--ink))}
+th,.grid thead th{font-size:12px}
+.mt .ml,.gbv span{font-size:12px}
+.gmap text,#dgEvol text{font-size:12px}
+/* alvos de clique de pelo menos 24 px */
+.gleg .it,.ghb{min-height:26px}
+.gbb .gtr{height:24px}
+/* quebra de linha e valores longos */
+h2,.gt{text-wrap:balance}.note,.gs,.d{text-wrap:pretty}
+.kpi{min-width:0}.kpi .v{overflow-wrap:anywhere}
+/* teclado: o que é clicável mostra o foco */
+[tabindex="0"]:focus-visible{outline:3px solid color-mix(in srgb,var(--acc) 45%,transparent);outline-offset:2px;border-radius:8px}
+.fopt:focus-visible{outline-offset:-2px}
+/* toque: alvos de 44 px */
+@media(pointer:coarse){button,select,input:not([type=checkbox]):not([type=radio]),.fbtn,.seg button{min-height:44px}.fopt{padding:12px 10px}.gleg .it,.ghb{min-height:44px}}
+/* telas estreitas */
+@media(max-width:640px){#navhe{flex-wrap:wrap}.card{padding:14px}#kpis .kpi:first-child .v{font-size:28px}}
+/* movimento reduzido: sem deslocamento, mas o estado continua legível (aparece/some e muda de cor) */
+@keyframes t-fade{from{opacity:0}}
+@media (prefers-reduced-motion:reduce){
+  .fmenu,.fmenu.hidden{transform:none!important;transition:opacity var(--duration-quick) linear,visibility 0s linear var(--duration-quick)!important}
+  .fmenu:not(.hidden){transition:opacity var(--duration-quick) linear!important}
+  .t-subtle-number .t-subtle-new{animation:t-fade var(--duration-fast) linear both!important}
+  .t-subtle-number .t-subtle-old{display:none}
+  .opc,.fchip,.ghb,.mt,.kpi,tbody tr,.fopt,button{transition:background var(--duration-quick) linear,border-color var(--duration-quick) linear!important}
+  #modal[style*="flex"]>.card,#modal[style*="flex"]>div>.card{animation:none!important}
+  #modal[style*="flex"],#modalPrev[style*="flex"]{animation:t-modal-bg var(--duration-quick) linear both!important}
+  .dgdica,.dgdica.hidden{transition:opacity var(--duration-quick) linear!important}
+}
+
+/* ===== 3ª passada: linguagem das referências (Alojamentos e locações) ===== */
+:root{--g1:#c4223f;--g1b:#9f1a33;--g2:#f97316;--g2b:#ea580c;--g3:#facc15;--g3b:#eab308;--g4:#22a55b;--g4b:#15803d;--g5:#6b6b6b;--g5b:#4a4a4a}
+/* cartões de indicador em degradê, com seta e canto geométrico */
+#kpis{display:grid!important;gap:12px!important;border:0!important;border-radius:0!important;overflow:visible!important;grid-template-columns:repeat(2,1fr)!important}
+@media(min-width:900px){#kpis{grid-template-columns:repeat(5,1fr)!important}}
+#kpis .kpi{position:relative;overflow:hidden;border:0!important;border-radius:16px!important;box-shadow:0 6px 16px -8px rgba(0,0,0,.35)!important;color:#fff;padding:16px 16px 14px!important;min-height:104px;
+  background:linear-gradient(135deg,var(--c1),var(--c2))!important;transition:transform .25s var(--ease-smooth-out),box-shadow .25s var(--ease-smooth-out)}
+#kpis .kpi:first-child{grid-column:auto!important}
+#kpis .kpi:nth-child(1){--c1:var(--g1);--c2:var(--g1b)}
+#kpis .kpi:nth-child(2){--c1:var(--g2);--c2:var(--g2b)}
+#kpis .kpi:nth-child(3){--c1:var(--g3);--c2:var(--g3b);color:#3b2a00}
+#kpis .kpi:nth-child(4){--c1:var(--g4);--c2:var(--g4b)}
+#kpis .kpi:nth-child(5){--c1:var(--g5);--c2:var(--g5b)}
+#kpis .kpi::after{content:"";position:absolute;right:-26px;top:-26px;width:76px;height:76px;transform:rotate(45deg);background:rgba(255,255,255,.18);border-radius:6px}
+#kpis .kpi .v,#kpis .kpi:first-child .v{font-size:30px!important;color:inherit!important;line-height:1.1}
+#kpis .kpi .l,#kpis .kpi .s,#kpis .kpi small,#kpis .kpi div{color:inherit!important;opacity:.95;box-shadow:none}
+#kpis .kpi::before{display:none!important}
+#kpis .kpi:hover{transform:translateY(-2px);box-shadow:0 12px 22px -10px rgba(0,0,0,.45)!important}
+/* destaques da seção 2: mesma família, mais calmos */
+#dgDestaques{gap:12px!important;border:0!important;border-radius:0!important;overflow:visible!important}
+#dgDestaques .kpi{border:1px solid var(--line)!important;border-radius:14px!important;box-shadow:none!important;background:linear-gradient(180deg,var(--card),color-mix(in srgb,var(--acc) 5%,var(--card)))!important}
+/* cartões de seção: faixa vinho no topo e fundo rosado no cabeçalho */
+.card{border:1px solid var(--line);border-top:4px solid var(--acc);border-radius:18px!important;background:linear-gradient(180deg,color-mix(in srgb,var(--acc) 6%,var(--card)) 0,var(--card) 120px)!important}
+.card>h2{border-bottom:0!important;padding-bottom:4px!important;font-size:18px}
+.card .gc{background:var(--card)!important;border:1px solid var(--line)!important;box-shadow:0 1px 0 rgba(0,0,0,.03)!important}
+/* filtros e abas em pílula */
+.fbtn,.seg button,#navhe .fbtn,.tabs button,body>.wrap>.tabs button{border-radius:999px!important}
+.fbtn{padding-left:16px!important}
+button.on,.seg button.on,.tabs button.on{background:var(--acc)!important;color:#fff!important;border-color:var(--acc)!important}
+#fLimpar,#navflt,.pri{border-radius:999px!important}
+/* tabelas: cabeçalho em faixa cinza, caixa alta discreta */
+th,.grid thead th{background:color-mix(in srgb,var(--ink) 7%,var(--card))!important;color:color-mix(in srgb,var(--ink) 70%,var(--card))!important;text-transform:uppercase;letter-spacing:.04em;font-size:11.5px;font-weight:700}
+tbody tr:hover{background:color-mix(in srgb,var(--acc) 5%,var(--card))}
+/* selos em pílula, preenchidos */
+.tag{border-radius:999px!important;padding:2px 10px;font-weight:700}
+.tag.bad{background:#d92d20;color:#fff}
+.tag.ok{background:color-mix(in srgb,var(--sai) 18%,var(--card))}
+/* fundo da página com padrão geométrico bem suave */
+body{background-image:linear-gradient(135deg,transparent 0 60%,color-mix(in srgb,var(--acc) 4%,transparent) 60% 100%),radial-gradient(circle at 100% 0,color-mix(in srgb,var(--acc) 7%,transparent),transparent 40%)!important;background-attachment:fixed}
+[data-tema=escuro] #kpis .kpi:nth-child(3){color:#2a1d00}
+@media(prefers-reduced-motion:reduce){#kpis .kpi,#kpis .kpi:hover{transform:none!important}}
+
+/* cor = estado: vinho (marca), azul (informativo), verde (ok), vermelho (atenção), cinza (neutro) */
+#kpis .kpi:nth-child(2){--c1:#2f6fa8;--c2:#235684}
+#kpis .kpi:nth-child(3){--c1:var(--g4);--c2:var(--g4b);color:#fff}
+#kpis .kpi[data-st=bad]:nth-child(3){--c1:#d92d20;--c2:#a5190f}
+#kpis .kpi:nth-child(4){--c1:#5b6470;--c2:#434a54}
+#kpis .kpi:nth-child(5){--c1:#6b6b6b;--c2:#4a4a4a}
+#kpis .kpi[data-st]::before{display:block!important;content:attr(data-sttxt);position:absolute;right:12px;bottom:10px;font-size:12px;font-weight:700;background:rgba(255,255,255,.22);border-radius:999px;padding:1px 9px;width:auto;height:auto;left:auto;top:auto;border:0}
+</style>
+<style id="graficos-cards">
+/* Gráficos na mesma lógica dos cards: degradê na cor do dado, canto geométrico, pílulas e anel no item escolhido */
+#origem .kpi.opc[style*="--k"]{position:relative;overflow:hidden;border:0;color:#fff;box-shadow:0 6px 16px -8px rgba(0,0,0,.35);
+  background:linear-gradient(135deg,var(--k),color-mix(in srgb,var(--k) 78%,#000));transition:transform .25s var(--ease-smooth-out),box-shadow .25s var(--ease-smooth-out)}
+#origem .kpi.opc[style*="--k"]::after{content:"";position:absolute;right:-24px;top:-24px;width:64px;height:64px;border-radius:6px;background:rgba(255,255,255,.2);transform:rotate(45deg);pointer-events:none}
+#origem .kpi.opc[style*="--k"] .l,#origem .kpi.opc[style*="--k"] .v{color:inherit!important}
+#origem .kpi.opc[style*="--k"]>.l:first-child::before{background:#fff}
+#origem .kpi.opc .bar{background:rgba(255,255,255,.28)}#origem .kpi.opc .bar i{background:#fff!important;opacity:.9}
+#origem .kpi.opc:hover{transform:translateY(-2px);box-shadow:0 12px 22px -10px rgba(0,0,0,.45)}
+#origem .kpi.opc.sel{box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--k),0 12px 22px -10px rgba(0,0,0,.45)}
+[data-tema=escuro] #origem .kpi.opc[style*="--k"]{color:#14110f}
+[data-tema=escuro] #origem .kpi.opc[style*="--k"]>.l:first-child::before{background:#14110f}
+[data-tema=escuro] #origem .kpi.opc .bar{background:rgba(0,0,0,.25)}[data-tema=escuro] #origem .kpi.opc .bar i{background:#14110f!important}
+/* rosca */
+.gdon svg{filter:drop-shadow(0 6px 10px rgba(0,0,0,.14))}
+.gdon .arc{stroke:var(--card);stroke-width:2;transform-origin:75px 75px;transition:transform .25s var(--ease-smooth-out),filter .25s var(--ease-smooth-out)}
+.gdon .arc:hover{opacity:1;filter:brightness(1.08);transform:scale(1.04)}
+.gdon .arc.sel{stroke:var(--ink);stroke-width:2.5;transform:scale(1.05)}
+.gleg .it{padding:4px 10px;border-radius:999px;background:color-mix(in srgb,var(--cc,var(--mut)) 9%,transparent);transition:background .15s linear}
+.gleg .it:hover{background:color-mix(in srgb,var(--cc,var(--mut)) 18%,transparent)}
+.gleg .it.sel{color:#fff;font-weight:700;background:linear-gradient(135deg,var(--cc,var(--acc)),color-mix(in srgb,var(--cc,var(--acc)) 78%,#000))}
+.gleg .it.sel span.v,.gleg .it.sel span.n{color:inherit}.gleg .it.sel i{background:#fff!important}
+[data-tema=escuro] .gleg .it.sel{color:#14110f}[data-tema=escuro] .gleg .it.sel i{background:#14110f!important}
+/* barras */
+.ghb{border-radius:999px;padding:4px 10px;background:color-mix(in srgb,var(--cc,var(--mut)) 7%,transparent);transition:background .15s linear}
+.ghb:hover{background:color-mix(in srgb,var(--cc,var(--mut)) 15%,transparent)}
+.ghb.sel{background:color-mix(in srgb,var(--cc,var(--acc)) 18%,var(--card));box-shadow:inset 0 0 0 1.5px var(--cc,var(--acc))}
+.ghb .tr i{background-image:linear-gradient(90deg,rgba(255,255,255,.2),rgba(0,0,0,.14))}
+.gbl .gtr{box-shadow:0 2px 6px -3px rgba(0,0,0,.3)}.gbl:hover .gtr{box-shadow:0 4px 10px -4px rgba(0,0,0,.4)}
+/* mapa de bases: ladrilhos com canto e anel, como os cards */
+.mt{position:relative;overflow:hidden;border-radius:14px}
+.mt::after{content:"";position:absolute;right:-22px;top:-22px;width:56px;height:56px;border-radius:5px;background:color-mix(in srgb,var(--acc) 16%,transparent);transform:rotate(45deg);pointer-events:none}
+.mt.sel{box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--acc)}
+@media(prefers-reduced-motion:reduce){#origem .kpi.opc:hover,.gdon .arc:hover,.gdon .arc.sel{transform:none}.gdon .arc,#origem .kpi.opc[style*="--k"]{transition:none}}
+</style>
 </head>
 <body>
-<div class="wrap">
+<div class="wrap" role="main">
   <div class="row hidden" id="abas" style="margin-bottom:14px">
     <button id="tabA" class="pri">Análise</button><button id="tabC">Carga da base</button>
   </div>
   <div id="aviso" class="card hidden"></div>
 
   <section id="vAnalise" class="hidden">
+    <div id="navhe" role="navigation" aria-label="Seções da análise">
+      <div class="fdd" id="navdd"><button type="button" class="fbtn" id="navbtn" aria-haspopup="listbox" aria-expanded="false" aria-label="Ir para a seção"><span class="fv" id="navat">1. Resumo</span></button><div class="fmenu hidden" id="navmenu" role="listbox"></div></div>
+      <span class="navsp"></span>
+      <button type="button" id="navflt" class="fclear hidden">Limpar filtros (<span id="navn">0</span>)</button>
+    </div>
     <div class="card">
       <div class="row">
         <label>De<input type="date" id="d1"></label>
@@ -237,17 +470,17 @@ tr[data-ch]:hover{background:var(--soft)}
       </div>
       <div class="note" id="fonte"></div>
     </div>
-    <div class="card"><h2>1. Resumo</h2><div class="kpis" id="kpis"></div></div>
+    <div class="card" id="s1"><h2>1. Resumo</h2><div class="kpis" id="kpis"></div></div>
     <div class="card" id="graf"><h2>Resumo em gráficos</h2>
       <div class="note" style="margin-bottom:10px">Clique numa fatia, barra ou bolha para filtrar a tela inteira; clique de novo para voltar. Só entram valores positivos de HE líquida.</div>
       <div class="gg">
-        <div class="gc"><div class="gt">Origem da HE</div><div class="gs">Entrada, almoço e saída</div><div id="gOrigem"></div></div>
-        <div class="gc"><div class="gt">Direto e indireto</div><div class="gs">Quem gera a HE</div><div id="gTf"></div></div>
-        <div class="gc"><div class="gt">HE por tipo de equipe</div><div class="gs">Participação no total</div><div id="gTeqPart"></div></div>
-        <div class="gc"><div class="gt">Média de HE por colaborador</div><div class="gs">HE líquida do tipo ÷ todas as pessoas do tipo (inclui quem não fez HE)</div><div id="gTeqMedia"></div></div>
-        <div class="gc"><div class="gt">Tipo de equipe por origem</div><div class="gs">Horas de entrada, almoço e saída em cada tipo</div><div id="gTeqOrigem"></div></div>
-        <div class="gc"><div class="gt">Tipo de equipe em cada base</div><div class="gs">Onde cada tipo de equipe gera a HE</div><div id="gTeqBase"></div></div>
-        <div class="gc gmap"><div class="gt">Mapa de geração por base</div><div class="gs">Cor mais forte, mais HE por colaborador. Clique numa base para filtrar a tela.</div><div id="gMapa"></div></div>
+        <div class="gc"><div class="gt" role="heading" aria-level="3">Origem da HE</div><div class="gs">Entrada, almoço e saída</div><div id="gOrigem"></div></div>
+        <div class="gc"><div class="gt" role="heading" aria-level="3">Direto e indireto</div><div class="gs">Quem gera a HE</div><div id="gTf"></div></div>
+        <div class="gc"><div class="gt" role="heading" aria-level="3">HE por tipo de equipe</div><div class="gs">Participação no total</div><div id="gTeqPart"></div></div>
+        <div class="gc"><div class="gt" role="heading" aria-level="3">Média de HE por colaborador</div><div class="gs">HE líquida do tipo ÷ todas as pessoas do tipo (inclui quem não fez HE)</div><div id="gTeqMedia"></div></div>
+        <div class="gc"><div class="gt" role="heading" aria-level="3">Tipo de equipe por origem</div><div class="gs">Horas de entrada, almoço e saída em cada tipo</div><div id="gTeqOrigem"></div></div>
+        <div class="gc"><div class="gt" role="heading" aria-level="3">Tipo de equipe em cada base</div><div class="gs">Onde cada tipo de equipe gera a HE</div><div id="gTeqBase"></div></div>
+        <div class="gc gmap"><div class="gt" role="heading" aria-level="3">Mapa de geração por base</div><div class="gs">Cor mais forte, mais HE por colaborador. Clique numa base para filtrar a tela.</div><div id="gMapa"></div></div>
       </div>
     </div>
     <div class="card" id="diag"><h2>2. Onde está a geração de horas</h2>
@@ -278,7 +511,7 @@ tr[data-ch]:hover{background:var(--soft)}
       </div>
       </details>
     </div>
-    <div class="card"><h2>4. Maiores ofensores <span class="note" id="selnome"></span></h2>
+    <div class="card" id="s4"><h2>4. Maiores ofensores <span class="note" id="selnome"></span></h2>
       <div id="top10" style="margin-bottom:14px"></div>
       <div class="row" style="margin-bottom:8px"><button id="expTbl" class="pri">Ver todos os colaboradores</button>
         <label style="flex-direction:row;align-items:center;gap:6px" id="expSemWrap" class="hidden"><input type="checkbox" id="expSem"> incluir quem não teve HE</label></div>
@@ -286,8 +519,8 @@ tr[data-ch]:hover{background:var(--soft)}
       <div class="tbl" style="max-height:640px"><table id="tbl"><thead></thead><tbody></tbody></table></div>
       <div class="note" id="tblnote"></div></details>
     </div>
-    <div class="card"><h2>5. Pontos de fragilidade</h2><div class="frag" id="frag"></div></div>
-    <div class="card"><h2>6. Alertas de jornada</h2>
+    <div class="card" id="s5"><h2>5. Pontos de fragilidade</h2><div class="frag" id="frag"></div></div>
+    <div class="card" id="s6"><h2>6. Alertas de jornada</h2>
       <div class="note" style="margin-bottom:8px">Jornada média diária de cada colaborador, calculada pelas batidas (2 batidas: saída − entrada; 4 ou mais: soma dos turnos). Dias com número ímpar de batidas ficam de fora e são contados à parte.</div>
       <div class="row">
         <label>Jornada excessiva acima de (h)<input type="number" id="jx" value="8" min="1" max="24" step="0.5" style="width:90px"></label>
@@ -300,7 +533,7 @@ tr[data-ch]:hover{background:var(--soft)}
         <div><div class="note" style="margin-bottom:4px"><b>Almoço curto</b> (menores médias primeiro, até 40)</div><div class="tbl" style="max-height:420px" id="alist"></div></div>
       </div>
     </div>
-    <div class="card"><h2>7. Alerta de banco de horas</h2>
+    <div class="card" id="s7"><h2>7. Alerta de banco de horas</h2>
       <div id="bAviso" class="note"></div>
       <div id="bCorpo" class="hidden">
         <div class="note" style="margin-bottom:8px">Compara o saldo positivo do banco de horas do período com o do período anterior guardado no banco. Se o aumento passar das horas aceitas, é <b>ALERTA</b>; se aumentou menos, é <b>HORA EXTRA</b>; se não aumentou, <b>COMPENSOU</b>. Segue os filtros de filiação e a busca acima.</div>
@@ -315,11 +548,11 @@ tr[data-ch]:hover{background:var(--soft)}
         <div class="tbl" style="max-height:480px;margin-top:10px" id="bLista"></div>
       </div>
     </div>
-    <div class="card"><h2>8. Horas geradas e compensadas</h2>
+    <div class="card" id="s8"><h2>8. Horas geradas e compensadas</h2>
       <div class="note" style="margin-bottom:8px">Pelo saldo de cada dia (HTRAB − HBASE) fora da tolerância. <b>Gerada</b>: dias com mais horas que a base. <b>Compensada</b>: dias com menos horas que a base. O saldo de cada colaborador é gerada − compensada: <b>banco positivo</b> soma quem ficou com saldo a favor; <b>banco negativo</b>, quem ficou devendo horas.</div>
       <div class="kpis" id="ger"></div>
     </div>
-    <div class="card"><h2>9. Banco de horas (RM) e validação</h2>
+    <div class="card" id="s9"><h2>9. Banco de horas (RM) e validação</h2>
       <div id="dAviso" class="note"></div>
       <div id="dCorpo" class="hidden">
         <div class="note" style="margin-bottom:8px">Mesma estrutura da planilha <b>Banco Dinâmica</b>: por colaborador, horas realizadas (extras) e atrasos (faltas + atrasos) do período anterior e do atual, somados entre os centros de custo. <b>Saldo</b> = realizadas − atrasos (zero se negativo); <b>positivas</b> e <b>negativas</b> somam os dois períodos. <b>Abertura</b> = positivas − negativas na data de referência (o saldo negativo fica negativo e é pendência de compensação). <b>Movimento</b> = HE líquida das batidas depois da referência; <b>saldo atual</b> = abertura + movimento, também em dias (8 h = 1). Se houver batidas até a referência, as colunas <b>Sistema</b> e <b>Diferença</b> conferem com o RM. Segue os filtros e a busca acima.</div>
@@ -725,7 +958,7 @@ function render(){
     mxT=Math.max(1,...BL.map(([,x])=>orig.reduce((a,[k])=>a+Math.max(0,x[k]),0)));
   const somas=orig.map(([k,l,v])=>{const sm=BL.reduce((a,[,x])=>a+x[k],0);return `${l}: <b>${fmt(sm)}</b>${sm===v?'':' (dif. '+fmt(Math.abs(v-sm))+')'}`}).join(' · ');
   $('#origem').innerHTML='<div class="cols3">'+orig.map(([k,l,v,c])=>
-    `<div class="kpi opc${SEL===k?' sel':''}" data-sel="${k}" style="border-top:4px solid var(${c})"><div class="l" style="font-size:13px"><span class="dot" style="background:var(${c})"></span><b>${l}</b>${SEL===k?' · selecionado (clique de novo para limpar)':''}</div><div class="v">${fmt(v)}</div><div class="l">${pc(v,T0.cols)} da HE considerada</div><div class="bar" style="margin-top:8px;height:8px"><i style="width:${T.cols>0?Math.max(0,v/T.cols*100):0}%;background:var(${c})"></i></div></div>`).join('')+'</div>'+
+    `<div class="kpi opc${SEL===k?' sel':''}" data-sel="${k}" style="--k:var(${c})"><div class="l" style="font-size:13px"><span class="dot" style="background:var(${c})"></span><b>${l}</b>${SEL===k?' · selecionado (clique de novo para limpar)':''}</div><div class="v">${fmt(v)}</div><div class="l">${pc(v,T0.cols)} da HE considerada</div><div class="bar" style="margin-top:8px;height:8px"><i style="width:${T.cols>0?Math.max(0,v/T.cols*100):0}%;background:var(${c})"></i></div></div>`).join('')+'</div>'+
     (BL.length?`<div class="gbase"><div class="gs" style="margin:12px 0 6px">Horas por base, divididas por período. Clique num trecho da barra para filtrar a tela inteira por aquele período e aquela base; clique de novo para voltar.</div>`+
       `<div class="gleg2" style="margin-bottom:4px">`+orig.map(([k,l,v,c])=>`<span><i style="background:var(${c})"></i>${l}</span>`).join('')+`</div>`+
       BL.map(([b,x])=>{const tot=orig.reduce((a,[k])=>a+Math.max(0,x[k]),0);
@@ -781,11 +1014,11 @@ function donut(el,itens,attr,selecionado){
     const P=(rad,t)=>`${(cx+rad*Math.cos(t)).toFixed(2)},${(cy+rad*Math.sin(t)).toFixed(2)}`,gr=a1-a0>Math.PI?1:0;
     return `<path class="arc${selecionado===i.k?' sel':''}" ${attr}="${esc(i.k)}" fill="${i.cor}" d="M${P(R,a0)} A${R},${R} 0 ${gr} 1 ${P(R,a1)} L${P(r,a1)} A${r},${r} 0 ${gr} 0 ${P(r,a0)} Z"><title>${esc(i.nome)}: ${fmt(i.v)} · ${pc(i.v,soma)}</title></path>`}).join('');
   el.innerHTML=`<div class="gdon"><svg viewBox="0 0 150 150" role="img"><circle cx="${cx}" cy="${cy}" r="${(R+r)/2}" fill="none" stroke="var(--line)" stroke-width="${R-r}" opacity=".4"/>${arcos}<text x="${cx}" y="${cy-2}" text-anchor="middle" style="fill:var(--ink);font-weight:700;font-size:15px">${horas(soma)}</text><text x="${cx}" y="${cy+13}" text-anchor="middle" style="fill:var(--mut);font-size:10px">positiva</text></svg>`+
-    `<div class="gleg">${pos.map(i=>`<div class="it${selecionado===i.k?' sel':''}" ${attr}="${esc(i.k)}"><i style="background:${i.cor}"></i><span class="n">${esc(i.nome)}</span><span class="v">${pc(i.v,soma)}</span></div>`).join('')}</div></div>`;
+    `<div class="gleg">${pos.map(i=>`<div class="it${selecionado===i.k?' sel':''}" ${attr}="${esc(i.k)}" style="--cc:${i.cor}"><i style="background:${i.cor}"></i><span class="n">${esc(i.nome)}</span><span class="v">${pc(i.v,soma)}</span></div>`).join('')}</div></div>`;
 }
 function barras(el,itens,attr,selecionado,fmtV){
   const mx=Math.max(1,...itens.map(i=>Math.abs(i.v)));
-  el.innerHTML=itens.length?itens.map(i=>`<div class="ghb${selecionado===i.k?' sel':''}" ${attr}="${esc(i.k)}" title="${esc(i.nome)}: ${fmtV(i.v)}"><span class="nm">${esc(i.nome)}</span><div class="tr"><i style="width:${Math.abs(i.v)/mx*100}%;background:${i.cor}"></i></div><span class="vv">${fmtV(i.v)}</span></div>`).join(''):'<div class="note">Sem dados no recorte.</div>';
+  el.innerHTML=itens.length?itens.map(i=>`<div class="ghb${selecionado===i.k?' sel':''}" ${attr}="${esc(i.k)}" style="--cc:${i.cor}" title="${esc(i.nome)}: ${fmtV(i.v)}"><span class="nm">${esc(i.nome)}</span><div class="tr"><i style="width:${Math.abs(i.v)/mx*100}%;background:${i.cor}"></i></div><span class="vv">${fmtV(i.v)}</span></div>`).join(''):'<div class="note">Sem dados no recorte.</div>';
 }
 function empilhadas(el,linhas,partes,attr,selecionado){
   const mx=Math.max(1,...linhas.map(l=>partes.reduce((a,p)=>a+Math.max(0,l[p.k]),0)));
@@ -852,7 +1085,7 @@ function alertaBanco(){
     .filter(x=>(!q||norm(x.nome).includes(q)||x.chapa.includes(qs))&&!fsel.some(([c,v])=>x.ci[c]!==v));
   const n={ALERTA:0,'HORA EXTRA':0,COMPENSOU:0};L.forEach(x=>n[x.st]++);
   const cor={ALERTA:'--bad','HORA EXTRA':'--alm',COMPENSOU:'--sai'};
-  $('#bCards').innerHTML=['ALERTA','HORA EXTRA','COMPENSOU'].map(s=>`<div class="kpi" style="border-top:4px solid var(${cor[s]})"><div class="l"><b>${s}</b></div><div class="v">${N(n[s])}</div><div class="l">${pc(n[s],L.length)} dos ${N(L.length)} colaboradores</div></div>`).join('')+
+  $('#bCards').innerHTML=['ALERTA','HORA EXTRA','COMPENSOU'].map(s=>`<div class="kpi" style="--k:var(${cor[s]})"><div class="l"><b>${s}</b></div><div class="v">${N(n[s])}</div><div class="l">${pc(n[s],L.length)} dos ${N(L.length)} colaboradores</div></div>`).join('')+
     kp('Banco positivo atual',fmt(L.reduce((a,x)=>a+x.at,0)),'período anterior: '+fmt(L.reduce((a,x)=>a+x.an,0)));
   const f=$('#bSt').value,V=L.filter(x=>!f||x.st===f).sort((a,b)=>b.d-a.d);
   $('#bLista').innerHTML='<table><thead><tr><th>Colaborador</th><th>Função</th><th>Processo</th><th>Base</th><th class="num">Atual</th><th class="num">Anterior</th><th class="num">Variação</th><th>Status</th></tr></thead><tbody>'+
@@ -935,7 +1168,7 @@ function alertasJornada(){
   const imp=VIEW.colabs.reduce((a,c)=>a+(c.imp||0),0);
   const cor={Alarmante:'--bad',Excessiva:'--alm',Normal:'--sai'};
   JLIST={J,st,cor};
-  $('#jcards').innerHTML=['Alarmante','Excessiva','Normal'].map(s=>`<div class="kpi cl" data-j="${s}" title="Clique para ver os colaboradores" style="border-top:4px solid var(${cor[s]})"><div class="l"><b>Jornada ${s.toLowerCase()}</b></div><div class="v">${N(n[s])}</div><div class="l">${pc(n[s],J.length)} dos ${N(J.length)} colaboradores com jornada medida</div></div>`).join('')+kp('Dias com batidas ímpares',N(imp),'a ajustar, fora da média').replace('class="kpi"','class="kpi cl" data-imp="1" title="Clique para ver os dias"');
+  $('#jcards').innerHTML=['Alarmante','Excessiva','Normal'].map(s=>`<div class="kpi cl" data-j="${s}" title="Clique para ver os colaboradores" style="--k:var(${cor[s]})"><div class="l"><b>Jornada ${s.toLowerCase()}</b></div><div class="v">${N(n[s])}</div><div class="l">${pc(n[s],J.length)} dos ${N(J.length)} colaboradores com jornada medida</div></div>`).join('')+kp('Dias com batidas ímpares',N(imp),'a ajustar, fora da média').replace('class="kpi"','class="kpi cl" data-imp="1" title="Clique para ver os dias"');
   const lin=(c,v,extra)=>`<tr data-ch="${esc(c.chapa)}"><td>${esc(c.nome)}<br><span class="sub">${esc(c.funcao)}</span></td><td>${esc(c.ci.base)}</td><td class="num"><b>${v}</b></td>${extra}</tr>`;
   $('#jlist').innerHTML='<table><thead><tr><th>Colaborador</th><th>Base</th><th class="num">Jornada média</th><th class="num">Dias</th><th>Status</th></tr></thead><tbody>'+
     J.filter(x=>x.m>lx).sort((a,b)=>b.m-a.m).slice(0,40).map(x=>lin(x.c,hm(x.m),`<td class="num">${x.c.jN}</td><td><span class="dot" style="background:var(${cor[st(x.m)]})"></span>${st(x.m)}</td>`)).join('')+'</tbody></table>';
@@ -1150,7 +1383,7 @@ function desenharChips(){
     ch.map(([d,c,r,n])=>`<button class="chip" data-d="${d}" style="--cc:var(${c})" ${n&&['criados','atualizados','erros'].includes(d)?'':'disabled'}>${N(n)} ${r}</button>`).join('')+'</div>'+
     (R.duplicadas?`<div class="note" style="margin-top:6px">${N(R.duplicadas)} linha(s) repetida(s) na planilha (mesma chave): vale a última.</div>`:'')+
     (R.totalErros?`<div class="fi alta" style="margin-top:8px"><b>${N(R.totalErros)} linha(s) com erro impedem a aplicação.</b><div class="d">Clique no resumo vermelho para ver quais. Corrija a planilha e analise de novo.</div></div>`:
-      `<div class="fi info" style="margin-top:8px;border-left-color:var(--pos)"><b>Sem erros. Pronto para aplicar.</b><div class="d">Clique em “Confirmar e aplicar” para gravar. Linha que não vier na planilha é mantida.</div></div>`);
+      `<div class="fi info" style="margin-top:8px;--k:var(--pos)"><b>Sem erros. Pronto para aplicar.</b><div class="d">Clique em “Confirmar e aplicar” para gravar. Linha que não vier na planilha é mantida.</div></div>`);
 }
 const TIT_PREV={criados:'Registros novos',atualizados:'Registros atualizados (de → para)',erros:'Linhas com erro'};
 function abrirPrev(d){
@@ -1289,5 +1522,90 @@ window.addEventListener('message',e=>{
   {const h=(location.hash||'').replace('#','');ir(h==='carga'?h:'analise')}   // abre na tela pedida pelo menu
 })();
 </script>
-</body>
+<script>
+/* Abas deslizantes */
+function tabs(seg){
+  if(seg._t)return;seg._t=1;seg.classList.add('t-tabs');
+  const pill=document.createElement('span');pill.className='t-tabs-pill';pill.setAttribute('aria-hidden','true');
+  let last=null,busy=false;
+  const geo=b=>({x:b.offsetLeft,y:b.offsetTop,w:b.offsetWidth,h:b.offsetHeight});
+  const put=g=>{pill.style.transform=`translate(${g.x}px,${g.y}px)`;pill.style.width=g.w+'px';pill.style.height=g.h+'px'};
+  function sync(){
+    busy=true;const solta=pill.parentNode!==seg;if(solta)seg.prepend(pill);
+    const b=seg.querySelector('button.on');
+    if(!b||!b.offsetWidth){pill.style.opacity='0'}else{
+      const g=geo(b);pill.style.opacity='1';
+      /* a lista é redesenhada por innerHTML e solta a pílula: volta à posição anterior sem animar e só então desliza */
+      if(!last||solta){pill.style.transition='none';put(last||g);void pill.offsetWidth;pill.style.transition=''}
+      put(g);
+      last=g}
+    setTimeout(()=>busy=false,0)}
+  new MutationObserver(()=>{if(!busy)sync()}).observe(seg,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+  new ResizeObserver(()=>{last=null;sync()}).observe(seg);
+  sync()}
+['dgDim','dgEixo'].forEach(id=>tabs(document.getElementById(id)));
+/* Número com mudança sutil nos indicadores do Resumo */
+const KPREV=[];
+function numerosKPI(){
+  document.querySelectorAll('#kpis .kpi .v').forEach((el,i)=>{
+    const nv=el.textContent,pv=KPREV[i];KPREV[i]=nv;
+    if(pv==null||pv===nv)return;
+    const n=s=>parseFloat(String(s).replace(/\./g,'').replace(',','.'))||0,same=pv.length===nv.length;
+    el.classList.add('t-subtle-number');el.style.setProperty('--subtle-dir',n(nv)>=n(pv)?'1':'-1');el.setAttribute('aria-label',nv);el.replaceChildren();
+    [...nv].forEach((ch,k)=>{
+      if(same&&pv[k]===ch){el.append(ch);return}
+      const slot=document.createElement('span');slot.className='t-subtle-slot';
+      if(same){const o=document.createElement('span');o.className='t-subtle-old';o.setAttribute('aria-hidden','true');o.textContent=pv[k];slot.appendChild(o)}
+      const f=document.createElement('span');f.className='t-subtle-new';f.textContent=ch;slot.appendChild(f);el.appendChild(slot)});
+    void el.offsetHeight;el.classList.add('is-animating')})}
+new MutationObserver(numerosKPI).observe(document.getElementById('kpis'),{childList:true});
+numerosKPI();
+</script>
+<script>
+/* Barra fixa: índice das seções + limpar filtros */
+(function(){
+  const SECS=[['s1','1. Resumo'],['graf','Resumo em gráficos'],['diag','2. Onde está a geração de horas'],['quando','3. Quando a HE é gerada'],['s4','4. Maiores ofensores'],['s5','5. Pontos de fragilidade'],['s6','6. Alertas de jornada'],['s7','7. Alerta de banco de horas'],['s8','8. Horas geradas e compensadas'],['s9','9. Banco de horas (RM) e validação']];
+  const dd=document.getElementById('navdd'),btn=document.getElementById('navbtn'),menu=document.getElementById('navmenu'),at=document.getElementById('navat');
+  menu.innerHTML=SECS.map(([id,n])=>`<div class="fopt" role="option" data-id="${id}">${n}</div>`).join('');
+  const fecha=()=>{menu.classList.add('hidden');btn.setAttribute('aria-expanded','false')};
+  btn.addEventListener('click',e=>{e.stopPropagation();const abre=menu.classList.contains('hidden');if(abre){menu.classList.remove('hidden')}else menu.classList.add('hidden');btn.setAttribute('aria-expanded',abre?'true':'false')});
+  menu.addEventListener('click',e=>{const o=e.target.closest('.fopt');if(!o)return;const el=document.getElementById(o.dataset.id);fecha();
+    if(el)el.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth',block:'start'})});
+  document.addEventListener('click',e=>{if(!dd.contains(e.target))fecha()});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')fecha()});
+  function atual(){let cur=SECS[0];for(const s of SECS){const el=document.getElementById(s[0]);if(el&&el.offsetHeight&&el.getBoundingClientRect().top<=90)cur=s}
+    at.textContent=cur[1];menu.querySelectorAll('.fopt').forEach(o=>o.classList.toggle('sel',o.dataset.id===cur[0]))}
+  let tk=0;addEventListener("scroll",()=>{if(!tk){tk=1;setTimeout(()=>{tk=0;atual()},60)}},{passive:true});new ResizeObserver(atual).observe(document.body);atual();
+  const flt=document.getElementById('navflt'),n=document.getElementById('navn'),chips=document.getElementById('fchips');
+  const conta=()=>{const k=chips.querySelectorAll('.fchip').length;n.textContent=k;flt.classList.toggle('hidden',!k)};
+  new MutationObserver(conta).observe(chips,{childList:true,subtree:true});conta();
+  flt.addEventListener('click',()=>document.getElementById('fLimpar').click());
+})();
+</script>
+<script>
+/* Teclado: tudo que é clicável recebe foco, Enter/Espaço, setas nos menus e Esc para fechar */
+(function(){
+  const SEL='.opc,.arc,.gleg .it,.ghb,.mt,.cl,.fopt,tr[data-ch],tr[data-v],[data-gf],[data-go],[data-j],[data-sem]';
+  function dar(){document.querySelectorAll(SEL).forEach(e=>{
+    if(!e.hasAttribute('tabindex'))e.setAttribute('tabindex','0');
+    if(!e.hasAttribute('role')&&!/^(TR|TD|BUTTON)$/.test(e.tagName))e.setAttribute('role','button');
+    if(e.classList.contains('arc')&&!e.hasAttribute('aria-label')){const ti=e.querySelector('title');if(ti)e.setAttribute('aria-label',ti.textContent)}})}
+  let t;const raiz=document.getElementById('vAnalise');
+  new MutationObserver(()=>{clearTimeout(t);t=setTimeout(dar,80)}).observe(raiz,{childList:true,subtree:true});dar();
+  document.addEventListener('keydown',e=>{const el=e.target;if(!el.matches||!el.matches(SEL))return;
+    if(e.key==='Enter'||e.key===' '){e.preventDefault();el.click()}
+    else if((e.key==='ArrowDown'||e.key==='ArrowUp')&&el.classList.contains('fopt')){e.preventDefault();
+      const l=[...el.parentElement.querySelectorAll('.fopt')],p=l[l.indexOf(el)+(e.key==='ArrowDown'?1:-1)];p&&p.focus()}
+    else if(e.key==='Escape'&&el.closest('.fmenu')){const dd=el.closest('.fdd');el.closest('.fmenu').classList.add('hidden');const b=dd&&dd.querySelector('.fbtn');b&&b.focus()}});
+  /* ao abrir um menu pelo teclado, o foco vai para a primeira opção */
+  document.addEventListener('click',e=>{const b=e.target.closest&&e.target.closest('.fbtn');if(!b)return;
+    setTimeout(()=>{const m=b.parentElement.querySelector('.fmenu:not(.hidden)');if(m&&!m.querySelector('input')){const o=m.querySelector('.fopt');if(o){o.tabIndex=0;o.focus({preventScroll:true})}}},70)});
+})();
+</script>
+<script>
+(function(){const k=document.getElementById('kpis');if(!k)return;
+function st(){const c=k.children[2];if(!c)return;const v=parseFloat((c.querySelector('.v')||{}).textContent)||0;
+ c.dataset.st=v>0?'bad':'ok';c.dataset.sttxt=v>0?'atenção':'em dia'}
+new MutationObserver(st).observe(k,{childList:true});st()})();
+</script></body>
 </html>
