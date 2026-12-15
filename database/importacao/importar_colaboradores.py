@@ -76,6 +76,8 @@ def normalizar_linha_colaborador(linha):
     ):
         return None, "TIPO_FUNÇÃO não informado."
     tipo_funcao = str(tipo_funcao_bruto).strip().upper()
+    if tipo_funcao == "VERIFICAR":
+        return None, "TIPO_FUNÇÃO está como VERIFICAR: escolha DIRETO ou INDIRETO."
     if tipo_funcao not in TIPOS_FUNCAO_VALIDOS:
         return None, f"TIPO_FUNÇÃO deve ser {' ou '.join(TIPOS_FUNCAO_VALIDOS)}."
 
@@ -96,7 +98,22 @@ def normalizar_linha_colaborador(linha):
             return None
         return str(valor).strip()
 
+    # opcionais: coluna ausente ou célula em branco não mexe no que já existe
+    opcionais = {}
+    sexo = (texto(linha.get("SEXO")) or "").upper()
+    if sexo:
+        if sexo not in ("F", "M"):
+            return None, "SEXO deve ser F ou M."
+        opcionais["SEXO"] = sexo
+    bruto = linha.get("DATA LIMITE FÉRIAS")
+    if texto(bruto):
+        limite = pd.to_datetime(bruto, dayfirst=True, errors="coerce")
+        if pd.isna(limite):
+            return None, "DATA LIMITE FÉRIAS inválida. Use o formato DD/MM/AAAA."
+        opcionais["DATA_LIMITE_FERIAS"] = limite.date()
+
     return {
+        **opcionais,
         "chapa": chapa,
         "NOME": texto(linha.get("NOME")),
         "FUNÇÃO": texto(linha.get("FUNÇÃO")),
@@ -116,6 +133,8 @@ RÓTULOS_CAMPOS = {
     "SEÇÃO": "Seção",
     "SITUAÇÃO": "Situação",
     "TIPO_FUNÇÃO": "Tipo de Função",
+    "SEXO": "Sexo",
+    "DATA_LIMITE_FERIAS": "Data Limite Férias",
 }
 
 
@@ -174,7 +193,7 @@ def processar_planilha_colaboradores(arquivo, session, aplicar):
         "detalhes_rateios": [],
         "detalhes_rateios_removidos": [],
         # quem virou INDIRETO ocupando uma vaga: a vaga é liberada, como na
-        # edição pela tela (ver liberar_vagas em app.py)
+        # edição pela tela (ver liberar_vagas em nucleo/equipes.py)
         "vagas_liberadas": 0,
         "detalhes_vagas_liberadas": [],
     }
@@ -191,6 +210,9 @@ def processar_planilha_colaboradores(arquivo, session, aplicar):
     linhas_validas = []
     for indice, linha in df.iterrows():
         numero = int(indice) + 2
+        # o modelo traz o PROCX pronto nas linhas ainda em branco
+        if not any(_celula(linha, c) for c in ("CHAPA", "NOME", "FUNÇÃO")):
+            continue
         dados, erro = normalizar_linha_colaborador(linha)
         if erro:
             resumo["erros"].append({
@@ -252,7 +274,10 @@ def processar_planilha_colaboradores(arquivo, session, aplicar):
         chapa = dados["chapa"]
         campos = {
             campo: dados[campo]
-            for campo in ("NOME", "FUNÇÃO", "ADMISSÃO", "SEÇÃO", "SITUAÇÃO", "TIPO_FUNÇÃO")
+            for campo in (
+                "NOME", "FUNÇÃO", "ADMISSÃO", "SEÇÃO", "SITUAÇÃO", "TIPO_FUNÇÃO", "SEXO", "DATA_LIMITE_FERIAS",
+            )
+            if campo in dados
         }
 
         primeira_vez = chapa not in chapas_ja_contadas
@@ -339,7 +364,7 @@ def processar_planilha_colaboradores(arquivo, session, aplicar):
         resumo["vagas_liberadas"] = len(membros)
 
     # quem virou DIRETO perde a alocação de indireto (ver
-    # apagar_alocacao_de_indireto em app.py)
+    # apagar_alocacao_de_indireto em nucleo/equipes.py)
     diretos = [
         chapa for chapa in chapas_ja_contadas
         if colaboradores_existentes[chapa].TIPO_FUNÇÃO == "DIRETO"

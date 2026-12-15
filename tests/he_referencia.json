@@ -1,0 +1,250 @@
+{
+ "batidas": [
+  {
+   "entrada": {
+    "chapa": " 1234 ",
+    "data": "2026-11-03",
+    "nome": "Fulano de Tal",
+    "funcao": "ELETRICISTA",
+    "p": [
+     420,
+     720,
+     780,
+     1050
+    ],
+    "s": [
+     420,
+     720,
+     780,
+     1020
+    ],
+    "ht": 570,
+    "hb": 540,
+    "x": {
+     "sai": 30
+    }
+   },
+   "saida": {
+    "chapa": "1234",
+    "data": "2026-11-03",
+    "nome": "Fulano de Tal",
+    "funcao": "ELETRICISTA",
+    "p": [
+     420,
+     720,
+     780,
+     1050
+    ],
+    "s": [
+     420,
+     720,
+     780,
+     1020
+    ],
+    "ht": 570,
+    "hb": 540,
+    "xe": 0,
+    "xa": 0,
+    "xs": 30,
+    "xe2": 0,
+    "xs2": 0,
+    "hash": "1bdfa295705bb7ff117eac10953268aadb5b5369"
+   }
+  },
+  {
+   "entrada": {
+    "chapa": 77,
+    "data": "2026-02-28",
+    "p": [
+     480,
+     720
+    ],
+    "s": [
+     1
+    ],
+    "ht": null,
+    "x": {
+     "ent2": 9999,
+     "sai2": 12
+    }
+   },
+   "saida": {
+    "chapa": "77",
+    "data": "2026-02-28",
+    "nome": "",
+    "funcao": "",
+    "p": [
+     480,
+     720
+    ],
+    "s": [
+     0,
+     0,
+     0,
+     0
+    ],
+    "ht": null,
+    "hb": null,
+    "xe": 0,
+    "xa": 0,
+    "xs": 0,
+    "xe2": 0,
+    "xs2": 12,
+    "hash": "52a6620cacd9d32a0bbf733fa16d9add8070d5c5"
+   }
+  }
+ ],
+ "cadastro": [
+  {
+   "entrada": {
+    "chapa": "9",
+    "base": " pres  dutra ",
+    "grupo": "Alocado",
+    "setor": "Construção",
+    "coord": "A",
+    "sup": "B",
+    "eq": "01",
+    "teq": "LV",
+    "tf": "DIRETO"
+   },
+   "saida": {
+    "chapa": "9",
+    "grupo": "Alocado",
+    "base": "PRESIDENTE DUTRA",
+    "setor": "Construção",
+    "coord": "A",
+    "sup": "B",
+    "eq": "01",
+    "teq": "LV",
+    "tf": "DIRETO"
+   }
+  }
+ ],
+ "banco": [
+  {
+   "entrada": {
+    "chapa": "5",
+    "codccusto": "1.2",
+    "ccusto": "Manutenção",
+    "nome": "X",
+    "secao": "S",
+    "funcao": "F",
+    "perc": 33.335,
+    "ea": 60,
+    "sa": -90,
+    "s": 15.5
+   },
+   "saida": {
+    "chapa": "5",
+    "codccusto": "1.2",
+    "ccusto": "Manutenção",
+    "nome": "X",
+    "secao": "S",
+    "funcao": "F",
+    "perc": 33.34,
+    "ea": 60,
+    "fa": 0,
+    "aa": 0,
+    "sa": -90,
+    "ee": 0,
+    "fe": 0,
+    "ae": 0,
+    "s": 0,
+    "hash": "f410d990722e63a2f1c7303d9d39a104feb7c177"
+   }
+  },
+  {
+   "entrada": {
+    "chapa": "6",
+    "perc": 100,
+    "ea": 1
+   },
+   "saida": {
+    "chapa": "6",
+    "codccusto": "",
+    "ccusto": "",
+    "nome": "",
+    "secao": "",
+    "funcao": "",
+    "perc": 100,
+    "ea": 1,
+    "fa": 0,
+    "aa": 0,
+    "sa": 0,
+    "ee": 0,
+    "fe": 0,
+    "ae": 0,
+    "s": 0,
+    "hash": "68f7456fad85222a02fbfc90f209e1c5a38526bf"
+   }
+  },
+  {
+   "entrada": {
+    "chapa": "7",
+    "perc": null
+   },
+   "saida": {
+    "chapa": "7",
+    "codccusto": "",
+    "ccusto": "",
+    "nome": "",
+    "secao": "",
+    "funcao": "",
+    "perc": null,
+    "ea": 0,
+    "fa": 0,
+    "aa": 0,
+    "sa": 0,
+    "ee": 0,
+    "fe": 0,
+    "ae": 0,
+    "s": 0,
+    "hash": "326debcbd3b281ffdfb37a5a8286c5fd5afa0c56"
+   }
+  }
+ ],
+ "bancodin": [
+  {
+   "entrada": {
+    "chapa": "8",
+    "nome": "Y",
+    "ar": 100,
+    "aa": 40,
+    "as": 61,
+    "tr": 0,
+    "ta": 20,
+    "ts": 5,
+    "pos": 40,
+    "neg": 0
+   },
+   "saida": {
+    "chapa": "8",
+    "nome": "Y",
+    "funcao": "",
+    "ar": 100,
+    "aa": 40,
+    "as": 61,
+    "tr": 0,
+    "ta": 20,
+    "ts": 0,
+    "pos": 40,
+    "neg": 0,
+    "hash": "1c401e7edf99234276f555a84151a746162a1387"
+   }
+  }
+ ],
+ "premissas": [
+  {
+   "entrada": {
+    "tipo": "base",
+    "chave": "seção ç",
+    "valor": " Bacabal "
+   },
+   "saida": {
+    "tipo": "base",
+    "chave": "SEÇÃO Ç",
+    "valor": "Bacabal"
+   }
+  }
+ ]
+}

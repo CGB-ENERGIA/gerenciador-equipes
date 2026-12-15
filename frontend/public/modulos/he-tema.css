@@ -1,0 +1,241 @@
+/* Tema do ambiente Horas Extras (Horas Extras + Controle de Jornada): segue o GUIA-DE-ESTILO do Farol de Indicadores.
+   Carregado depois do <style> de cada página: só variáveis do guia e componentes comuns; nada de cor fixa em componente novo. */
+/* as fontes do próprio projeto (frontend/public/fonts) */
+@font-face{font-family:'Inter';src:url(../fonts/inter-variable.woff2) format('woff2');font-weight:400 800;font-display:swap}
+@font-face{font-family:'Barlow Semi Condensed';src:url(../fonts/barlow-semi-condensed-600.woff2) format('woff2');font-weight:600;font-display:swap}
+@font-face{font-family:'Barlow Semi Condensed';src:url(../fonts/barlow-semi-condensed-700.woff2) format('woff2');font-weight:700 800;font-display:swap}
+:root{
+  color-scheme:light;
+  --accent-bg:#711424; --accent-bg-2:#4a0b16;
+  --bg:#f4f4f4; --surface:#ffffff; --sunken:#eaeaea; --line:#dedadb;
+  --fg:#2b2a2a; --muted:#6b6a6a; --soft:#a0a0a0;
+  --accent:#711424; --accent-2:#4a0b16; --accent-soft:#f6e9ec; --line-accent:#e8cdd3;
+  --sup:#2b7a0f; --sup-soft:#e3f3dc;
+  --ate:#3C9E18; --ate-soft:#eef8e9;
+  --par:#a35a00; --par-soft:#fff3e0;
+  --nao:#C00000; --nao-soft:#fbe5e5;
+  --nd:#8a7f82;  --nd-soft:#f1eded;
+  --info:#1e5fa6; --info-soft:#e9f1fb;
+  --body:'Inter','Segoe UI',sans-serif;
+  --r-sm:8px; --r-md:12px; --r-lg:16px;
+  --sh-1:0 1px 2px rgba(37,30,32,.05),0 4px 14px rgba(37,30,32,.04);
+}
+html[data-tema="escuro"]{
+  color-scheme:dark;
+  --bg:#151517; --surface:#1f1f22; --sunken:#2a2a2e; --line:#37373c;
+  --fg:#d9d9dd; --muted:#9d9da3; --soft:#76767c;
+  --accent:#dcdce0; --accent-2:#b4b4ba; --accent-bg:#3a3a3f; --accent-bg-2:#1b1b1e;
+  --accent-soft:#2a2a2e; --line-accent:#444449;
+  --sup:#86c96a; --sup-soft:#1f2e1a; --ate:#74c056; --ate-soft:#1c2819;
+  --par:#e0ae5c; --par-soft:#352b17; --nao:#e88282; --nao-soft:#372123;
+  --nd:#9d9da2; --nd-soft:#2b2b2e; --info:#7aa7e0; --info-soft:#1c2a3b;
+  --sh-1:0 1px 2px rgba(0,0,0,.4),0 4px 14px rgba(0,0,0,.35);
+}
+/* ligação das variáveis antigas de cada página aos tokens do guia (vale também no tema escuro da página) */
+:root,:root[data-tema="escuro"]{
+  /* Horas Extras */
+  --card:var(--surface); --ink:var(--fg); --mut:var(--muted); --acc:var(--accent);
+  --linha-forte:var(--line-accent); --marca-clara:var(--accent); --marca-texto:var(--accent); --titulo:var(--accent);
+  --grad:linear-gradient(135deg,var(--accent-bg),var(--accent-bg-2)); --grad-th:var(--accent-bg);
+  --ent:var(--info); --alm:var(--par); --sai:var(--ate); --bad:var(--nao); --pos:var(--sup);
+  --raio:var(--r-lg); --sombra:var(--sh-1); --fonte-ui:var(--body); --fonte-texto:var(--body);
+  /* Controle de Jornada */
+  --panel:var(--sunken); --sea:var(--accent-bg); --sky:var(--accent); --pink:var(--nao);
+  --warn:var(--par); --ok:var(--ate); --w:var(--accent-soft); --r:var(--surface);
+}
+html{font-family:var(--body)}
+body{font-family:var(--body);font-size:14px;line-height:1.5;color:var(--fg)}
+button,input,select,textarea{font-family:var(--body)}
+.hidden{display:none!important}
+
+/* campos e filtros: rótulo em caixa alta 10,5 px + controle de 38 px */
+.bar label,.row>label,form.f>label,form.f .row>label{font-size:10.5px;font-weight:700;text-transform:uppercase;letter-spacing:.1em;color:var(--muted)}
+select,input:not([type=checkbox]):not([type=radio]):not([type=file]),textarea{
+  background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:var(--r-sm);
+  min-height:38px;height:auto;padding:6px 10px;font-size:13px;font-weight:500;text-transform:none;letter-spacing:0}
+select:focus,input:focus,textarea:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 14%,transparent)}
+select.on,select:not([value=""]):focus{border-color:var(--accent)}
+/* botões */
+button:not(.cell):not(.lnk):not(.chip):not([class^="c-"]){
+  min-height:38px;height:auto;padding:0 14px;border:1px solid var(--line);border-radius:var(--r-sm);
+  background:var(--surface);color:var(--fg);font-weight:700;font-size:13px;letter-spacing:0}
+button:not(.cell):not(.lnk):not(.chip):not([class^="c-"]):hover:not(:disabled){border-color:var(--accent);color:var(--accent);background:var(--surface)}
+button.pri,button.pri:hover:not(:disabled){background:var(--accent-bg);border-color:var(--accent-bg);color:#fff;filter:none}
+button.pri:hover:not(:disabled){background:var(--accent-bg-2)}
+.lnk{color:var(--accent);font-weight:700}
+:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 45%,transparent);outline-offset:1px}
+
+/* cartões */
+.card,details,form.f,.f,.scroll,.tbl{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);box-shadow:var(--sh-1)}
+.card,details,form.f,.f{padding:20px}
+.scroll,.tbl{padding:0;border-radius:var(--r-md);box-shadow:none}
+details>summary{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--accent);cursor:pointer}
+details[open]>summary{margin-bottom:10px}
+h2{font-size:15px;font-weight:800;color:var(--fg);letter-spacing:0;margin:0 0 8px}
+h3{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--accent)}
+.note,.sub{font-size:12.5px;color:var(--muted)}
+.msg{background:var(--par-soft);color:var(--par);border-left:4px solid var(--par);border-radius:var(--r-md);font-weight:600}
+.empty{border:1px dashed var(--line);border-radius:var(--r-md);color:var(--muted);text-align:center;padding:20px}
+
+/* tabelas: cabeçalho vinho com texto branco, 10,5 px; células 12,5 px */
+table{font-variant-numeric:tabular-nums}
+th{background:var(--accent-bg);color:#fff;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;border-bottom:0;padding:7px 8px}
+th.dom,.grid thead th.dom{color:#ffd0d6}
+td{font-size:12.5px;padding:5px 8px;border-bottom:1px solid var(--line)}
+tr:hover td{background:var(--accent-soft)}
+.grid tr.grp td{background:var(--sunken);color:var(--fg)}
+.grid .nm{background:var(--surface)}
+.grid tr.grp:hover td{background:var(--accent-soft)}
+
+/* números de destaque */
+.kpi{border-radius:var(--r-md)}
+.kpi b,.kpi .v{font-weight:900;letter-spacing:-.02em}
+/* pílulas de situação */
+.pill,.tag,.st{font-weight:800}
+.pill.v,.tag.bad{background:var(--nao-soft);color:var(--nao)}
+.pill.a{background:var(--par-soft);color:var(--par)}
+.pill.i{background:var(--info-soft);color:var(--info)}
+.pill.o,.tag.ok{background:var(--ate-soft);color:var(--ate)}
+.st.v{color:var(--nao)}.st.a{color:var(--par)}.st.o{color:var(--ate)}
+
+/* Controle de Jornada: faixa do topo e abas */
+.top.band{background:linear-gradient(135deg,var(--accent-bg),var(--accent-bg-2));color:#fff;box-shadow:0 4px 16px rgba(74,11,22,.22);border-radius:0 0 var(--r-lg) var(--r-lg);padding-block:20px 0}
+.top h1{font-size:22px;font-style:italic;font-weight:900;letter-spacing:-.01em;line-height:1.2;margin:0 0 4px}
+.top p{color:rgba(255,255,255,.78);font-size:12.5px;margin:0}
+.top .bar label{color:rgba(255,255,255,.75)}
+.top select,.top input:not([type=checkbox]){background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.28)}
+.top select option{background:#fff;color:#2b2a2a}
+.top input::placeholder{color:rgba(255,255,255,.6)}
+.top button:not(.cell){background:rgba(255,255,255,.12);color:#fff;border-color:rgba(255,255,255,.3)}
+.top button:not(.cell):hover:not(:disabled){background:#fff;color:var(--accent-bg);border-color:#fff}
+.top .kpis{background:none;border:0;gap:12px;overflow:visible}
+.top .kpi{background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);border-radius:var(--r-md);padding:12px 14px}
+.top .kpi b{font-size:28px;color:#fff}
+.top .kpi span{font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:rgba(255,255,255,.8)}
+.top .kpi.bad b{color:#ffb4b4}
+.tabs a{color:rgba(255,255,255,.88);font-size:13px}
+.tabs a.on{background:var(--bg);color:var(--accent)}
+.tabs .amb{color:rgba(255,255,255,.6);font-size:10.5px;font-weight:800;letter-spacing:.1em}
+main.band{background:var(--bg)}
+body{background:var(--bg)}
+.pop{background:var(--surface);border-radius:var(--r-lg)}
+.c-FE{background:var(--info-soft);color:var(--info)}
+.c-FC{color:#fff}
+.c-TF,.c-AR,.c-FO,.c-SB{color:var(--nao)}
+.c-AR{color:#fff}
+
+/* Horas Extras: campos arredondados como no guia (8 px) */
+select,input:not([type=checkbox]):not([type=file]){border-radius:var(--r-sm)}
+
+/* formulários dentro do painel flutuante (vincular, cadastrar): um campo por linha, rótulo em cima */
+.pop .row{display:grid;gap:10px}
+.pop label{display:flex;flex-direction:column;gap:4px}
+.pop select,.pop input{width:100%}
+
+/* Escala do mês: cores por situação (guia do Farol) */
+.grid td,.grid .nm{background:var(--surface)}
+.grid tr.grp td{background:#f1f1f2;color:var(--accent)}
+html[data-tema="escuro"] .grid tr.grp td{background:var(--sunken)}
+.grid tr.grp:hover td{background:#e8e8ea}
+html[data-tema="escuro"] .grid tr.grp:hover td{background:#33333a}
+.grid .cell{box-shadow:0 1px 3px rgba(0,0,0,.28)}
+.grid .cell:not([class*="c-"]){border-color:#a9a3a6;background:var(--surface)}
+html[data-tema="escuro"] .grid .cell{box-shadow:0 1px 3px rgba(0,0,0,.7)}
+html[data-tema="escuro"] .grid .cell:not([class*="c-"]){border-color:#5a5a62}
+.grid tr.grp .nm small,.grid tr.grp td small{color:var(--muted);font-weight:600}
+.cell{background:var(--surface);color:var(--muted);border-color:var(--line);font-weight:700}
+.c-T{background:var(--ate-soft);color:var(--ate);border-color:transparent}
+.c-F{background:var(--accent-soft);color:var(--accent);border-color:var(--line-accent)}
+.c-SA{background:repeating-linear-gradient(135deg,var(--surface) 0 4px,var(--line) 4px 6px);color:var(--fg)}
+.c-FC{background:var(--info);color:#fff;border-color:var(--info)}
+.c-FE{background:var(--par-soft);color:var(--par);border-color:transparent}
+.c-AR{background:var(--nao);color:#fff;border-color:var(--nao)}
+.c-TF{background:var(--ate-soft);color:var(--nao);border:2px solid var(--nao)}
+.c-FO{background:var(--surface);color:var(--nao);border:2px dashed var(--nao)}
+.c-SB{background:var(--surface);color:var(--par);border:2px dotted var(--par)}
+.c-FER,.c-AF,.c-FJ{background:var(--nd-soft);color:var(--nd);border:1px dashed var(--nd)}
+.c-FI{background:var(--nao);color:#fff}
+.cell.pre{opacity:.55}
+.cell.bad{outline:2px solid var(--nao)}
+.grid thead th{background:var(--accent-bg);color:#fff}
+.grid thead th.dom{color:#ffd0d6}
+.codes button[class^="c-"]{min-width:44px;min-height:34px;padding:0 8px}
+/* indicador que é botão (violações): mesmo visual dos demais indicadores */
+.top .kpis button.kpi{background:rgba(255,255,255,.1)!important;color:#fff!important;border:1px solid rgba(255,255,255,.2)!important;border-radius:var(--r-md);padding:12px 14px;min-height:0;height:auto;font-weight:400;text-align:left}
+.top .kpis button.kpi:hover:not(:disabled){background:rgba(255,255,255,.18)!important}
+.top .kpis button.kpi.bad b{color:#ffb4b4}
+.top .kpis button.kpi span{color:rgba(255,255,255,.8)}
+.top .kpis button.kpi b{display:block}
+
+/* Escala do mês: paleta de alto contraste, uma cor por situação (valem também na legenda e nos botões do painel) */
+:root{
+  --k-t-bg:#cfeedb;--k-t-fg:#0f5132;           /* T trabalho: verde claro */
+  --k-f-bg:#ffd84d;--k-f-fg:#4a3a00;           /* F repouso: amarelo */
+  --k-ar:#d6246e;                              /* AR trabalho em repouso: magenta */
+  --k-fo-bg:#fff0e0;--k-fo-fg:#b45309;--k-fo:#e8710a; /* FO folga obrigatória: laranja claro tracejado */
+  --k-fc:#1e6fd9;                              /* FC folga compensatória: azul */
+  --k-fe:#6d3fc0;--k-tf-bg:#e6dcfa;--k-tf-fg:#4b2a96; /* FE feriado / TF trabalho em feriado: roxo */
+  --k-fer:#0b8f9c;                             /* FER férias: turquesa */
+  --k-af:#55555c;                              /* AF afastamento: cinza escuro */
+  --k-fj:#e8710a;                              /* FJ falta justificada: laranja */
+  --k-fi:#c00000;                              /* FI falta injustificada: vermelho */
+}
+html[data-tema="escuro"]{--k-t-bg:#1f4030;--k-t-fg:#9be8b6;--k-f-bg:#7a6410;--k-f-fg:#ffe98a;--k-fo-bg:#3d2b17;--k-fo-fg:#ffb866;--k-tf-bg:#32285a;--k-tf-fg:#cdbdfc;--k-af:#8a8a92}
+.c-T{background:var(--k-t-bg);color:var(--k-t-fg);border-color:transparent}
+.c-F{background:var(--k-f-bg);color:var(--k-f-fg);border-color:transparent;font-weight:800}
+.c-SA{background:repeating-linear-gradient(135deg,var(--k-f-bg) 0 5px,var(--surface) 5px 8px);color:var(--k-f-fg);border-color:var(--k-f-bg)}
+.c-AR{background:var(--k-ar);color:#fff;border-color:var(--k-ar)}
+.c-FO{background:var(--k-fo-bg);color:var(--k-fo-fg);border:2px dashed var(--k-fo)}
+.c-FC{background:var(--k-fc);color:#fff;border-color:var(--k-fc)}
+.c-FE{background:var(--k-fe);color:#fff;border-color:var(--k-fe)}
+.c-TF{background:var(--k-tf-bg);color:var(--k-tf-fg);border:2px solid var(--k-fe)}
+.c-SB{background:var(--surface);color:var(--fg);border:2px dotted var(--fg)}
+.c-FER{background:var(--k-fer);color:#fff;border:1px solid var(--k-fer)}
+.c-AF{background:var(--k-af);color:#fff;border:1px solid var(--k-af)}
+.c-FJ{background:var(--k-fj);color:#fff;border:1px solid var(--k-fj)}
+.c-FI{background:var(--k-fi);color:#fff;border:1px solid var(--k-fi)}
+.cell.pre{opacity:.5}
+.cell.bad{outline:3px solid var(--k-fi);outline-offset:1px}
+.cell.aj{box-shadow:inset 0 -4px 0 var(--fg)}
+
+/* cabeçalhos de todas as tabelas do ambiente centralizados */
+th,.grid thead th,.grid thead th.nm{text-align:center!important}
+/* escala do mês: coluna do nome sempre opaca (inclusive com o mouse em cima) e textos numa linha só */
+.grid td.nm{background:var(--surface)}
+.grid tr:hover td.nm{background:var(--accent-soft)}
+.grid tr.grp td.nm,.grid tr.grp:hover td.nm{background:var(--accent-soft)}
+.grid .nm{min-width:250px;max-width:330px;padding-left:10px}
+.grid .nm b,.grid .nm small{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.grid .nm small input{display:inline-block;vertical-align:middle;margin-left:6px}
+/* pendências do cadastro: uma tabela embaixo da outra, textos numa linha, sem espaço sobrando */
+#pend .two{display:grid;grid-template-columns:1fr;gap:16px}
+#pend details{padding:16px 20px}
+#pend table{width:100%;table-layout:auto}
+#pend th,#pend td{white-space:nowrap;vertical-align:middle}
+#pend th{padding:8px 12px}
+#pend td{padding:7px 12px}
+#pend td:last-child{text-align:right}
+#pend input[type=checkbox]{width:16px;height:16px;min-height:0;margin:0;vertical-align:middle;accent-color:var(--accent)}
+#pend #svQ{min-width:280px}
+
+/* barras de rolagem no padrão do relatório (vinho) e barra horizontal espelhada acima das tabelas largas */
+*{scrollbar-width:auto;scrollbar-color:var(--accent) var(--line)}
+.tsb{overflow-x:auto;overflow-y:hidden;height:16px;margin-bottom:4px}.tsb>div{height:1px}
+main.band{padding-inline:max(1.2vw,10px)}
+#colTab>details{padding:14px}
+
+/* canto do cabeçalho (coluna Empregado) com a mesma cor dos dias */
+.grid thead th.nm{background:var(--accent-bg);color:#fff}
+/* linha da equipe: cinza bem claro também na coluna do nome e no hover */
+.grid tr.grp td.nm,.grid tr.grp td{background:#f1f1f2}
+.grid tr.grp:hover td.nm,.grid tr.grp:hover td{background:#e8e8ea}
+html[data-tema="escuro"] .grid tr.grp td.nm,html[data-tema="escuro"] .grid tr.grp td{background:var(--sunken)}
+html[data-tema="escuro"] .grid tr.grp:hover td.nm,html[data-tema="escuro"] .grid tr.grp:hover td{background:#33333a}
+
+/* cabeçalho dos dias: sábado (azul), domingo (vermelho) e feriado (verde) */
+.grid thead th.sab{background:#3f6aa3!important;color:#fff}
+.grid thead th.dom{background:#b3363f!important;color:#fff}
+.grid thead th.fer{background:#2e7d5b!important;color:#fff}
+
+/* títulos com a mesma letra dos títulos do sistema */
+html body h1{font-family:'Barlow Semi Condensed',var(--body);letter-spacing:0}

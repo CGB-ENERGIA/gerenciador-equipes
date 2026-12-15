@@ -1,7 +1,7 @@
 import { ref, watch } from 'vue'
 
 // largura a partir da qual o menu fica fixo ao lado; abaixo disso abre por cima
-export const LARGURA_MENU_FIXO = 1024
+export const LARGURA_MENU_FIXO = 1001
 
 const CHAVE = 'menuLateralRecolhido'
 

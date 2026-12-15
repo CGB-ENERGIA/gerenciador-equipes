@@ -1,0 +1,201 @@
+"""Ponto Diário: regras da CLT aplicadas às batidas de cada pessoa.
+
+Só funções puras (sem banco), para testar uma a uma. Os limites ficam em
+LIMITES: o acordo ou convenção da CGB troca os valores aqui, sem mexer nas
+regras. Tempos em minutos desde 00:00; a saída que passa da meia-noite vale
+mais de 1440.
+
+    dia = {"data": date, "p": [batidas], "s": [previsto 4 valores], "hb": base do dia,
+           "ht": horas trabalhadas que o relógio apurou (ou None)}
+
+O relógio desconta o intervalo pré-assinalado: num dia de duas batidas, o
+trabalhado (ht) vem menor que a saída menos a entrada, e a diferença é o
+intervalo. Por isso o ht, quando existe, vale mais que a conta das batidas.
+"""
+
+from datetime import timedelta
+
+LIMITES = {
+    "jornada_max": 600,        # art. 59: 8h + até 2h extras
+    "extra_max_dia": 120,      # art. 59
+    "intervalo_min": 60,       # art. 71: acima de 6h de trabalho
+    "intervalo_curto": 15,     # art. 71 §1: entre 4h e 6h
+    "interjornada_min": 660,   # art. 66: 11h entre uma jornada e a outra
+    "dias_seguidos_max": 6,    # art. 67: descanso semanal
+    "tolerancia_marcacao": 5,  # art. 58 §1: minutos por batida
+    "tolerancia_dia": 10,      # art. 58 §1: minutos no dia
+    "madrugada": 360,          # batida antes das 06:00 sem par vem da jornada da véspera
+}
+
+ARTIGOS = {
+    "batida_impar": "Batida sem par",
+    "sem_batida": "Dia previsto sem batida",
+    "jornada_longa": "Art. 59: jornada acima de 10h",
+    "extra_acima": "Art. 59: mais de 2h extras no dia",
+    "sem_intervalo": "Art. 71: sem intervalo acima de 6h",
+    "intervalo_curto": "Art. 71: intervalo menor que o mínimo",
+    "interjornada": "Art. 66: menos de 11h entre jornadas",
+    "dias_seguidos": "Art. 67: mais de 6 dias seguidos",
+    "desvio": "Fora do horário previsto",
+}
+GRAVES = {"jornada_longa", "extra_acima", "sem_intervalo", "interjornada", "dias_seguidos"}
+
+
+def hora(minutos):
+    minutos = int(minutos) % 1440
+    return f"{minutos // 60:02d}:{minutos % 60:02d}"
+
+
+def duracao(minutos):
+    sinal = "-" if minutos < 0 else ""
+    minutos = abs(int(minutos))
+    return f"{sinal}{minutos // 60}h{minutos % 60:02d}"
+
+
+def trabalhado(batidas):
+    """Soma dos pares entrada/saída; o último sem par não conta."""
+    total = 0
+    for i in range(0, len(batidas) - 1, 2):
+        total += batidas[i + 1] - batidas[i]
+    return total
+
+
+def horas(d):
+    """O trabalhado do dia: o apurado pelo relógio, ou a soma dos pares."""
+    return d["ht"] if d.get("ht") else trabalhado(d["p"])
+
+
+def ajustar_viradas(dias, limites=LIMITES):
+    """Jornada que vira a noite: a batida da madrugada, quando a véspera ficou
+    ímpar, é a saída da véspera (soma 1440) e sai do dia seguinte. Mesma regra
+    do motor da Escala do mês."""
+    ajustados = [{**d, "p": sorted(d["p"])} for d in dias]
+    for anterior, atual in zip(ajustados, ajustados[1:]):
+        if atual["data"] - anterior["data"] != timedelta(days=1):
+            continue
+        if len(anterior["p"]) % 2 == 1 and atual["p"] and atual["p"][0] < limites["madrugada"]:
+            anterior["p"] = anterior["p"] + [atual["p"][0] + 1440]
+            atual["p"] = atual["p"][1:]
+    return ajustados
+
+
+def _alerta(codigo, detalhe):
+    return {
+        "codigo": codigo,
+        "nivel": "grave" if codigo in GRAVES else "atencao",
+        "texto": ARTIGOS[codigo],
+        "detalhe": detalhe,
+    }
+
+
+def analisar(dias, limites=LIMITES):
+    """{data: [alertas]} de uma pessoa, com 'dias' em ordem de data."""
+    dias = ajustar_viradas(dias, limites)
+    achados = {d["data"]: [] for d in dias}
+    seguidos, anterior = 0, None
+
+    for d in dias:
+        p, s, base = d["p"], d.get("s") or [0, 0, 0, 0], d.get("hb")
+        lista = achados[d["data"]]
+        trabalhou = len(p) > 0
+        emenda = anterior is not None and d["data"] - anterior["data"] == timedelta(days=1)
+        seguidos = (seguidos + 1 if emenda else 1) if trabalhou else 0
+
+        if not trabalhou:
+            if (base or 0) > 0 or s[0] > 0:
+                lista.append(_alerta("sem_batida", "Previsto trabalhar e não há batidas."))
+        else:
+            if len(p) % 2 == 1:
+                lista.append(_alerta("batida_impar", f"{len(p)} batida(s); falta a entrada ou a saída."))
+            ht = horas(d)
+            if ht > limites["jornada_max"]:
+                lista.append(_alerta("jornada_longa", f"{duracao(ht)} trabalhadas (limite {duracao(limites['jornada_max'])})."))
+            if base and ht - base > limites["extra_max_dia"]:
+                lista.append(_alerta("extra_acima", f"{duracao(ht - base)} além da jornada base de {duracao(base)}."))
+            if len(p) >= 4:
+                folga = p[2] - p[1]
+                if ht > 360 and folga < limites["intervalo_min"]:
+                    lista.append(_alerta("intervalo_curto", f"Intervalo de {duracao(folga)}; o mínimo é {duracao(limites['intervalo_min'])}."))
+                elif 240 < ht <= 360 and folga < limites["intervalo_curto"]:
+                    lista.append(_alerta("intervalo_curto", f"Intervalo de {duracao(folga)}; o mínimo é {duracao(limites['intervalo_curto'])}."))
+            elif len(p) == 2 and ht > 360:
+                descontado = max((p[1] - p[0]) - ht, 0)  # intervalo pré-assinalado
+                if descontado < limites["intervalo_min"]:
+                    lista.append(_alerta("sem_intervalo", f"{duracao(ht)} seguidas; o intervalo descontado é de {duracao(descontado)}."))
+
+            if seguidos > limites["dias_seguidos_max"]:
+                lista.append(_alerta("dias_seguidos", f"{seguidos}º dia seguido de trabalho."))
+
+            if emenda and anterior["p"]:
+                descanso = (1440 - anterior["p"][-1]) + p[0] if anterior["p"][-1] < 1440 else p[0] - (anterior["p"][-1] - 1440)
+                if descanso < limites["interjornada_min"]:
+                    lista.append(_alerta("interjornada", f"{duracao(descanso)} entre as jornadas (mínimo {duracao(limites['interjornada_min'])})."))
+
+            desvios = []
+            if s[0] > 0:
+                desvios.append(p[0] - s[0])
+            if s[3] > 0 and len(p) % 2 == 0 and len(p) >= 2:
+                desvios.append(p[-1] - s[3])
+            if desvios and (max(abs(x) for x in desvios) > limites["tolerancia_marcacao"]
+                            or sum(abs(x) for x in desvios) > limites["tolerancia_dia"]):
+                partes = []
+                if s[0] > 0:
+                    partes.append(f"entrada {hora(p[0])} (previsto {hora(s[0])})")
+                if s[3] > 0 and len(p) % 2 == 0:
+                    partes.append(f"saída {hora(p[-1])} (previsto {hora(s[3])})")
+                lista.append(_alerta("desvio", "; ".join(partes) + "."))
+        anterior = d
+    return achados
+
+
+def sequencia_final(dias, limites=LIMITES):
+    """Dias seguidos trabalhados até o último dia informado."""
+    dias = ajustar_viradas(dias, limites)
+    n, proximo = 0, None
+    for d in reversed(dias):
+        if proximo is not None and proximo - d["data"] != timedelta(days=1):
+            break
+        if not d["p"]:
+            break
+        n += 1
+        proximo = d["data"]
+    return n
+
+
+def sugestoes(dias, limites=LIMITES):
+    """O que ajustar nos dias que vêm depois do último informado, para a
+    pessoa não cair em regra da CLT. É proposta: quem aprova é o supervisor."""
+    if not dias:
+        return []
+    dias = ajustar_viradas(dias, limites)
+    ultimo = dias[-1]
+    seguinte = ultimo["data"] + timedelta(days=1)
+    lista = []
+
+    n = sequencia_final(dias, limites)
+    if n >= limites["dias_seguidos_max"]:
+        lista.append({
+            "data": seguinte.isoformat(), "tipo": "folga",
+            "texto": f"Folga em {seguinte:%d/%m}",
+            "motivo": f"Art. 67: {n} dias seguidos trabalhados; o próximo precisa ser de descanso.",
+        })
+    elif ultimo["p"]:
+        fim = ultimo["p"][-1]
+        cedo = (fim + limites["interjornada_min"]) % 1440
+        habituais = sorted(d["s"][0] for d in dias if d.get("s") and d["s"][0] > 0)
+        habitual = habituais[len(habituais) // 2] if habituais else None
+        if habitual is not None and (habitual - cedo) % 1440 > 720:  # a entrada habitual é antes do mínimo
+            lista.append({
+                "data": seguinte.isoformat(), "tipo": "entrada",
+                "texto": f"Entrada em {seguinte:%d/%m} a partir de {hora(cedo)}",
+                "motivo": f"Art. 66: a jornada terminou às {hora(fim)}; são 11h de descanso até a próxima.",
+            })
+
+    longas = sum(1 for d in dias[-5:] if horas(d) > limites["jornada_max"])
+    if longas >= 3:
+        lista.append({
+            "data": seguinte.isoformat(), "tipo": "jornada",
+            "texto": "Reduzir a jornada dos próximos dias",
+            "motivo": f"Art. 59: {longas} dos últimos 5 dias passaram de 10h.",
+        })
+    return lista

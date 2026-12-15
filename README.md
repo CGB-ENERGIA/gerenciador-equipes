@@ -2,12 +2,25 @@
 
 Sistema para administrar equipes, vagas, colaboradores e alocações.
 
-- **Backend:** Flask + SQLAlchemy (`app.py`, `auth.py`), banco Postgres na Neon.
+- **Backend:** Flask + SQLAlchemy (`rotas/`, `nucleo/`, `auth.py`; o `app.py` só junta tudo), banco Postgres na Neon.
 - **Frontend:** Vue 3 + Quasar (`frontend/`), roteador em modo hash (`/#/...`).
 - **Hospedagem:** Vercel. O frontend compilado (`frontend/dist/spa`) é servido
   como site estático e a API (`/api/*`) roda como função serverless em
   `api/index.py`, que só importa o `app` do `app.py`. Detalhes em
-  [DEPLOY.md](DEPLOY.md).
+  [docs/DEPLOY.md](docs/DEPLOY.md).
+
+## Pastas
+
+| Pasta | O que tem |
+|---|---|
+| `rotas/`, `nucleo/` | rotas da API e regras compartilhadas das equipes |
+| raiz (`*.py`) | login e permissões (`auth.py`), Indiretos, Jornada, Horas Extras, Folgas e integração |
+| `frontend/` | as telas (Vue + Quasar); Jornada e Horas Extras em `frontend/public/modulos/` |
+| `database/`, `migrations/` | modelos do banco, importação do cadastro e as migrations SQL |
+| `scripts/` | ambiente de teste e migração dos dados da Gestão Administrativa |
+| `tests/` | testes automáticos (`pytest`) |
+| `docs/` | deploy, identidade visual, relatórios e auditoria |
+| `docs/notas/`, `dados/` | anotações de trabalho e planilhas com dados reais; ficam só no computador (fora do git) |
 
 ## Telas
 
@@ -69,13 +82,38 @@ nada. Cada arquivo traz no cabeçalho o que conferir antes de rodar.
 - `013_add_tentativas_login.sql`: registra tentativas de login que falharam, para o limite contra força bruta.
 - `014_add_afastado_por.sql`: quem marcou o colaborador como afastado e quando (coluna "Afastado por" nas tabelas). **Rode antes de publicar o código**: sem essas colunas, as consultas de colaboradores falham.
 - `015_add_tipo_funcao_alterado.sql`: quem trocou o colaborador entre DIRETO e INDIRETO pela tela, e quando.
-- `016_padronizar_funcao_vaga.sql`: deixa a função das vagas em maiúsculas e unifica "Munqueiro/Motorista" em "MOTORISTA". O app grava sempre nesse formato (`funcao_da_vaga` no `app.py`).
+- `016_padronizar_funcao_vaga.sql`: deixa a função das vagas em maiúsculas e unifica "Munqueiro/Motorista" em "MOTORISTA". O app grava sempre nesse formato (`funcao_da_vaga` em `nucleo/comum.py`).
 - `017_corrigir_grpccusto_zero_final.sql`: devolve o zero final do GRPCCUSTO ("2.17" → "2.170"), perdido quando o Excel guardava o código como número. O app grava sempre com 3 casas (`codigo_grupo_ccusto` em `database/importacao/importar_colaboradores.py`).
 - `018_add_alocacoes_indiretos.sql`: tabela da página Indiretos (setor, base e responsável de cada indireto). **Rode antes de usar a página**; sem ela a página mostra erro e a aba Indiretos da exportação do Resumo sai vazia.
 - `019_add_observacao_colaborador.sql`: observação livre do colaborador (ex.: férias), com quem escreveu e quando — editada no Banco de Dados, sem mudar status nem vaga. **Rode antes de publicar o código**: o modelo lê as colunas novas e, sem elas, toda consulta de colaboradores falha.
 - `020_add_funcao_alocacao_indireto.sql`: função mostrada para o indireto na página Indiretos (uma das que já existem no cadastro), guardada na alocação — o cadastro não muda. **Rode antes de publicar o código**: sem a coluna, a página Indiretos e a aba Indiretos do Resumo falham.
+- `021` a `030`: a descrição está no cabeçalho de cada arquivo.
+- `031_jornada_horas_extras.sql`: tabelas do Controle de Jornada e das Horas Extras (`he_*`, `jornada_docs`, `jornada_auditoria`). Só estrutura; não altera o que já existe.
+- `032_controle_de_folgas.sql`: tabela `folgas_docs` de Folgas e Férias e da configuração da Jornada (rode depois da 031, que cria o histórico).
+- `033_sexo_e_limite_de_ferias.sql`: colunas SEXO e DATA_LIMITE_FERIAS no cadastro (rode antes de publicar).
+
+Para ensaiar num branch de teste do Neon (nunca na produção), crie `.env.teste`
+só com a `DATABASE_URL` do branch e use:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\ambiente_teste.py migration migrations\031_jornada_horas_extras.sql
+.\.venv\Scripts\python.exe scripts\ambiente_teste.py servidor
+```
+
+### Virada de Jornada e Horas Extras
+
+Com `GESTAO_DATABASE_URL` apontando para o banco da Gestão (só leitura). Sem
+`--gravar` os dois primeiros comandos apenas contam:
+
+```powershell
+.\.venv\Scripts\python.exe scripts\migrar_jornada_he.py
+.\.venv\Scripts\python.exe scripts\migrar_jornada_he.py --destino producao --gravar
+.\.venv\Scripts\python.exe scripts\depara_usuarios.py --destino producao
+```
 
 ## Acesso
+
+O nível **Visualizador** é só de consulta: vê Resumo, Banco de Dados, Indiretos, Jornada, Folgas e Férias e Horas Extras e exporta, dentro do vínculo da conta. Não grava nada (o servidor recusa) e não recebe observações, justificativas nem desligamentos; na Jornada vale a regra que a tela já tinha.
 
 Toda a API exige login, exceto `/api/login`, `/api/logout`, `/api/sessao` e `/api/status`.
 Para criar o primeiro usuário, ou recuperar o acesso se ninguém mais consegue
@@ -156,3 +194,33 @@ personalização, valem as do código. O nível `ANALISTA` foi descontinuado
 Os testes não tocam o banco: as regras são exercitadas com objetos de
 mentira, então podem rodar com o `.env` apontando para produção. Não há
 testes automatizados do frontend.
+
+## Vínculo na Jornada e nas Horas Extras
+
+Vem sempre do Gerenciador: inclusão e exclusão na aba Colaboradores, vínculo na
+alocação. Não há sincronização manual; `vinculo.py` atualiza a `he_base` quando
+a tela é aberta e algo mudou (tabela `he_vinculo`, na migration 031).
+
+## Folgas e Férias
+
+Não tem relação com as regras de repouso da Jornada (`folgas.py`).
+
+- **Baixada:** vence 60 dias corridos depois do último retorno (ou o regime
+  informado; 7 dias fora), com saída programada, saída realizada e painel de
+  alertas (vencido, crítico, atenção, planejar, em dia, em folga, sem dados).
+  Só entra quem o superior marcar.
+- **Férias:** a data limite é a do cadastro de colaboradores (planilha, tela ou
+  planilha do DP); crítico com menos de 90 dias, próximo de 90 a 180.
+- **Gráficos de férias:** saídas por mês do ano escolhido (detalhe por tipo de
+  função) e, por tipo de função, a programação (total do grupo ÷ 12) e o
+  vencimento (data limite). O tipo de função segue o vínculo de equipe.
+
+Férias e afastamentos lançados aqui já aparecem preenchidos na Jornada.
+
+## Configuração da Jornada
+
+Em Jornada › Configuração: feriados, início das equipes, tipos, horários, ciclos
+e os colaboradores na escala. Férias e afastamentos ficam em Folgas e Férias.
+As gravações passam por `cadastros.py` (feriados e ausências ficam na
+`folgas_docs` da migration 032).
+

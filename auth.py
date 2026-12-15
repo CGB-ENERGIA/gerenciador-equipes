@@ -1,6 +1,6 @@
 """Login, niveis de acesso e vinculos.
 
-Separado do app.py para deixar claro o que e regra de permissao e o que e
+Separado das rotas para deixar claro o que e regra de permissao e o que e
 regra de negocio das equipes.
 
 COMO FUNCIONA
@@ -40,6 +40,12 @@ REMOVER_ALOCACAO = "remover_alocacao"  # tirar colaborador de uma vaga
 GERENCIAR_VAGAS = "gerenciar_vagas"   # criar/editar equipes e vagas, planilha
 GERENCIAR_USUARIOS = "gerenciar_usuarios"
 GERENCIAR_COLABORADORES = "gerenciar_colaboradores"  # atualizar cadastro por planilha
+# Controle de Jornada e Horas Extras (quem a pessoa vê e grava: jornada_escopo.py)
+VER_JORNADA = "ver_jornada"
+EDITAR_ESCALA = "editar_escala"            # ajustes de dia, escala e chaves por pessoa/equipe
+CONFIGURAR_JORNADA = "configurar_jornada"  # tipos de equipe, quadro, ciclos, feriados, apagar
+VER_HORAS_EXTRAS = "ver_horas_extras"
+GERENCIAR_HORAS_EXTRAS = "gerenciar_horas_extras"  # cargas, filiação e sincronização
 
 TODAS_PERMISSOES = (
     VER_RESUMO,
@@ -51,12 +57,31 @@ TODAS_PERMISSOES = (
     GERENCIAR_VAGAS,
     GERENCIAR_USUARIOS,
     GERENCIAR_COLABORADORES,
+    VER_JORNADA,
+    EDITAR_ESCALA,
+    CONFIGURAR_JORNADA,
+    VER_HORAS_EXTRAS,
+    GERENCIAR_HORAS_EXTRAS,
+)
+
+# o que Gerente, Coordenador e Supervisor podem por padrão
+_PERMISSOES_DE_LIDERANCA = (
+    VER_RESUMO, VER_EQUIPES, VER_INDIRETOS, ALOCAR, EDITAR_ALOCACAO, REMOVER_ALOCACAO,
+    VER_JORNADA, EDITAR_ESCALA, VER_HORAS_EXTRAS,
 )
 
 NIVEL_ADMINISTRADOR = "ADMINISTRADOR"
 NIVEL_GERENTE = "GERENTE"
 NIVEL_COORDENADOR = "COORDENADOR"
 NIVEL_SUPERVISOR = "SUPERVISOR"
+NIVEL_VISUALIZADOR = "VISUALIZADOR"
+
+# o Visualizador vê as telas e extrai os dados. Mesmo que a tela de níveis
+# marque outra coisa, ele nunca passa disto (ver descrever_sessao) e o servidor
+# recusa qualquer gravação dele (app.exigir_sessao)
+PERMISSOES_DE_CONSULTA = (
+    VER_RESUMO, VER_EQUIPES, VER_INDIRETOS, VER_JORNADA, VER_HORAS_EXTRAS,
+)
 
 # Niveis que ficam acima do Supervisor na hierarquia e herdam escopo dos
 # Supervisores abaixo deles (ver escopo_efetivo). Nao tem vinculo proprio.
@@ -126,7 +151,7 @@ NIVEIS = {
             "bases dos Coordenadores sob sua responsabilidade (e dos "
             "Supervisores deles)."
         ),
-        "permissoes": {VER_RESUMO, VER_EQUIPES, VER_INDIRETOS, ALOCAR, EDITAR_ALOCACAO, REMOVER_ALOCACAO},
+        "permissoes": set(_PERMISSOES_DE_LIDERANCA),
         "ignora_vinculos": False,
     },
     NIVEL_COORDENADOR: {
@@ -135,7 +160,7 @@ NIVEIS = {
             "Aloca, troca e remove colaboradores em todas as equipes e "
             "bases dos Supervisores sob sua responsabilidade."
         ),
-        "permissoes": {VER_RESUMO, VER_EQUIPES, VER_INDIRETOS, ALOCAR, EDITAR_ALOCACAO, REMOVER_ALOCACAO},
+        "permissoes": set(_PERMISSOES_DE_LIDERANCA),
         "ignora_vinculos": False,
     },
     NIVEL_SUPERVISOR: {
@@ -144,7 +169,16 @@ NIVEIS = {
             "Visualiza o resumo e as equipes; aloca, troca e remove "
             "colaboradores nas equipes vinculadas a ele."
         ),
-        "permissoes": {VER_RESUMO, VER_EQUIPES, VER_INDIRETOS, ALOCAR, EDITAR_ALOCACAO, REMOVER_ALOCACAO},
+        "permissoes": set(_PERMISSOES_DE_LIDERANCA),
+        "ignora_vinculos": False,
+    },
+    NIVEL_VISUALIZADOR: {
+        "rotulo": "Visualizador",
+        "descricao": (
+            "Só consulta: vê as telas e exporta os dados (tudo, se não tiver vínculo), "
+            "sem alterar nada e sem ver observações, justificativas nem desligamentos."
+        ),
+        "permissoes": set(PERMISSOES_DE_CONSULTA),
         "ignora_vinculos": False,
     },
 }
@@ -273,6 +307,7 @@ def usuario_logado():
         try:
             usuario = (
                 sessao_banco.query(Usuario)
+                .options(joinedload(Usuario.vinculos))
                 .filter(Usuario.id == usuario_id)
                 .first()
             )
@@ -301,6 +336,20 @@ def _permissoes_customizadas(session, nivel):
     if not linhas:
         return None
     return {linha[0] for linha in linhas}
+
+
+def permissoes_de_todos_os_niveis(session=None):
+    """{nivel: permissoes} de todos os niveis, com uma consulta so."""
+    gravadas = {}
+    if session is not None:
+        for nivel, permissao in session.query(
+            NivelPermissao.NIVEL, NivelPermissao.PERMISSAO
+        ).all():
+            gravadas.setdefault(nivel, set()).add(permissao)
+    return {
+        nivel: gravadas.get(nivel) or set(dados.get("permissoes", ()))
+        for nivel, dados in NIVEIS.items()
+    }
 
 
 def permissoes_do_nivel(nivel, session=None):
@@ -540,8 +589,10 @@ def descrever_sessao(usuario, session):
     """
     dados = descrever_usuario(usuario, session=session)
     eh_indireto = dados["perfil"] == PERFIL_INDIRETO and not dados["ignora_vinculos"]
-    dados["le_tudo"] = eh_indireto
-    dados["sem_vinculo"] = not eh_indireto and not tem_algum_vinculo(dados)
+    dados["somente_leitura"] = dados["nivel"] == NIVEL_VISUALIZADOR
+    # Visualizador sem vínculo consulta tudo; com vínculo, só o que ele cobre
+    dados["le_tudo"] = eh_indireto or (dados["somente_leitura"] and not tem_algum_vinculo(dados))
+    dados["sem_vinculo"] = not dados["le_tudo"] and not tem_algum_vinculo(dados)
 
     if eh_indireto:
         dados["permissoes"] = [
@@ -552,7 +603,25 @@ def descrever_sessao(usuario, session):
             p for p in dados["permissoes"] if p in (GERENCIAR_USUARIOS, VER_INDIRETOS)
         ]
 
+    if dados["somente_leitura"]:
+        dados["permissoes"] = [p for p in dados["permissoes"] if p in PERMISSOES_DE_CONSULTA]
+
     return dados
+
+
+TIPO_EQUIPE_PADRAO = "CONSTRUÇÃO"
+
+
+def tipo_equipe_da_vaga(composicao):
+    """A disciplina da vaga fica na ESTRUTURA: CONSTRUÇÃO, PODA, LINHA VIVA, TAT...
+
+    Dados antigos gravavam "Folguista" na ESTRUTURA, quando ela ainda separava
+    equipe normal de folguista. Nesses casos a disciplina e construcao.
+    """
+    valor = str(composicao.ESTRUTURA or "").strip().upper()
+    if not valor or valor == "FOLGUISTA":
+        return TIPO_EQUIPE_PADRAO
+    return valor
 
 
 def pode_atuar_na_base_e_tipo(usuario, base, tipo_equipe, setor=None, equipe_id=None):
@@ -641,7 +710,7 @@ def equipe_visivel(usuario, base, tipos_e_setores, equipe_id=None):
 
     'tipos_e_setores' e uma lista de pares (tipo, setor), um por disciplina
     presente na equipe (SETOR e por vaga — ver tipos_e_setores_da_equipe em
-    app.py).
+    rotas/).
     """
     if not usuario:
         return False
@@ -711,7 +780,7 @@ def setores_de_indiretos_do_usuario(usuario, setores_da_operacao=()):
     TODOS vale para os setores que existem na operacao ('setores_da_operacao',
     que quem chama le do banco). O vinculo SETOR_INDIRETO = TODOS cobre todos os
     setores, exceto a GERÊNCIA (so o Administrador mexe)."""
-    if not usuario:
+    if not usuario or usuario.get("somente_leitura"):
         return set()
     if usuario.get("ignora_vinculos"):
         return None
@@ -757,6 +826,11 @@ def pode_ver_motivo_fora_de_operacao(usuario):
     if usuario.get("ignora_vinculos"):
         return True
     return usuario.get("nivel") in NIVEIS_QUE_VEEM_O_MOTIVO
+
+
+def pode_ver_observacao(usuario):
+    """A observação livre do colaborador: todos, menos o Visualizador."""
+    return bool(usuario) and usuario.get("nivel") != NIVEL_VISUALIZADOR
 
 
 def pode_alterar_colaborador_sem_vaga(usuario):

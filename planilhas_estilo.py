@@ -8,8 +8,9 @@ cinza, listas suspensas e uma aba "Instruções" no fim.
 Cuidado com as planilhas de IMPORTAÇÃO: o sistema lê de volta a PRIMEIRA aba
 (ou a aba pelo nome), com o cabeçalho na linha 1. Por isso aqui:
 - nada é inserido acima do cabeçalho nem como coluna extra;
-- nenhuma fórmula vai nas abas de dados (o openpyxl não grava o valor
-  calculado, e o pandas leria vazio);
+- fórmula em aba de dados só onde o sistema escreve de propósito (o PROCX de
+  TIPO_FUNÇÃO): o openpyxl não grava o valor calculado, e ele só existe depois
+  que o Excel abre e salva o arquivo;
 - o amarelo das colunas de preenchimento além das linhas com dados é feito
   por formatação condicional, que não cria células — linhas "vazias mas
   formatadas" virariam linhas fantasma na leitura;

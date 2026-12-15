@@ -436,7 +436,7 @@ function destinoSeguro(destino) {
   return caminho === '/login' ? '/' : destino
 }
 
-// Login que recebeu 429 (muitas senhas erradas, ver app.py). Enquanto o
+// Login que recebeu 429 (muitas senhas erradas, ver rotas/acesso.py). Enquanto o
 // campo Usuário continuar com esse login, o aviso de bloqueio fica na tela.
 const loginBloqueado = ref('')
 const mostrarBloqueio = computed(

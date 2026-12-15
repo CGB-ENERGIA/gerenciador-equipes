@@ -1,0 +1,92 @@
+.cartao-formulario {
+  width: 100%;
+  max-width: 440px;
+}
+
+/* o formulário é longo (dados + 4 vínculos); prende a altura na viewport pra
+   o cartão não passar da tela em monitor baixo — rola só o miolo, deixando
+   cabeçalho e botões sempre à vista */
+.corpo-formulario {
+  max-height: 68vh;
+  overflow-y: auto;
+}
+
+/* caixas de usuários por nível */
+.caixa-nivel {
+  overflow: hidden;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  background: var(--superficie);
+  box-shadow: var(--sombra);
+}
+
+.caixa-nivel__cabecalho {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 16px;
+  background: var(--gradiente-marca);
+  color: #fff;
+}
+
+.caixa-nivel__titulo {
+  font-family: var(--fonte-ui);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.caixa-nivel__contagem {
+  padding: 1px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.2);
+  font-size: 0.78rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.caixa-nivel__vazio {
+  padding: 14px 16px;
+  color: var(--tinta-fraca);
+  font-size: 0.85rem;
+}
+
+/* caixa muito cheia rola por dentro, sem empurrar as outras */
+.caixa-nivel__lista {
+  max-height: 460px;
+  overflow-y: auto;
+}
+
+/* tabela do diálogo de detalhe da importação */
+.tabela-detalhe :deep(th) {
+  font-family: var(--fonte-ui);
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  font-size: 0.7rem;
+  position: sticky;
+  top: 0;
+  z-index: 1;
+}
+
+.tabela-detalhe :deep(td) {
+  font-size: 0.8rem;
+}
+
+.tabela-detalhe :deep(th.col-ordenavel) {
+  cursor: pointer;
+  user-select: none;
+  white-space: nowrap;
+}
+
+.tabela-detalhe :deep(th.col-ordenavel:hover) {
+  color: var(--q-primary);
+}
+
+/* no "de-para", cada colaborador ocupa várias linhas (uma por campo
+   alterado); a régua mais forte marca onde começa a próxima pessoa */
+.tabela-detalhe :deep(tr.linha-inicio-grupo:not(:first-child) td),
+.tabela-detalhe :deep(tr.linha-sem-mudanca:not(:first-child) td) {
+  border-top: 2px solid var(--linha-forte);
+}

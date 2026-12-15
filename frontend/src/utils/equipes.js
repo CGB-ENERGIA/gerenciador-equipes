@@ -250,7 +250,7 @@ export function proximaSelecaoMultipla(selecaoAtual, novaSelecao, opcaoTodos) {
 // ============================================================
 
 // Ordem de exibição das funções nas tabelas. Quem decide em que categoria cada
-// nome do cadastro cai é o padronizar_funcao do app.py — o servidor já manda a
+// nome do cadastro cai é o padronizar_funcao de nucleo/comum.py — o servidor já manda a
 // função classificada, então essa regra não é repetida aqui.
 export const FUNCOES_SISTEMA = [
   'ENCARREGADO',

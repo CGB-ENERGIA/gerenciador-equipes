@@ -281,3 +281,31 @@ def test_duas_colunas_da_mesma_funcao_sao_recusadas():
             ),
             sessao,
         )
+
+
+def test_gerente_que_veio_da_hierarquia_nao_e_gravado_ao_reenviar(monkeypatch):
+    """A planilha baixada traz o gerente calculado; reenvia-la sem mexer nao
+    pode congelar esse nome nas vagas. Trocar o nome na celula grava."""
+    import app as aplicacao
+    from rotas import planilha_equipes
+
+    monkeypatch.setattr(planilha_equipes, "mapa_hierarquia_usuarios", lambda _: {
+        1: ("GERENTE UM", "GERENTE", None), 2: ("COORD", "COORDENADOR", 1),
+    })
+    vaga = VagaFalsa(10, "Eletricista", "CONSTRUÇÃO", coordenador="COORD")
+    vaga.COORDENADOR_ID, vaga.SUPERVISOR_ID = 2, None
+    sessao = SessaoFalsa([equipe_com([vaga])])
+
+    def reenviar(gerente, supervisor=""):
+        linha = {"BASE": "BCB", "PREFIXO": "EQ-1", "TIPO EQUIPE": "CONSTRUÇÃO", "COORDENADOR": "COORD",
+                 "SUPERVISOR": supervisor, "GERENTE": gerente, "AÇÃO": "editar", "Eletricista": 1}
+        colunas = FIXAS[:-1] + ["GERENTE", "AÇÃO", "Eletricista"]
+        arquivo = io.BytesIO()
+        pd.DataFrame([linha], columns=colunas).to_excel(arquivo, index=False)
+        arquivo.seek(0)
+        return analisar_planilha_equipes(arquivo, sessao)
+
+    assert reenviar("GERENTE UM")["editar"] == []
+    # mudar outro responsavel tambem nao grava o gerente
+    assert "gerente" not in mudancas_de(reenviar("GERENTE UM", supervisor="SUP"))[0]
+    assert mudancas_de(reenviar("OUTRO"))[0]["gerente"] == "OUTRO"

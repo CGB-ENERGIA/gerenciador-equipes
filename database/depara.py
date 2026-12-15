@@ -15,7 +15,7 @@ nenhuma coluna ligando as duas abas):
 
 - SEÇÃO: texto cru de Colaborador.SEÇÃO -> nome de base tratado (BACABAL,
   PRES DUTRA, ITAPECURU...). Substitui o DE_PARA_SECOES que existia direto
-  em app.py — a mesma tradução agora serve tanto para agrupar "não
+  em nucleo/comum.py — a mesma tradução agora serve tanto para agrupar "não
   alocados" por base quanto para a nova coluna "Seção tratada" da tela de
   Colaboradores.
 - RATEIO_FUNCIONARIO: código do rateio (Rateio.RATEIO_FUNCIONARIO, ex:
@@ -32,8 +32,8 @@ _ARQUIVO_JSON = Path(__file__).parent / "importacao" / "depara_cadastro.json"
 
 
 def _normalizar(texto):
-    """Caixa alta e sem acento — mesma regra usada em app.py:normalizar(),
-    duplicada aqui (sem import) para este módulo não depender de app.py."""
+    """Caixa alta e sem acento — mesma regra usada em nucleo/comum.py:normalizar(),
+    duplicada aqui (sem import) para este módulo não depender de nucleo/."""
     if texto is None:
         return ""
     texto = str(texto).strip().upper()
@@ -56,7 +56,7 @@ DE_PARA_SECAO, DE_PARA_TIPO_CCUSTO, ORIGEM_DEPARA, IMPORTADO_EM_DEPARA = _carreg
 def secao_tratada(secao_bruta):
     """Nome de base tratado para o texto cru de Colaborador.SEÇÃO. Sem
     tradução cadastrada, devolve o próprio texto (limpo), igual ao
-    comportamento antigo de base_da_secao em app.py."""
+    comportamento antigo de base_da_secao em nucleo/comum.py."""
     if not secao_bruta:
         return ""
     return DE_PARA_SECAO.get(_normalizar(secao_bruta), str(secao_bruta).strip())
@@ -78,7 +78,7 @@ def tipos_ccusto_dos_rateios(codigos_rateio):
     em CONSTRUÇÃO devolve "CONSTRUÇÃO"; rateada entre CONSTRUÇÃO e PODA
     devolve "CONSTRUÇÃO / PODA". Mesmo formato (" / ".join) que a aba de
     consulta da planilha de alocações já usa pra RATEIO/GRPCCUSTO (ver
-    montar_planilha_ativos em app.py) — um colaborador rateado não vira
+    montar_planilha_ativos em rotas/planilha_alocacoes.py) — um colaborador rateado não vira
     várias linhas, so os tipos ficam juntos na mesma célula.
     """
     tratados = []

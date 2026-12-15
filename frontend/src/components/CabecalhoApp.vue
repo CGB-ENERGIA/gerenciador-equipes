@@ -1,38 +1,30 @@
 <template>
-  <q-header elevated class="site-header text-white">
-    <q-toolbar>
+  <q-header class="topo text-white">
+    <q-toolbar class="topo__barra">
       <q-btn
         flat
-        round
-        dense
+        class="topo__btn"
         icon="menu"
-        class="q-mr-xs"
         :aria-label="menuAberto && !recolhidoEfetivo ? 'Recolher menu' : 'Abrir menu'"
-        @click="alternarMenu"
+        @click.stop="alternarMenu"
       />
 
-      <div class="site-logo q-mr-sm">
-        <img src="/icons/logo-cabecalho.png" alt="CGB Energia" />
+      <img class="topo__logo" src="/icons/logo-cabecalho.png" alt="CGB Energia" />
+
+      <div class="topo__titulo">
+        <p>Gerenciador de Equipes</p>
+        <h1>{{ titulo }}</h1>
       </div>
 
-      <q-toolbar-title> {{ titulo }} </q-toolbar-title>
+      <q-space />
 
-      <q-btn
-        flat
-        round
-        dense
-        icon="refresh"
-        aria-label="Atualizar"
-        :loading="carregando"
-        @click="emit('atualizar')"
-      >
+      <q-btn flat class="topo__btn" icon="refresh" aria-label="Atualizar" :loading="carregando" @click="emit('atualizar')">
         <q-tooltip>Atualizar</q-tooltip>
       </q-btn>
 
       <q-btn
         flat
-        round
-        dense
+        class="topo__btn"
         :icon="modoNoturno ? 'light_mode' : 'dark_mode'"
         :aria-label="modoNoturno ? 'Ativar modo claro' : 'Ativar modo noturno'"
         @click="alternarModoNoturno"
@@ -49,8 +41,8 @@
         flat
         no-caps
         auto-close
-        class="q-ml-sm"
-        :label="usuario.usuario"
+        class="topo__btn"
+        :label="$q.screen.gt.xs ? usuario.usuario : undefined"
         icon="account_circle"
         aria-label="Conta"
       >
@@ -93,58 +85,27 @@
     </q-toolbar>
   </q-header>
 
-  <!-- ================================================== -->
-  <!-- MENU LATERAL (recolhe para só ícones no computador; -->
-  <!-- no celular abre por cima pelo botão ☰)              -->
-  <!-- ================================================== -->
-
+  <!-- 68 px recolhido, 292 px aberto; até 1000 px vira gaveta por cima -->
   <q-drawer
     v-model="menuAberto"
     show-if-above
-    bordered
     side="left"
-    :width="232"
-    :mini="recolhidoEfetivo"
-    :mini-width="60"
-    :breakpoint="LARGURA_MENU_FIXO"
+    :width="292"
+    :mini="recolhidoEfetivo && !espiando"
+    :mini-width="68"
+    :mini-to-overlay="recolhidoEfetivo"
+    :breakpoint="LARGURA_MENU_FIXO - 1"
     class="menu-lateral"
   >
-    <div class="menu-lateral__conteudo">
-      <q-list class="menu-lateral__lista">
-        <q-item
-          v-for="pagina in paginasPermitidas"
-          :key="pagina.rota"
-          clickable
-          :active="ehPaginaAtual(pagina)"
-          active-class="menu-lateral__item--ativo"
-          class="menu-lateral__item"
-          @click="navegar(pagina)"
-        >
-          <q-item-section avatar>
-            <q-icon :name="pagina.icone" size="20px" />
-          </q-item-section>
-          <q-item-section>{{ pagina.titulo }}</q-item-section>
-          <q-tooltip v-if="recolhidoEfetivo" anchor="center right" self="center left" :offset="[8, 0]">
-            {{ pagina.titulo }}
-          </q-tooltip>
-        </q-item>
-      </q-list>
-
-      <q-item
-        v-if="$q.screen.width >= LARGURA_MENU_FIXO"
-        clickable
-        class="menu-lateral__item menu-lateral__recolher"
-        @click="recolhido = !recolhido"
-      >
-        <q-item-section avatar>
-          <q-icon :name="recolhido ? 'chevron_right' : 'chevron_left'" size="20px" />
-        </q-item-section>
-        <q-item-section>Recolher menu</q-item-section>
-        <q-tooltip v-if="recolhidoEfetivo" anchor="center right" self="center left" :offset="[8, 0]">
-          Expandir menu
-        </q-tooltip>
-      </q-item>
-    </div>
+    <MenuLateral
+      :mini="recolhidoEfetivo && !espiando"
+      :recolhido="recolhido"
+      :pode-fixar="$q.screen.width >= LARGURA_MENU_FIXO"
+      @navegar="navegar"
+      @fixar="fixar"
+      @espiar="espiando = true"
+      @fechar="espiando = false"
+    />
   </q-drawer>
 
   <!-- ================================================== -->
@@ -219,18 +180,11 @@
 import { computed, onMounted, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { LARGURA_MENU_FIXO, useMenuLateral } from '../composables/useMenuLateral'
+import MenuLateral from './MenuLateral.vue'
 
-import { useRoute, useRouter } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { useModoNoturno } from '../composables/useModoNoturno'
-import {
-  PODE_GERENCIAR_COLABORADORES,
-  PODE_GERENCIAR_USUARIOS,
-  PODE_GERENCIAR_VAGAS,
-  PODE_VER_EQUIPES,
-  PODE_VER_INDIRETOS,
-  PODE_VER_RESUMO,
-  useSessao
-} from '../composables/useSessao'
+import { useSessao } from '../composables/useSessao'
 
 defineProps({
   titulo: {
@@ -251,7 +205,16 @@ const { menuAberto, recolhido } = useMenuLateral()
 // recolher (só ícones) vale para o computador; no celular o menu abre inteiro
 const recolhidoEfetivo = computed(() => recolhido.value && $q.screen.width >= LARGURA_MENU_FIXO)
 
+// recolhida, clicar num grupo abre por cima até clicar fora
+const espiando = ref(false)
+
+function fixar() {
+  espiando.value = false
+  recolhido.value = !recolhido.value
+}
+
 function alternarMenu() {
+  espiando.value = false
   if ($q.screen.width >= LARGURA_MENU_FIXO) {
     if (!menuAberto.value) {
       menuAberto.value = true
@@ -265,76 +228,15 @@ function alternarMenu() {
 }
 
 const router = useRouter()
-const route = useRoute()
 const { modoNoturno, alternarModoNoturno, restaurarModoNoturno } = useModoNoturno()
-const { usuario, temPermissao, sair } = useSessao()
-
-const PAGINAS = [
-  {
-    titulo: 'Resumo',
-    rota: '/',
-    caminhos: ['/', '/resumo'],
-    icone: 'assessment',
-    permissao: PODE_VER_RESUMO
-  },
-  {
-    titulo: 'Banco de Dados',
-    rota: '/banco-dados',
-    caminhos: ['/banco-dados'],
-    icone: 'storage',
-    permissao: PODE_VER_EQUIPES
-  },
-  {
-    titulo: 'Indiretos',
-    rota: '/alocacao-indiretos',
-    caminhos: ['/alocacao-indiretos'],
-    icone: 'groups',
-    // todos consultam; editar é só do Administrador (controlado na página)
-    permissao: PODE_VER_INDIRETOS
-  },
-  {
-    titulo: 'Vagas',
-    rota: '/cadastro-vagas',
-    caminhos: ['/cadastro-vagas'],
-    icone: 'assignment',
-    permissao: PODE_GERENCIAR_VAGAS
-  },
-  {
-    titulo: 'Colaboradores',
-    rota: '/cadastro-colaboradores',
-    caminhos: ['/cadastro-colaboradores'],
-    icone: 'badge',
-    permissao: PODE_GERENCIAR_COLABORADORES
-  },
-  {
-    titulo: 'Usuários',
-    rota: '/usuarios',
-    caminhos: ['/usuarios'],
-    icone: 'manage_accounts',
-    permissao: PODE_GERENCIAR_USUARIOS
-  }
-]
-
-// o menu mostra só o que o nível da pessoa alcança
-const paginasPermitidas = computed(() =>
-  PAGINAS.filter(
-    pagina =>
-      temPermissao(pagina.permissao) &&
-      (!pagina.somenteAdministrador || Boolean(usuario.value?.ignora_vinculos))
-  )
-)
-
-function ehPaginaAtual(pagina) {
-  return pagina.caminhos.includes(route.path)
-}
+const { usuario, sair } = useSessao()
 
 function navegar(pagina) {
+  espiando.value = false
   if ($q.screen.width < LARGURA_MENU_FIXO) {
     menuAberto.value = false
   }
-  if (!ehPaginaAtual(pagina)) {
-    router.push(pagina.rota)
-  }
+  router.push(pagina.rota)
 }
 
 async function encerrar() {
@@ -409,26 +311,96 @@ onMounted(restaurarModoNoturno)
 </script>
 
 <style>
-/* sem scoped: o q-drawer monta fora da raiz deste componente */
-.q-drawer__content.menu-lateral {
-  background: linear-gradient(180deg, #5a0f1c 0%, #711424 55%, #8d2136 100%);
-  color: #fff;
+/* sem scoped: o q-header e o q-drawer montam fora da raiz deste componente */
+.q-header.topo {
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  box-shadow: 0 8px 28px rgba(61, 8, 18, 0.25);
+  background:
+    radial-gradient(900px 220px at 85% -80%, #b0283f 0%, transparent 60%),
+    linear-gradient(135deg, #3d0812 0%, #6a1222 45%, #8d1d31 100%);
+}
+body.body--dark .q-header.topo {
+  background:
+    radial-gradient(900px 220px at 85% -80%, #7c1a2c 0%, transparent 60%),
+    linear-gradient(135deg, #1c0408 0%, #3a0a14 50%, #5a0f1c 100%);
+}
+.q-header .q-toolbar.topo__barra {
+  min-height: 64px;
+  gap: 14px;
+  padding: 8px 16px;
+}
+.topo__btn {
+  min-width: 42px;
+  min-height: 42px;
+  padding: 0 12px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  background: rgba(255, 255, 255, 0.1);
+  font-weight: 700;
+  font-size: 13px;
+}
+.topo__logo {
+  height: 34px;
+  display: block;
+  flex: none;
+}
+.topo__titulo {
+  min-width: 0;
+  border-left: 1px solid rgba(255, 255, 255, 0.28);
+  padding-left: 14px;
+}
+.topo__titulo p {
+  margin: 0;
+  font-size: 10px;
+  line-height: 1.4;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: rgba(255, 255, 255, 0.75);
+}
+.topo__titulo h1 {
+  margin: 0;
+  font-size: 19px;
+  line-height: 1.2;
+  font-weight: 900;
+  font-style: italic;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
   overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 599px) {
+  .q-header .q-toolbar.topo__barra {
+    gap: 6px;
+    padding: 8px;
+  }
+  .topo__titulo {
+    display: none;
+  }
+  .topo__logo {
+    height: 26px;
+  }
 }
 
+.q-drawer__content.menu-lateral {
+  overflow: hidden;
+  color: #fff;
+  background:
+    radial-gradient(420px 320px at 0% 0%, rgba(176, 40, 63, 0.55), transparent 70%),
+    radial-gradient(380px 300px at 100% 100%, rgba(141, 29, 49, 0.45), transparent 70%),
+    linear-gradient(180deg, #3d0812 0%, #55101d 55%, #6a1222 100%);
+  box-shadow: 8px 0 30px rgba(61, 8, 18, 0.18);
+}
 body.body--dark .q-drawer__content.menu-lateral {
-  background: linear-gradient(180deg, #2a0a10 0%, #4a0d18 55%, #5e1424 100%);
+  background:
+    radial-gradient(420px 320px at 0% 0%, rgba(124, 26, 44, 0.5), transparent 70%),
+    linear-gradient(180deg, #1c0408 0%, #2c0710 55%, #3a0a14 100%);
+  box-shadow: 8px 0 30px rgba(0, 0, 0, 0.45);
 }
-
-.q-drawer--bordered:has(.menu-lateral) {
-  border-right: 0 !important;
-}
-
-/* marca d'água bem leve do logo, no pé do menu */
+/* marca d'água do logo no pé do menu: grande quando aberto, pequena recolhido */
 .q-drawer__content.menu-lateral {
   position: relative;
 }
-
 .q-drawer__content.menu-lateral::after {
   content: '';
   position: absolute;
@@ -441,73 +413,16 @@ body.body--dark .q-drawer__content.menu-lateral {
   filter: brightness(0) invert(1);
   opacity: 0.06;
   pointer-events: none;
+  transition:
+    width 0.18s ease,
+    height 0.18s ease;
 }
-
 .q-drawer--mini .menu-lateral::after {
   width: 44px;
   height: 44px;
 }
-
-.menu-lateral__conteudo {
-  position: relative;
-  z-index: 1;
-  display: flex;
-  flex-direction: column;
-  height: 100%;
-  padding: 10px 8px;
-}
-
-.menu-lateral__lista {
-  flex: 1;
-}
-
-.menu-lateral__item {
-  min-height: 40px;
-  margin-bottom: 2px;
-  padding: 0 10px;
-  border-radius: 8px;
-  color: rgba(255, 255, 255, 0.82);
-  font-size: 14px;
-}
-
-.menu-lateral__item:hover {
-  background: rgba(255, 255, 255, 0.08);
-  color: #fff;
-}
-
-.menu-lateral__item .q-item__section--avatar {
-  min-width: 34px;
-  color: inherit;
-}
-
-.menu-lateral__item .q-focus-helper {
-  display: none;
-}
-
-.menu-lateral__item--ativo,
-body.body--dark .menu-lateral__item--ativo {
-  background: rgba(255, 255, 255, 0.16);
-  color: #fff;
-  font-weight: 600;
-  box-shadow: inset 3px 0 0 #fff;
-}
-
-.menu-lateral__recolher {
-  color: rgba(255, 255, 255, 0.65);
-  font-size: 13px;
-  border-top: 1px solid rgba(255, 255, 255, 0.14);
-  border-radius: 0 0 8px 8px;
-  padding-top: 4px;
-}
-
-/* recolhido: só o ícone, centralizado */
-.q-drawer--mini .menu-lateral__item {
-  justify-content: center;
-  padding: 0;
-}
-
-.q-drawer--mini .menu-lateral__item .q-item__section--avatar {
-  min-width: 0;
-  padding-right: 0;
+.q-page-container > .q-page {
+  max-width: 1800px;
+  margin-inline: auto;
 }
 </style>

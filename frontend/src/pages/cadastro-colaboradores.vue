@@ -183,246 +183,20 @@
         <!-- FORMULÁRIO -->
         <!-- ================================================== -->
 
-        <q-dialog v-model="dialogAberto">
-          <q-card class="cartao-formulario">
-            <q-card-section class="row items-center q-py-sm">
-              <div class="text-h6">
-                {{ editando ? 'Editar colaborador' : 'Novo colaborador' }}
-              </div>
-              <q-space />
-              <q-btn v-close-popup flat round dense icon="close" />
-            </q-card-section>
-
-            <q-separator />
-
-            <q-card-section class="corpo-formulario q-gutter-md">
-              <q-banner v-if="erroFormulario" class="bg-red-1 text-negative" rounded dense>
-                {{ erroFormulario }}
-              </q-banner>
-
-              <q-input v-model="formulario.chapa" outlined dense label="Chapa *" />
-
-              <q-input v-model="formulario.nome" outlined dense label="Nome *" />
-
-              <q-input v-model="formulario.funcao" outlined dense label="Função" />
-
-              <div>
-                <div class="text-caption text-grey-7 q-mb-xs">Tipo de função *</div>
-                <q-btn-toggle
-                  v-model="formulario.tipo_funcao"
-                  dense
-                  no-caps
-                  toggle-color="primary"
-                  :options="[
-                    { label: 'Direto', value: 'DIRETO' },
-                    { label: 'Indireto', value: 'INDIRETO' }
-                  ]"
-                />
-              </div>
-
-              <q-input v-model="formulario.secao" outlined dense label="Seção" />
-
-              <q-input v-model="formulario.situacao" outlined dense label="Situação" />
-
-              <q-input
-                v-model="formulario.admissao"
-                outlined
-                dense
-                type="date"
-                stack-label
-                label="Admissão"
-              />
-
-              <div>
-                <div class="row items-center q-mb-xs">
-                  <div class="text-caption text-grey-7">Rateios *</div>
-                  <q-space />
-                  <q-btn
-                    flat
-                    dense
-                    no-caps
-                    size="sm"
-                    color="primary"
-                    label="Adicionar rateio"
-                    @click="formulario.rateios.push({ rateio: '', grpccusto: '' })"
-                  />
-                </div>
-
-                <div v-if="!formulario.rateios.length" class="text-caption text-negative">
-                  Informe ao menos um rateio.
-                </div>
-
-                <div
-                  v-for="(item, indice) in formulario.rateios"
-                  :key="indice"
-                  class="row q-col-gutter-sm items-center q-mb-xs"
-                >
-                  <div class="col">
-                    <q-input v-model="item.rateio" outlined dense label="Rateio" />
-                  </div>
-
-                  <div class="col">
-                    <q-input v-model="item.grpccusto" outlined dense label="Grupo de custo" />
-                  </div>
-
-                  <div class="col-auto">
-                    <q-btn
-                      flat
-                      dense
-                      round
-                      color="negative"
-                      icon="close"
-                      @click="formulario.rateios.splice(indice, 1)"
-                    />
-                  </div>
-                </div>
-
-                <div class="text-caption text-grey-6 q-mt-xs">
-                  Ao salvar, os rateios acima substituem os que o colaborador
-                  tinha, e a seção tratada e o tipo de ccusto são recalculados.
-                </div>
-              </div>
-            </q-card-section>
-
-            <q-separator />
-
-            <q-card-actions align="right" class="q-py-sm">
-              <q-btn v-close-popup flat dense label="Cancelar" />
-
-              <q-btn
-                dense
-                color="primary"
-                :label="editando ? 'Salvar' : 'Cadastrar'"
-                :loading="salvando"
-                @click="salvar"
-              />
-            </q-card-actions>
-          </q-card>
-        </q-dialog>
+        <DialogoColaborador ref="refDialogoColaborador" :tela="telaDialogoColaborador" />
 
         <!-- ================================================== -->
         <!-- EDIÇÃO EM MASSA -->
         <!-- ================================================== -->
 
-        <q-dialog v-model="dialogMassa">
-          <q-card class="cartao-formulario">
-            <q-card-section class="row items-center q-py-sm">
-              <div class="text-h6">Editar {{ selecionados.length }} colaborador(es)</div>
-              <q-space />
-              <q-btn v-close-popup flat round dense icon="close" />
-            </q-card-section>
-
-            <q-separator />
-
-            <q-card-section class="corpo-formulario q-gutter-md">
-              <q-banner dense class="bg-blue-1" rounded>
-                Só o que você preencher é alterado nos selecionados. Campo em
-                branco = mantém o que cada um já tem.
-              </q-banner>
-
-              <q-banner v-if="erroMassa" class="bg-red-1 text-negative" rounded dense>
-                {{ erroMassa }}
-              </q-banner>
-
-              <div>
-                <div class="text-caption text-grey-7 q-mb-xs">Tipo de função</div>
-                <q-btn-toggle
-                  v-model="massa.tipo_funcao"
-                  dense
-                  no-caps
-                  toggle-color="primary"
-                  :options="[
-                    { label: 'Não alterar', value: '' },
-                    { label: 'Direto', value: 'DIRETO' },
-                    { label: 'Indireto', value: 'INDIRETO' }
-                  ]"
-                />
-              </div>
-
-              <q-input v-model="massa.funcao" outlined dense label="Função" />
-
-              <q-input v-model="massa.secao" outlined dense label="Seção" />
-
-              <q-input v-model="massa.situacao" outlined dense label="Situação" />
-
-              <q-input
-                v-model="massa.admissao"
-                outlined
-                dense
-                type="date"
-                stack-label
-                label="Admissão"
-              />
-
-              <div>
-                <q-checkbox
-                  v-model="massa.substituirRateios"
-                  dense
-                  label="Substituir os rateios dos selecionados"
-                />
-
-                <template v-if="massa.substituirRateios">
-                  <div
-                    v-for="(item, indice) in massa.rateios"
-                    :key="indice"
-                    class="row q-col-gutter-sm items-center q-mt-xs"
-                  >
-                    <div class="col">
-                      <q-input v-model="item.rateio" outlined dense label="Rateio" />
-                    </div>
-
-                    <div class="col">
-                      <q-input v-model="item.grpccusto" outlined dense label="Grupo de custo" />
-                    </div>
-
-                    <div class="col-auto">
-                      <q-btn
-                        flat
-                        dense
-                        round
-                        color="negative"
-                        icon="close"
-                        :disable="massa.rateios.length === 1"
-                        @click="massa.rateios.splice(indice, 1)"
-                      />
-                    </div>
-                  </div>
-
-                  <q-btn
-                    flat
-                    dense
-                    no-caps
-                    size="sm"
-                    color="primary"
-                    label="Adicionar rateio"
-                    class="q-mt-xs"
-                    @click="massa.rateios.push({ rateio: '', grpccusto: '' })"
-                  />
-                </template>
-              </div>
-            </q-card-section>
-
-            <q-separator />
-
-            <q-card-actions align="right" class="q-py-sm">
-              <q-btn v-close-popup flat dense label="Cancelar" />
-
-              <q-btn
-                dense
-                color="primary"
-                label="Aplicar aos selecionados"
-                :loading="salvandoMassa"
-                @click="aplicarEdicaoMassa"
-              />
-            </q-card-actions>
-          </q-card>
-        </q-dialog>
+        <DialogoEdicaoEmMassa ref="refDialogoEdicaoEmMassa" :tela="telaDialogoEdicaoEmMassa" />
       </q-page>
     </q-page-container>
   </q-layout>
 </template>
 
 <script setup>
+import { semAcento } from '../utils/texto'
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 
 import CabecalhoApp from '../components/CabecalhoApp.vue'
@@ -430,6 +204,8 @@ import ImportacaoColaboradores from '../components/ImportacaoColaboradores.vue'
 import MarcaDaguaFundo from '../components/MarcaDaguaFundo.vue'
 import { PODE_GERENCIAR_COLABORADORES } from '../composables/useSessao'
 import { useConfirmacao } from '../composables/useConfirmacao'
+import DialogoColaborador from '../components/colaboradores/DialogoColaborador.vue'
+import DialogoEdicaoEmMassa from '../components/colaboradores/DialogoEdicaoEmMassa.vue'
 
 definePage({ meta: { permissao: PODE_GERENCIAR_COLABORADORES } })
 
@@ -517,6 +293,14 @@ const colunas = [
     format: dataBr
   },
   {
+    name: 'data_limite_ferias',
+    label: 'DATA LIMITE FÉRIAS',
+    field: 'data_limite_ferias',
+    align: 'left',
+    sortable: true,
+    format: dataBr
+  },
+  {
     name: 'rateios',
     label: 'RATEIOS',
     field: row => row.rateios.map(item => item.rateio).join(' / '),
@@ -526,13 +310,6 @@ const colunas = [
   { name: 'status', label: 'STATUS', field: 'alocado', align: 'center' },
   { name: 'acoes', label: '', field: 'chapa', align: 'right' }
 ]
-
-function semAcento(texto) {
-  return String(texto || '')
-    .normalize('NFD')
-    .replace(/[̀-ͯ]/g, '')
-    .toLowerCase()
-}
 
 // Várias chapas de uma vez: se tudo o que foi digitado são números separados
 // por espaço, vírgula, ponto e vírgula ou quebra de linha (ex.: colar uma
@@ -622,16 +399,6 @@ async function carregarColaboradores() {
   }
 }
 
-// ------------------------------------------------------------
-// Formulário (novo / editar)
-// ------------------------------------------------------------
-
-const dialogAberto = ref(false)
-const editando = ref(false)
-const chapaOriginal = ref('')
-const salvando = ref(false)
-const erroFormulario = ref('')
-
 const formulario = reactive({
   chapa: '',
   nome: '',
@@ -640,90 +407,9 @@ const formulario = reactive({
   secao: '',
   situacao: '',
   admissao: '',
+  data_limite_ferias: '',
   rateios: []
 })
-
-function preencher(colaborador) {
-  formulario.chapa = colaborador?.chapa || ''
-  formulario.nome = colaborador?.nome || ''
-  formulario.funcao = colaborador?.funcao || ''
-  formulario.tipo_funcao = colaborador?.tipo_funcao || 'DIRETO'
-  formulario.secao = colaborador?.secao || ''
-  formulario.situacao = colaborador?.situacao || ''
-  formulario.admissao = colaborador?.admissao || ''
-  formulario.rateios = colaborador?.rateios?.length
-    ? colaborador.rateios.map(item => ({ ...item }))
-    : [{ rateio: '', grpccusto: '' }]
-}
-
-function abrirNovo() {
-  limparAvisos()
-  erroFormulario.value = ''
-  editando.value = false
-  chapaOriginal.value = ''
-  preencher(null)
-  dialogAberto.value = true
-}
-
-function abrirEdicao(colaborador) {
-  limparAvisos()
-  erroFormulario.value = ''
-  editando.value = true
-  chapaOriginal.value = colaborador.chapa
-  preencher(colaborador)
-  dialogAberto.value = true
-}
-
-async function salvar() {
-  erroFormulario.value = ''
-
-  if (!formulario.rateios.some(item => item.rateio.trim())) {
-    erroFormulario.value = 'RATEIO não informado. Informe ao menos um rateio.'
-    return
-  }
-
-  salvando.value = true
-
-  try {
-    const corpo = {
-      chapa: formulario.chapa.trim(),
-      nome: formulario.nome.trim(),
-      funcao: formulario.funcao.trim(),
-      tipo_funcao: formulario.tipo_funcao,
-      secao: formulario.secao.trim(),
-      situacao: formulario.situacao.trim(),
-      admissao: formulario.admissao,
-      rateios: formulario.rateios
-    }
-
-    const resposta = await fetch(
-      editando.value
-        ? `/api/colaboradores/cadastro/${encodeURIComponent(chapaOriginal.value)}`
-        : '/api/colaboradores/cadastro',
-      {
-        method: editando.value ? 'PUT' : 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(corpo)
-      }
-    )
-
-    const dados = await resposta.json()
-
-    if (!resposta.ok || dados.erro) {
-      throw new Error(dados.erro || 'Não foi possível salvar o colaborador.')
-    }
-
-    dialogAberto.value = false
-    sucesso.value = editando.value
-      ? dados.mensagem || 'Colaborador atualizado.'
-      : 'Colaborador cadastrado.'
-    await carregarColaboradores()
-  } catch (e) {
-    erroFormulario.value = e.message || 'Não foi possível salvar o colaborador.'
-  } finally {
-    salvando.value = false
-  }
-}
 
 // ------------------------------------------------------------
 // Remover
@@ -821,102 +507,6 @@ function selecionarTodosFiltrados() {
   selecionados.value = [...colaboradoresFiltrados.value]
 }
 
-const dialogMassa = ref(false)
-const salvandoMassa = ref(false)
-const erroMassa = ref('')
-
-const massa = reactive({
-  tipo_funcao: '',
-  funcao: '',
-  secao: '',
-  situacao: '',
-  admissao: '',
-  substituirRateios: false,
-  rateios: [{ rateio: '', grpccusto: '' }]
-})
-
-function abrirEdicaoMassa() {
-  limparAvisos()
-  erroMassa.value = ''
-  massa.tipo_funcao = ''
-  massa.funcao = ''
-  massa.secao = ''
-  massa.situacao = ''
-  massa.admissao = ''
-  massa.substituirRateios = false
-  massa.rateios = [{ rateio: '', grpccusto: '' }]
-  dialogMassa.value = true
-}
-
-async function aplicarEdicaoMassa() {
-  erroMassa.value = ''
-
-  const corpo = {
-    chapas: selecionados.value.map(item => item.chapa),
-    tipo_funcao: massa.tipo_funcao,
-    funcao: massa.funcao.trim(),
-    secao: massa.secao.trim(),
-    situacao: massa.situacao.trim(),
-    admissao: massa.admissao
-  }
-
-  if (massa.substituirRateios) {
-    if (!massa.rateios.some(item => item.rateio.trim())) {
-      erroMassa.value = 'RATEIO não informado. Informe ao menos um rateio.'
-      return
-    }
-
-    corpo.rateios = massa.rateios
-  }
-
-  const nadaPreenchido =
-    !corpo.tipo_funcao &&
-    !corpo.funcao &&
-    !corpo.secao &&
-    !corpo.situacao &&
-    !corpo.admissao &&
-    !massa.substituirRateios
-
-  if (nadaPreenchido) {
-    erroMassa.value = 'Preencha ao menos um campo para alterar.'
-    return
-  }
-
-  const confirmado = await confirmar(
-    `Aplicar as alterações a ${corpo.chapas.length} colaborador(es)?`,
-    { titulo: 'Editar em massa', textoConfirmar: 'Aplicar', perigo: false }
-  )
-
-  if (!confirmado) {
-    return
-  }
-
-  salvandoMassa.value = true
-
-  try {
-    const resposta = await fetch('/api/colaboradores/cadastro/editar-massa', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(corpo)
-    })
-
-    const dados = await resposta.json()
-
-    if (!resposta.ok || dados.erro) {
-      throw new Error(dados.erro || 'Não foi possível atualizar os colaboradores.')
-    }
-
-    dialogMassa.value = false
-    sucesso.value = dados.mensagem
-    selecionados.value = []
-    await carregarColaboradores()
-  } catch (e) {
-    erroMassa.value = e.message || 'Não foi possível atualizar os colaboradores.'
-  } finally {
-    salvandoMassa.value = false
-  }
-}
-
 async function removerSelecionados() {
   limparAvisos()
 
@@ -973,21 +563,39 @@ async function excluirSelecionadosNoServidor(chapas, alocados, confirmarSubordin
 }
 
 onMounted(carregarColaboradores)
+
+// Cadastro de um colaborador.
+const refDialogoColaborador = ref(null)
+
+function abrirNovo(...args) {
+  return refDialogoColaborador.value.abrirNovo(...args)
+}
+
+function abrirEdicao(...args) {
+  return refDialogoColaborador.value.abrirEdicao(...args)
+}
+
+const telaDialogoColaborador = {
+  carregarColaboradores,
+  formulario,
+  limparAvisos,
+  sucesso
+}
+
+// Editar vários colaboradores de uma vez.
+const refDialogoEdicaoEmMassa = ref(null)
+
+function abrirEdicaoMassa(...args) {
+  return refDialogoEdicaoEmMassa.value.abrirEdicaoMassa(...args)
+}
+
+const telaDialogoEdicaoEmMassa = {
+  carregarColaboradores,
+  confirmar,
+  limparAvisos,
+  selecionados,
+  sucesso
+}
 </script>
 
-<style scoped>
-.barra-selecao {
-  border-bottom: 1px solid var(--q-primary);
-}
-
-.cartao-formulario {
-  width: 100%;
-  max-width: 480px;
-}
-
-/* formulário longo: rola só o miolo e deixa cabeçalho e botões à vista */
-.corpo-formulario {
-  max-height: 68vh;
-  overflow-y: auto;
-}
-</style>
+<style scoped src="../css/paginas/cadastro-colaboradores.css"></style>

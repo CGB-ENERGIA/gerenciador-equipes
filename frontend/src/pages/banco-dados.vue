@@ -607,572 +607,25 @@
       </q-page>
     </q-page-container>
 
-    <q-dialog v-model="dialogAlocacao">
-      <q-card style="min-width: 500px; max-width: 90vw">
-        <q-card-section>
-          <div class="text-h6"> Alocar colaborador </div>
-
-          <div
-            v-if="colaboradorSelecionado"
-            class="text-subtitle2 text-grey-7 q-mt-sm"
-          >
-            {{ colaboradorSelecionado.chapa }}
-            -
-            {{ colaboradorSelecionado.nome }}
-          </div>
-        </q-card-section>
-
-        <q-separator />
-
-        <q-card-section>
-          <q-select
-            v-model="colaboradorSelecionado"
-            :options="opcoesColaboradoresAlocacao"
-            label="Colaborador"
-            outlined
-            dense
-            use-input
-            clearable
-            option-label="nome"
-            input-debounce="0"
-            class="q-mb-md"
-            hint="Pesquise pelo nome ou pela CHAPA"
-            @filter="filtrarColaboradoresAlocacao"
-            @update:model-value="atualizarAfastamentoSelecionado"
-          >
-            <template #option="scope">
-              <q-item v-bind="scope.itemProps">
-                <q-item-section>
-                  <q-item-label>{{ scope.opt.nome }}</q-item-label>
-                  <q-item-label caption>
-                    CHAPA: {{ scope.opt.chapa }} |
-                    {{ scope.opt.funcao || 'Função não informada' }}
-                  </q-item-label>
-                </q-item-section>
-
-                <q-item-section side>
-                  <q-chip
-                    v-if="scope.opt.alocado"
-                    color="amber-8"
-                    text-color="white"
-                    size="sm"
-                    dense
-                  >
-                    {{ descricaoAlocacaoAtual(scope.opt.chapa) }}
-                  </q-chip>
-
-                  <q-chip
-                    v-else-if="scope.opt.afastado"
-                    color="deep-orange-7"
-                    text-color="white"
-                    size="sm"
-                    dense
-                  >
-                    {{ !veMotivo ? "Fora de operação" : scope.opt.desligado ? "Desligado" : "Afastado" }}
-                  </q-chip>
-
-                  <q-chip v-else color="positive" text-color="white" size="sm" dense>
-                    Livre
-                  </q-chip>
-                </q-item-section>
-              </q-item>
-            </template>
-          </q-select>
-
-          <q-banner
-            v-if="colaboradorSelecionado?.alocado"
-            dense
-            rounded
-            class="bg-amber-1 q-mb-md"
-          >
-            <template #avatar>
-              <q-icon name="info" color="amber-9" />
-            </template>
-            {{ descricaoAlocacaoAtual(colaboradorSelecionado.chapa) }}. Escolher outra vaga
-            move o colaborador (pede confirmação); marcar fora de operação libera a vaga dele.
-          </q-banner>
-
-          <div v-if="colaboradorSelecionado" class="row items-center q-mb-md">
-            <div class="col-auto text-caption text-grey-7 q-mr-sm">
-              Tipo de função:
-            </div>
-            <div class="col-auto">
-              <q-btn-toggle
-                v-model="tipoFuncaoSelecionada"
-                dense
-                no-caps
-                toggle-color="primary"
-                :options="[
-                  { label: 'Direto', value: 'DIRETO' },
-                  { label: 'Indireto', value: 'INDIRETO' }
-                ]"
-              />
-            </div>
-            <div class="col-auto q-ml-sm">
-              <q-btn
-                v-if="tipoFuncaoSelecionada !== tipoFuncaoOriginal"
-                flat
-                dense
-                no-caps
-                color="primary"
-                label="Salvar tipo"
-                :loading="salvandoTipoFuncao"
-                @click="salvarTipoFuncao"
-              />
-            </div>
-          </div>
-
-          <div
-            v-if="colaboradorSelecionado && descreverTipoFuncaoAlteradoPor(colaboradorSelecionado)"
-            class="text-caption text-grey-7 q-mb-md"
-          >
-            Alterado por: {{ descreverTipoFuncaoAlteradoPor(colaboradorSelecionado) }}
-          </div>
-
-          <div v-if="colaboradorSelecionado" class="caixa-observacao q-mb-md">
-            <q-icon name="sticky_note_2" size="18px" class="q-mr-sm" />
-            <div class="col">
-              <div v-if="colaboradorSelecionado.observacao">
-                {{ colaboradorSelecionado.observacao }}
-                <div
-                  v-if="descreverObservacaoPor(colaboradorSelecionado)"
-                  class="text-caption text-grey-7"
-                >
-                  por {{ descreverObservacaoPor(colaboradorSelecionado) }}
-                </div>
-              </div>
-              <div v-else class="text-grey-7">Sem observação</div>
-            </div>
-            <q-btn
-              flat
-              dense
-              no-caps
-              color="primary"
-              :label="colaboradorSelecionado.observacao ? 'Editar' : 'Adicionar observação'"
-              @click="abrirObservacao(colaboradorSelecionado)"
-            />
-          </div>
-
-          <template v-if="tipoFuncaoOriginal === 'DIRETO'">
-            <q-checkbox
-              v-model="afastadoAlocacao"
-              label="Marcar como fora de operação"
-              class="q-mb-sm"
-            />
-
-            <q-btn-toggle
-              v-if="afastadoAlocacao"
-              v-model="tipoForaOperacao"
-              dense
-              no-caps
-              unelevated
-              toggle-color="primary"
-              color="grey-3"
-              text-color="grey-8"
-              class="q-mb-md"
-              :options="[
-                { label: 'Afastado', value: 'afastamento' },
-                { label: 'Desligamento', value: 'desligamento' }
-              ]"
-            />
-
-            <template v-if="!afastadoAlocacao">
-            <div v-if="colaboradorEraAfastado && !vagaAlocacao" class="text-caption text-grey-7 q-mb-sm">
-              Sem escolher uma vaga, "Confirmar" só remove o afastamento e o colaborador volta a ficar livre.
-            </div>
-
-            <q-select
-              v-model="baseAlocacao"
-              :options="basesAlocacao"
-              label="Base"
-              outlined
-              dense
-              emit-value
-              map-options
-              clearable
-              @update:model-value="limparEquipeAlocacao"
-            />
-
-            <q-select
-              v-if="baseAlocacao"
-              v-model="equipeAlocacao"
-              :options="equipesAlocacao"
-              label="Equipe"
-              outlined
-              dense
-              emit-value
-              map-options
-              clearable
-              class="q-mt-md"
-              @update:model-value="limparVagaAlocacao"
-            />
-
-            <q-select
-              v-if="equipeAlocacao"
-              v-model="vagaAlocacao"
-              :options="vagasAlocacao"
-              label="Vaga"
-              outlined
-              dense
-              emit-value
-              map-options
-              clearable
-              class="q-mt-md"
-            />
-            </template>
-
-            <q-input
-              v-else-if="tipoForaOperacao === 'desligamento'"
-              v-model="dataDesligamento"
-              label="Data do desligamento"
-              type="date"
-              outlined
-              dense
-              stack-label
-              hint="Obrigatória para confirmar o desligamento"
-            />
-
-            <q-input
-              v-else
-              v-model="justificativaAfastamento"
-              label="Justificativa"
-              type="textarea"
-              outlined
-              dense
-              autogrow
-              hint="Obrigatória para confirmar o afastamento"
-            />
-          </template>
-        </q-card-section>
-
-        <q-card-actions align="right">
-          <q-btn flat label="Cancelar" v-close-popup />
-
-          <q-btn
-            v-if="tipoFuncaoOriginal === 'DIRETO' && afastadoAlocacao"
-            color="warning"
-            text-color="white"
-            :label="tipoForaOperacao === 'desligamento' ? 'Confirmar desligamento' : 'Confirmar afastamento'"
-            :loading="carregandoAlocacao"
-            :disable="!colaboradorSelecionado || !foraOperacaoValido"
-            @click="afastarColaborador"
-          />
-
-          <q-btn
-            v-else-if="vagaAlocacao"
-            color="primary"
-            label="Alocar"
-            :loading="carregandoAlocacao"
-            @click="alocarColaborador"
-          />
-
-          <q-btn
-            v-else-if="colaboradorEraAfastado"
-            color="primary"
-            label="Confirmar"
-            :loading="carregandoAlocacao"
-            @click="reativarColaborador"
-          />
-
-          <q-btn
-            v-else
-            color="primary"
-            label="Alocar"
-            disable
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <DialogoAlocacao ref="refDialogoAlocacao" :tela="telaDialogoAlocacao" />
 
     <!-- ================================================== -->
     <!-- OBSERVAÇÃO DO COLABORADOR -->
     <!-- ================================================== -->
 
-    <q-dialog v-model="dialogObservacao.aberto">
-      <q-card style="min-width: 420px; max-width: 90vw">
-        <q-card-section>
-          <div class="text-h6">Observação do colaborador</div>
-          <div class="text-subtitle2 text-grey-7 q-mt-sm">
-            {{ dialogObservacao.chapa }} - {{ dialogObservacao.nome }}
-          </div>
-        </q-card-section>
-
-        <q-separator />
-
-        <q-card-section>
-          <q-input
-            v-model="dialogObservacao.texto"
-            type="textarea"
-            outlined
-            dense
-            autogrow
-            autofocus
-            :maxlength="LIMITE_OBSERVACAO"
-            counter
-            label="Observação"
-            hint="Ex.: férias de 01/11 a 30/11. Não muda o status nem a vaga. Deixe vazio para apagar."
-          />
-        </q-card-section>
-
-        <q-card-actions align="right">
-          <q-btn flat label="Cancelar" v-close-popup />
-          <q-btn
-            color="primary"
-            :label="dialogObservacao.texto.trim() || !dialogObservacao.original ? 'Salvar' : 'Apagar observação'"
-            :loading="salvandoObservacao"
-            :disable="dialogObservacao.texto.trim() === dialogObservacao.original"
-            @click="salvarObservacao"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <DialogoObservacao ref="refDialogoObservacao" :tela="telaDialogoObservacao" />
 
     <!-- ================================================== -->
     <!-- EDITAR ALOCAÇÃO (TROCAR COLABORADOR) -->
     <!-- ================================================== -->
 
-    <q-dialog v-model="dialogEdicaoAlocacao">
-      <q-card style="min-width: 500px; max-width: 90vw">
-        <q-card-section>
-          <div class="text-h6">Trocar colaborador da vaga</div>
-
-          <div v-if="vagaEmEdicao" class="text-subtitle2 text-grey-7 q-mt-sm">
-            Vaga de {{ vagaEmEdicao.funcao_er }} — ocupada por
-            {{ vagaEmEdicao.colaborador?.chapa }} -
-            {{ vagaEmEdicao.colaborador?.nome }}
-          </div>
-        </q-card-section>
-
-        <q-separator />
-
-        <q-card-section>
-          <q-select
-            v-model="colaboradorNovoEdicao"
-            :options="opcoesColaboradoresAlocacao"
-            label="Novo colaborador"
-            outlined
-            dense
-            use-input
-            clearable
-            option-label="nome"
-            input-debounce="0"
-            hint="Pesquise pelo nome ou pela CHAPA"
-            @filter="filtrarColaboradoresAlocacao"
-          >
-            <template #option="scope">
-              <q-item v-bind="scope.itemProps">
-                <q-item-section>
-                  <q-item-label>{{ scope.opt.nome }}</q-item-label>
-                  <q-item-label caption>
-                    CHAPA: {{ scope.opt.chapa }} |
-                    {{ scope.opt.funcao || 'Função não informada' }}
-                  </q-item-label>
-                </q-item-section>
-
-                <q-item-section side>
-                  <q-chip
-                    v-if="scope.opt.alocado"
-                    color="amber-8"
-                    text-color="white"
-                    size="sm"
-                    dense
-                  >
-                    {{ descricaoAlocacaoAtual(scope.opt.chapa) }}
-                  </q-chip>
-
-                  <q-chip
-                    v-else-if="scope.opt.afastado"
-                    color="deep-orange-7"
-                    text-color="white"
-                    size="sm"
-                    dense
-                  >
-                    {{ !veMotivo ? "Fora de operação" : scope.opt.desligado ? "Desligado" : "Afastado" }}
-                  </q-chip>
-
-                  <q-chip v-else color="positive" text-color="white" size="sm" dense>
-                    Livre
-                  </q-chip>
-                </q-item-section>
-              </q-item>
-            </template>
-          </q-select>
-
-          <q-banner
-            v-if="colaboradorNovoEdicao?.afastado"
-            dense
-            rounded
-            class="bg-amber-1 text-amber-10 q-mt-md"
-          >
-            <template #avatar>
-              <q-icon name="warning" color="amber-10" />
-            </template>
-            Este colaborador está fora de operação
-            <template v-if="veMotivo">({{ colaboradorNovoEdicao.desligado ? 'desligamento' : (colaboradorNovoEdicao.justificativa_afastamento || 'sem justificativa') }})</template>.
-            Ao confirmar a troca, isso será retirado.
-          </q-banner>
-        </q-card-section>
-
-        <q-card-actions align="right">
-          <q-btn flat label="Cancelar" v-close-popup />
-
-          <q-btn
-            color="primary"
-            label="Trocar"
-            :loading="salvandoEdicaoAlocacao"
-            :disable="!colaboradorNovoEdicao"
-            @click="salvarEdicaoAlocacao()"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <DialogoEditarAlocacao ref="refDialogoEditarAlocacao" :tela="telaDialogoEditarAlocacao" />
 
     <!-- ================================================== -->
     <!-- FOLGUISTA EXTRA -->
     <!-- ================================================== -->
 
-    <q-dialog v-model="dialogFolguistaExtra">
-      <q-card style="min-width: 500px; max-width: 90vw">
-        <q-card-section>
-          <div class="text-h6">Adicionar Folguista Extra</div>
-
-          <div class="text-caption text-grey-7 q-mt-sm">
-            Equipe {{ equipeFolguistaExtra?.prefixo }} — não altera a quantidade
-            padrão de folguistas, só adiciona uma alocação extra sinalizada.
-          </div>
-        </q-card-section>
-
-        <q-separator />
-
-        <q-card-section>
-          <q-select
-            v-model="colaboradorExtra"
-            :options="opcoesColaboradoresAlocacao"
-            label="Colaborador"
-            outlined
-            dense
-            use-input
-            clearable
-            option-label="nome"
-            input-debounce="0"
-            class="q-mb-md"
-            hint="Pesquise pelo nome ou pela CHAPA"
-            @filter="filtrarColaboradoresAlocacao"
-          >
-            <template #option="scope">
-              <q-item v-bind="scope.itemProps">
-                <q-item-section>
-                  <q-item-label>{{ scope.opt.nome }}</q-item-label>
-                  <q-item-label caption>
-                    CHAPA: {{ scope.opt.chapa }} |
-                    {{ scope.opt.funcao || 'Função não informada' }}
-                  </q-item-label>
-                </q-item-section>
-
-                <q-item-section side>
-                  <q-chip
-                    v-if="scope.opt.alocado"
-                    color="amber-8"
-                    text-color="white"
-                    size="sm"
-                    dense
-                  >
-                    {{ descricaoAlocacaoAtual(scope.opt.chapa) }}
-                  </q-chip>
-
-                  <q-chip
-                    v-else-if="scope.opt.afastado"
-                    color="deep-orange-7"
-                    text-color="white"
-                    size="sm"
-                    dense
-                  >
-                    {{ !veMotivo ? "Fora de operação" : scope.opt.desligado ? "Desligado" : "Afastado" }}
-                  </q-chip>
-
-                  <q-chip v-else color="positive" text-color="white" size="sm" dense>
-                    Livre
-                  </q-chip>
-                </q-item-section>
-              </q-item>
-            </template>
-          </q-select>
-
-          <q-banner
-            v-if="colaboradorExtra?.afastado"
-            dense
-            rounded
-            class="bg-amber-1 text-amber-10 q-mb-md"
-          >
-            <template #avatar>
-              <q-icon name="warning" color="amber-10" />
-            </template>
-            Este colaborador está fora de operação
-            <template v-if="veMotivo">({{ colaboradorExtra.desligado ? 'desligamento' : (colaboradorExtra.justificativa_afastamento || 'sem justificativa') }})</template>.
-            Ao adicionar, isso será retirado.
-          </q-banner>
-
-          <q-select
-            v-model="funcaoExtra"
-            :options="FUNCOES_SISTEMA"
-            label="Função"
-            outlined
-            dense
-            class="q-mb-md"
-          />
-
-          <q-select
-            v-model="setorExtra"
-            :options="setoresNegocio"
-            label="Setor"
-            outlined
-            dense
-            class="q-mb-md"
-          />
-
-          <q-select
-            v-model="tipoExtra"
-            :options="opcoesTipoExtra"
-            label="Tipo de equipe"
-            outlined
-            dense
-            class="q-mb-md"
-          />
-
-          <q-select
-            v-model="coordenadorExtra"
-            :options="opcoesResponsavelExtra('coordenador')"
-            label="Coordenador"
-            outlined
-            dense
-            clearable
-            class="q-mb-md"
-            hint="Define em qual filtro de coordenador o extra aparece"
-          />
-
-          <q-select
-            v-model="supervisorExtra"
-            :options="opcoesResponsavelExtra('supervisor')"
-            label="Supervisor"
-            outlined
-            dense
-            clearable
-          />
-        </q-card-section>
-
-        <q-card-actions align="right">
-          <q-btn flat label="Cancelar" v-close-popup />
-
-          <q-btn
-            color="primary"
-            label="Adicionar"
-            :loading="salvandoFolguistaExtra"
-            :disable="!colaboradorExtra || !funcaoExtra || !setorExtra || !tipoExtra"
-            @click="salvarFolguistaExtra()"
-          />
-        </q-card-actions>
-      </q-card>
-    </q-dialog>
+    <DialogoFolguistaExtra ref="refDialogoFolguistaExtra" :tela="telaDialogoFolguistaExtra" />
 
     <!-- ================================================== -->
     <!-- CONFIRMAR TRANSFERÊNCIA (colaborador já alocado) -->
@@ -1239,203 +692,7 @@
     <!-- ALOCAÇÃO EM MASSA POR PLANILHA -->
     <!-- ================================================== -->
 
-    <q-dialog v-model="dialogPlanilhaAlocacoes" full-width>
-      <q-card style="width: 1100px; max-width: 96vw">
-        <q-card-section class="row items-center">
-          <div class="text-h6">Alocação em massa por planilha</div>
-          <q-space />
-          <q-btn v-close-popup flat round dense icon="close" />
-        </q-card-section>
-
-        <q-separator />
-
-        <q-card-section>
-          <div class="q-mb-md">
-            <q-btn
-              unelevated
-              rounded
-              no-caps
-              dense
-              color="positive"
-              label="Baixar planilha atual"
-              class="btn-exportar"
-              @click="baixarPlanilhaAlocacoes"
-            />
-          </div>
-
-          <q-file
-            v-model="arquivoPlanilhaAlocacoes"
-            label="Selecionar planilha preenchida (.xlsx)"
-            outlined
-            dense
-            accept=".xlsx"
-            @update:model-value="planoAlocacoes = null"
-          >
-          </q-file>
-
-          <div class="text-caption text-grey-7 q-mt-sm">
-            A planilha tem duas abas: <strong>Alocações</strong> (para editar) e
-            <strong>Ativos</strong> (consulta de colaboradores ativos). Na aba
-            Alocações, preencha a coluna <strong>CHAPA</strong> com quem deve
-            ocupar a vaga — deixe em branco para liberar. O sistema compara com
-            o que já está no banco e identifica sozinho novas alocações,
-            remoções e trocas. Linha sem mudança é ignorada.
-          </div>
-
-          <div class="row q-gutter-sm q-mt-md">
-            <q-btn
-              color="primary"
-              label="Analisar planilha"
-              :disable="!arquivoPlanilhaAlocacoes"
-              :loading="analisandoPlanilha"
-              @click="enviarPreviaAlocacoes"
-            />
-          </div>
-
-          <div v-if="planoAlocacoes" class="q-mt-md">
-            <div class="row q-gutter-sm q-mb-sm">
-              <q-chip color="primary" text-color="white">
-                {{ planoAlocacoes.alocar?.length || 0 }} para alocar
-              </q-chip>
-              <q-chip color="negative" text-color="white">
-                {{ planoAlocacoes.remover?.length || 0 }} para remover
-              </q-chip>
-              <q-chip color="grey-7" text-color="white">
-                {{ planoAlocacoes.ignoradas || 0 }} ignoradas
-              </q-chip>
-            </div>
-
-            <div v-if="planoAlocacoes.erros?.length" class="q-mb-sm">
-              <div class="text-subtitle2 text-negative q-mb-xs">
-                {{ planoAlocacoes.erros.length }} linha(s) com problema
-              </div>
-              <q-markup-table flat dense bordered separator="horizontal" class="tabela-detalhe">
-                <thead>
-                  <tr>
-                    <th class="text-left col-ordenavel" @click="ordenarErrosAlocacoes('linha')">
-                      Linha
-                      <q-icon
-                        v-if="ordenacaoErrosAlocacoes.coluna === 'linha'"
-                        :name="ordenacaoErrosAlocacoes.direcao === 'asc' ? 'arrow_upward' : 'arrow_downward'"
-                        size="14px"
-                        class="q-ml-xs"
-                      />
-                    </th>
-                    <th class="text-left col-ordenavel" @click="ordenarErrosAlocacoes('equipe')">
-                      Equipe
-                      <q-icon
-                        v-if="ordenacaoErrosAlocacoes.coluna === 'equipe'"
-                        :name="ordenacaoErrosAlocacoes.direcao === 'asc' ? 'arrow_upward' : 'arrow_downward'"
-                        size="14px"
-                        class="q-ml-xs"
-                      />
-                    </th>
-                    <th class="text-left col-ordenavel" @click="ordenarErrosAlocacoes('erro')">
-                      Erro
-                      <q-icon
-                        v-if="ordenacaoErrosAlocacoes.coluna === 'erro'"
-                        :name="ordenacaoErrosAlocacoes.direcao === 'asc' ? 'arrow_upward' : 'arrow_downward'"
-                        size="14px"
-                        class="q-ml-xs"
-                      />
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="(item, indice) in errosAlocacoesOrdenados" :key="indice">
-                    <td>{{ item.linha }}</td>
-                    <td>{{ item.equipe }}</td>
-                    <td class="text-negative">{{ item.erro }}</td>
-                  </tr>
-                </tbody>
-              </q-markup-table>
-            </div>
-
-            <q-banner
-              v-if="planoAlocacoes.alocar?.some(item => item.afastado)"
-              dense
-              rounded
-              class="bg-amber-1 text-amber-10 q-mb-sm"
-            >
-              <template #avatar>
-                <q-icon name="warning" color="amber-10" />
-              </template>
-              Ao aplicar, será retirado o status de fora de operação de:
-              {{ planoAlocacoes.alocar.filter(item => item.afastado).map(item => item.nome).join(', ') }}.
-            </q-banner>
-
-            <div v-if="conflitosPendentes.length" class="q-mb-sm">
-              <div class="text-subtitle2 text-orange-9 q-mb-xs">
-                Colaborador já alocado em outra equipe — confirme a transferência
-              </div>
-              <q-markup-table flat dense bordered separator="horizontal" class="tabela-detalhe">
-                <thead>
-                  <tr>
-                    <th class="text-left col-ordenavel" @click="ordenarConflitosAlocacoes('chapa')">
-                      Chapa
-                      <q-icon
-                        v-if="ordenacaoConflitosAlocacoes.coluna === 'chapa'"
-                        :name="ordenacaoConflitosAlocacoes.direcao === 'asc' ? 'arrow_upward' : 'arrow_downward'"
-                        size="14px"
-                        class="q-ml-xs"
-                      />
-                    </th>
-                    <th class="text-left col-ordenavel" @click="ordenarConflitosAlocacoes('nome')">
-                      Nome
-                      <q-icon
-                        v-if="ordenacaoConflitosAlocacoes.coluna === 'nome'"
-                        :name="ordenacaoConflitosAlocacoes.direcao === 'asc' ? 'arrow_upward' : 'arrow_downward'"
-                        size="14px"
-                        class="q-ml-xs"
-                      />
-                    </th>
-                    <th class="text-left col-ordenavel" @click="ordenarConflitosAlocacoes('equipe_atual')">
-                      Equipe atual
-                      <q-icon
-                        v-if="ordenacaoConflitosAlocacoes.coluna === 'equipe_atual'"
-                        :name="ordenacaoConflitosAlocacoes.direcao === 'asc' ? 'arrow_upward' : 'arrow_downward'"
-                        size="14px"
-                        class="q-ml-xs"
-                      />
-                    </th>
-                    <th class="text-left">Confirmar</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  <tr v-for="item in conflitosPendentesOrdenados" :key="item.chapa">
-                    <td>{{ item.chapa }}</td>
-                    <td>{{ item.nome }}</td>
-                    <td>
-                      {{ item.alocacao_atual?.equipe || '?' }}
-                      <span v-if="item.alocacao_atual?.tipo_equipe">
-                        , {{ item.alocacao_atual.tipo_equipe }}
-                      </span>
-                    </td>
-                    <td>
-                      <q-checkbox
-                        :model-value="conflitosConfirmados.has(item.chapa)"
-                        @update:model-value="alternarConflito(item.chapa)"
-                      />
-                    </td>
-                  </tr>
-                </tbody>
-              </q-markup-table>
-            </div>
-
-            <q-btn
-              color="positive"
-              label="Aplicar mudanças"
-              :disable="
-                !!planoAlocacoes.erros?.length ||
-                conflitosPendentes.some(item => !conflitosConfirmados.has(item.chapa))
-              "
-              :loading="aplicandoPlanilha"
-              @click="aplicarPlanilhaAlocacoes"
-            />
-          </div>
-        </q-card-section>
-      </q-card>
-    </q-dialog>
+    <DialogoPlanilhaAlocacoes ref="refDialogoPlanilhaAlocacoes" :tela="telaDialogoPlanilhaAlocacoes" />
   </q-layout>
 </template>
 
@@ -1456,13 +713,11 @@ import { useConfirmacao } from '../composables/useConfirmacao'
 import {
   descreverAfastadoPor,
   descreverObservacaoPor,
-  descreverTipoFuncaoAlteradoPor,
   ehEquipeFolguista,
   equipeCombinaComResponsavel,
   equipeCombinaComSetor,
   equipeCombinaComTipo,
   equipesParaOpcoes,
-  FUNCOES_SISTEMA,
   manterSelecionadas,
   normalizarSelecaoBases,
   OPCAO_TODAS_BASES,
@@ -1481,8 +736,11 @@ import {
   posicaoDaPessoaNaBusca,
   posicaoNaBusca
 } from '../utils/busca'
-import { criarOrdenacaoTabela, ordenarLista } from '../utils/ordenacaoTabela'
-
+import DialogoPlanilhaAlocacoes from '../components/banco-dados/DialogoPlanilhaAlocacoes.vue'
+import DialogoObservacao from '../components/banco-dados/DialogoObservacao.vue'
+import DialogoEditarAlocacao from '../components/banco-dados/DialogoEditarAlocacao.vue'
+import DialogoFolguistaExtra from '../components/banco-dados/DialogoFolguistaExtra.vue'
+import DialogoAlocacao from '../components/banco-dados/DialogoAlocacao.vue'
 definePage({ meta: { permissao: PODE_VER_EQUIPES } })
 
 const {
@@ -1502,9 +760,11 @@ const veMotivo = computed(() => Boolean(usuario.value?.ve_motivo))
 // quem está livre.
 const souAdministrador = computed(() => Boolean(usuario.value?.ignora_vinculos))
 
-// Perfil Indireto lê tudo e não altera a operação: sem os botões de alocar,
-// trocar, remover, observação e fora de operação (o servidor também barra).
-const somenteLeitura = computed(() => Boolean(usuario.value?.le_tudo))
+// Perfil Indireto e nível Visualizador não alteram a operação: sem os botões de
+// alocar, trocar, remover, observação e fora de operação (o servidor também barra).
+const somenteLeitura = computed(() =>
+  Boolean(usuario.value?.le_tudo || usuario.value?.somente_leitura)
+)
 const { confirmar } = useConfirmacao()
 
 // Sem a permissão remover_alocacao, a única vaga que dá pra remover é o
@@ -1649,24 +909,14 @@ function cancelarTransferenciaPendente() {
 const opcoesAlocacao = ref({})
 const colaboradorSelecionado = ref(null)
 const dialogAlocacao = ref(false)
-const carregandoAlocacao = ref(false)
 const removendoComposicaoId = ref(null)
 
-const baseAlocacao = ref(null)
-const equipeAlocacao = ref(null)
-const vagaAlocacao = ref(null)
 const afastadoAlocacao = ref(false)
 const justificativaAfastamento = ref('')
 // "fora de operação": afastamento (pede justificativa) ou desligamento (pede data)
 const tipoForaOperacao = ref('afastamento')
 const dataDesligamento = ref('')
 const colaboradorEraAfastado = ref(false)
-
-const foraOperacaoValido = computed(() =>
-  tipoForaOperacao.value === 'desligamento'
-    ? Boolean(dataDesligamento.value)
-    : Boolean(justificativaAfastamento.value.trim())
-)
 
 function formatarDataDesligamento(iso) {
   const [ano, mes, dia] = String(iso || '').split('-')
@@ -1684,145 +934,7 @@ function carregarForaOperacao(colaborador) {
 
 const tipoFuncaoSelecionada = ref('DIRETO')
 const tipoFuncaoOriginal = ref('DIRETO')
-const salvandoTipoFuncao = ref(false)
-
-// Observação livre do colaborador (ex.: férias) — não muda status nem vaga
-const LIMITE_OBSERVACAO = 500
-const dialogObservacao = ref({ aberto: false, chapa: '', nome: '', texto: '', original: '' })
-const salvandoObservacao = ref(false)
-
-// Editar alocação (trocar colaborador de uma vaga ocupada)
-const dialogEdicaoAlocacao = ref(false)
-const vagaEmEdicao = ref(null)
-const colaboradorNovoEdicao = ref(null)
-const salvandoEdicaoAlocacao = ref(false)
-
-// Folguista Extra
-const dialogFolguistaExtra = ref(false)
-const equipeFolguistaExtra = ref(null)
-const colaboradorExtra = ref(null)
-const funcaoExtra = ref('')
-const setorExtra = ref(null)
-const salvandoFolguistaExtra = ref(false)
-const tipoExtra = ref(null)
-const coordenadorExtra = ref(null)
-const supervisorExtra = ref(null)
 const setoresNegocio = ref([])
-
-// Alocação em massa por planilha
-const dialogPlanilhaAlocacoes = ref(false)
-const arquivoPlanilhaAlocacoes = ref(null)
-const analisandoPlanilha = ref(false)
-const aplicandoPlanilha = ref(false)
-const planoAlocacoes = ref(null)
-const conflitosConfirmados = ref(new Set())
-
-const conflitosPendentes = computed(() =>
-  (planoAlocacoes.value?.alocar || []).filter(item => item.conflito)
-)
-
-// ------------------------------------------------------------
-// Ordenação das tabelas de "Alocação em massa" (clique no cabeçalho)
-// ------------------------------------------------------------
-
-const {
-  estado: ordenacaoErrosAlocacoes,
-  ordenarPor: ordenarErrosAlocacoes,
-  resetar: resetarOrdenacaoErrosAlocacoes
-} = criarOrdenacaoTabela()
-
-const {
-  estado: ordenacaoConflitosAlocacoes,
-  ordenarPor: ordenarConflitosAlocacoes,
-  resetar: resetarOrdenacaoConflitosAlocacoes
-} = criarOrdenacaoTabela()
-
-function resetarOrdenacaoAlocacoes() {
-  resetarOrdenacaoErrosAlocacoes()
-  resetarOrdenacaoConflitosAlocacoes()
-}
-
-const errosAlocacoesOrdenados = computed(() => {
-  const extratores = {
-    linha: item => item.linha,
-    equipe: item => item.equipe,
-    erro: item => item.erro
-  }
-  const extrair = extratores[ordenacaoErrosAlocacoes.coluna]
-  const lista = planoAlocacoes.value?.erros || []
-  return extrair ? ordenarLista(lista, extrair, ordenacaoErrosAlocacoes) : lista
-})
-
-const conflitosPendentesOrdenados = computed(() => {
-  const extratores = {
-    chapa: item => item.chapa,
-    nome: item => item.nome,
-    equipe_atual: item => item.alocacao_atual?.equipe
-  }
-  const extrair = extratores[ordenacaoConflitosAlocacoes.coluna]
-  return extrair
-    ? ordenarLista(conflitosPendentes.value, extrair, ordenacaoConflitosAlocacoes)
-    : conflitosPendentes.value
-})
-
-const basesAlocacao = computed(() => {
-  return Object.keys(opcoesAlocacao.value)
-    .sort((a, b) => a.localeCompare(b, 'pt-BR'))
-    .map(base => ({
-      label: base,
-      value: base
-    }))
-})
-
-const equipesAlocacao = computed(() => {
-  if (!baseAlocacao.value) {
-    return []
-  }
-
-  return (opcoesAlocacao.value[baseAlocacao.value] || [])
-    .map(equipe => ({
-      label: equipe.prefixo || 'Equipe sem prefixo',
-      value: equipe.id
-    }))
-    .sort((a, b) => a.label.localeCompare(b.label, 'pt-BR'))
-})
-
-const vagasAlocacao = computed(() => {
-  if (!baseAlocacao.value || !equipeAlocacao.value) {
-    return []
-  }
-
-  const idEquipe = String(equipeAlocacao.value)
-  const equipeDasOpcoes = (opcoesAlocacao.value[baseAlocacao.value] || []).find(
-    item => String(item.id) === idEquipe
-  )
-  // As opções de alocação são carregadas uma vez; a tela, porém, muda a cada
-  // remoção ou afastamento. Sem olhar também a equipe da tela, uma vaga que
-  // acabou de ficar livre não estava na lista e o campo mostrava o número dela.
-  const equipeDaTela = equipes.value.find(item => String(item.id) === idEquipe)
-  const ocupadasNaTela = new Set(
-    (equipeDaTela?.vagas || []).filter(vaga => vaga.ocupada).map(vaga => vaga.id)
-  )
-
-  const rotulo = (funcao, estrutura) =>
-    [funcao, estrutura].filter(Boolean).join(' | ') || 'Função não informada'
-
-  const porId = new Map()
-
-  for (const vaga of equipeDasOpcoes?.vagas || []) {
-    if (!ocupadasNaTela.has(vaga.id)) {
-      porId.set(vaga.id, { label: rotulo(vaga.funcao_er, vaga.estrutura), value: vaga.id })
-    }
-  }
-
-  for (const vaga of equipeDaTela?.vagas || []) {
-    if (!vaga.ocupada && !porId.has(vaga.id)) {
-      porId.set(vaga.id, { label: rotulo(vaga.funcao_er, vaga.tipo), value: vaga.id })
-    }
-  }
-
-  return [...porId.values()]
-})
 
 // ============================================================
 // BASES
@@ -2446,274 +1558,10 @@ function selecionarColaborador(colaborador) {
   dialogAlocacao.value = true
 }
 
-function abrirAlocacaoParaVaga(equipe, vaga) {
-  colaboradorSelecionado.value = null
-  baseAlocacao.value = equipe.base
-  equipeAlocacao.value = equipe.id
-  vagaAlocacao.value = vaga.id
-  chapaExcluidaAlocacao.value = ''
-  opcoesColaboradoresAlocacao.value = opcoesColaboradoresParaFiltro()
-  carregarForaOperacao(null)
-  tipoFuncaoSelecionada.value = 'DIRETO'
-  tipoFuncaoOriginal.value = 'DIRETO'
-  dialogAlocacao.value = true
-}
-
 function filtrarColaboradoresAlocacao(valor, atualizar) {
   atualizar(() => {
     opcoesColaboradoresAlocacao.value = opcoesColaboradoresParaFiltro(valor)
   })
-}
-
-function atualizarAfastamentoSelecionado(colaborador) {
-  carregarForaOperacao(colaborador)
-  tipoFuncaoSelecionada.value = colaborador?.tipo_funcao === 'INDIRETO' ? 'INDIRETO' : 'DIRETO'
-  tipoFuncaoOriginal.value = tipoFuncaoSelecionada.value
-}
-
-function limparEquipeAlocacao() {
-  equipeAlocacao.value = null
-  vagaAlocacao.value = null
-}
-
-function limparVagaAlocacao() {
-  vagaAlocacao.value = null
-}
-
-// ============================================================
-// EDITAR ALOCAÇÃO (TROCAR COLABORADOR)
-// ============================================================
-
-function abrirEdicaoAlocacao(vaga) {
-  vagaEmEdicao.value = vaga
-  colaboradorNovoEdicao.value = null
-  chapaExcluidaAlocacao.value = vaga.colaborador?.chapa || ''
-  opcoesColaboradoresAlocacao.value = opcoesColaboradoresParaFiltro()
-  dialogEdicaoAlocacao.value = true
-}
-
-async function salvarEdicaoAlocacao(confirmarTransferencia = false) {
-  if (!vagaEmEdicao.value || !colaboradorNovoEdicao.value) {
-    return
-  }
-
-  salvandoEdicaoAlocacao.value = true
-
-  try {
-    const resposta = await fetch('/api/equipes/editar-alocacao', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        composicao_id: vagaEmEdicao.value.id,
-        chapa: colaboradorNovoEdicao.value.chapa,
-        confirmar_transferencia: confirmarTransferencia
-      })
-    })
-
-    const dados = await resposta.json()
-
-    if (resposta.status === 409 && dados.conflito) {
-      abrirConfirmacaoTransferencia({
-        mensagem: dados.mensagem,
-        alocacaoAtual: dados.alocacao_atual,
-        aoConfirmar: () => salvarEdicaoAlocacao(true)
-      })
-      return
-    }
-
-    if (!resposta.ok || dados.erro) {
-      throw new Error(dados.erro || 'Erro ao trocar o colaborador.')
-    }
-
-    const composicaoId = vagaEmEdicao.value.id
-
-    dialogEdicaoAlocacao.value = false
-    vagaEmEdicao.value = null
-    colaboradorNovoEdicao.value = null
-
-    // igual à alocação: mostra a troca na hora e relê o banco em seguida,
-    // sem desmontar a tela (quem saiu volta a ficar livre dentro do
-    // atualizarEstadoAposAlocacao)
-    atualizarEstadoAposAlocacao(composicaoId, dados.colaborador)
-    await carregarDados()
-  } catch (e) {
-    erro.value = e.message || 'Erro ao trocar o colaborador.'
-  } finally {
-    salvandoEdicaoAlocacao.value = false
-  }
-}
-
-// ============================================================
-// FOLGUISTA EXTRA
-// ============================================================
-
-function abrirFolguistaExtra(equipe) {
-  equipeFolguistaExtra.value = equipe
-  colaboradorExtra.value = null
-  funcaoExtra.value = ''
-  setorExtra.value = null
-  tipoExtra.value = null
-  coordenadorExtra.value = null
-  supervisorExtra.value = null
-  chapaExcluidaAlocacao.value = ''
-  opcoesColaboradoresAlocacao.value = opcoesColaboradoresParaFiltro()
-  dialogFolguistaExtra.value = true
-}
-
-function opcoesResponsavelExtra(campo) {
-  return opcoesResponsavelFiltro(equipes.value, campo, '')
-    .map(opcao => opcao.value)
-    .filter(valor => valor && valor !== RESPONSAVEL_TODOS)
-}
-
-// disciplinas existentes nas equipes carregadas (a equipe Folguista mistura tipos)
-const opcoesTipoExtra = computed(() =>
-  opcoesTipoFiltro(equipes.value)
-    .map(opcao => opcao.value)
-    .filter(valor => valor !== TIPO_TODOS && valor !== TIPO_FOLGUISTA)
-)
-
-async function salvarFolguistaExtra(confirmarTransferencia = false) {
-  if (!equipeFolguistaExtra.value || !colaboradorExtra.value || !funcaoExtra.value || !setorExtra.value || !tipoExtra.value) {
-    return
-  }
-
-  salvandoFolguistaExtra.value = true
-
-  try {
-    const resposta = await fetch(
-      `/api/equipes/${equipeFolguistaExtra.value.id}/folguista-extra`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          funcao_er: funcaoExtra.value,
-          chapa: colaboradorExtra.value.chapa,
-          setor: setorExtra.value,
-          tipo: tipoExtra.value,
-          coordenador: coordenadorExtra.value || '',
-          supervisor: supervisorExtra.value || '',
-          confirmar_transferencia: confirmarTransferencia
-        })
-      }
-    )
-
-    const dados = await resposta.json()
-
-    if (resposta.status === 409 && dados.conflito) {
-      abrirConfirmacaoTransferencia({
-        mensagem: dados.mensagem,
-        alocacaoAtual: dados.alocacao_atual,
-        aoConfirmar: () => salvarFolguistaExtra(true)
-      })
-      return
-    }
-
-    if (!resposta.ok || dados.erro) {
-      throw new Error(dados.erro || 'Erro ao adicionar Folguista Extra.')
-    }
-
-    dialogFolguistaExtra.value = false
-    await carregarDados()
-  } catch (e) {
-    erro.value = e.message || 'Erro ao adicionar Folguista Extra.'
-  } finally {
-    salvandoFolguistaExtra.value = false
-  }
-}
-
-// ============================================================
-// ALOCAÇÃO EM MASSA POR PLANILHA
-// ============================================================
-
-function abrirPlanilhaAlocacoes() {
-  arquivoPlanilhaAlocacoes.value = null
-  planoAlocacoes.value = null
-  conflitosConfirmados.value = new Set()
-  dialogPlanilhaAlocacoes.value = true
-}
-
-function baixarPlanilhaAlocacoes() {
-  window.location.href = '/api/alocacoes/planilha'
-}
-
-function alternarConflito(chapa) {
-  const novo = new Set(conflitosConfirmados.value)
-  if (novo.has(chapa)) {
-    novo.delete(chapa)
-  } else {
-    novo.add(chapa)
-  }
-  conflitosConfirmados.value = novo
-}
-
-async function enviarPreviaAlocacoes() {
-  if (!arquivoPlanilhaAlocacoes.value) {
-    return
-  }
-
-  analisandoPlanilha.value = true
-  erro.value = ''
-
-  try {
-    const formData = new FormData()
-    formData.append('arquivo', arquivoPlanilhaAlocacoes.value)
-
-    const resposta = await fetch('/api/alocacoes/planilha/previa', {
-      method: 'POST',
-      body: formData
-    })
-
-    const dados = await resposta.json()
-
-    if (!resposta.ok || (dados.erro && !dados.alocar)) {
-      throw new Error(dados.erro || 'Erro ao analisar a planilha.')
-    }
-
-    planoAlocacoes.value = dados
-    conflitosConfirmados.value = new Set()
-    resetarOrdenacaoAlocacoes()
-  } catch (e) {
-    erro.value = e.message || 'Erro ao analisar a planilha.'
-  } finally {
-    analisandoPlanilha.value = false
-  }
-}
-
-async function aplicarPlanilhaAlocacoes() {
-  if (!arquivoPlanilhaAlocacoes.value || !planoAlocacoes.value) {
-    return
-  }
-
-  aplicandoPlanilha.value = true
-  erro.value = ''
-
-  try {
-    const formData = new FormData()
-    formData.append('arquivo', arquivoPlanilhaAlocacoes.value)
-    for (const chapa of conflitosConfirmados.value) {
-      formData.append('confirmar_conflitos', chapa)
-    }
-
-    const resposta = await fetch('/api/alocacoes/planilha/aplicar', {
-      method: 'POST',
-      body: formData
-    })
-
-    const dados = await resposta.json()
-
-    if (!resposta.ok || dados.erro) {
-      planoAlocacoes.value = dados.plano || planoAlocacoes.value
-      throw new Error(dados.erro || 'Erro ao aplicar a planilha.')
-    }
-
-    dialogPlanilhaAlocacoes.value = false
-    await carregarDados()
-  } catch (e) {
-    erro.value = e.message || 'Erro ao aplicar a planilha.'
-  } finally {
-    aplicandoPlanilha.value = false
-  }
 }
 
 async function carregarSetoresNegocio() {
@@ -2835,246 +1683,6 @@ function atualizarEstadoAposRemocao(chapa, composicaoId) {
   }
 }
 
-
-async function alocarColaborador(confirmarTransferencia = false) {
-  if (!colaboradorSelecionado.value || !vagaAlocacao.value) {
-    return
-  }
-
-  carregandoAlocacao.value = true
-  const composicaoId = vagaAlocacao.value
-
-  try {
-    const resposta = await fetch('/api/equipes/alocar', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        composicao_id: vagaAlocacao.value,
-        chapa: colaboradorSelecionado.value.chapa,
-        confirmar_transferencia: confirmarTransferencia
-      })
-    })
-
-    const dados = await resposta.json()
-
-    if (resposta.status === 409 && dados.conflito) {
-      abrirConfirmacaoTransferencia({
-        mensagem: dados.mensagem || 'Este colaborador já está alocado em outra equipe.',
-        alocacaoAtual: dados.alocacao_atual,
-        aoConfirmar: () => alocarColaborador(true)
-      })
-      return
-    }
-
-    if (!resposta.ok || dados.erro) {
-      throw new Error(dados.erro || 'Erro ao alocar colaborador.')
-    }
-
-    dialogAlocacao.value = false
-    colaboradorSelecionado.value = null
-    baseAlocacao.value = null
-    equipeAlocacao.value = null
-    vagaAlocacao.value = null
-    afastadoAlocacao.value = false
-    justificativaAfastamento.value = ''
-    colaboradorEraAfastado.value = false
-    tipoFuncaoSelecionada.value = 'DIRETO'
-    tipoFuncaoOriginal.value = 'DIRETO'
-
-    // reflete na hora e só depois relê o banco: a tela não some, a rolagem
-    // fica onde está e a equipe aberta continua aberta. A rebusca ainda
-    // acontece (é ela que traz o que outras pessoas mudaram enquanto isso).
-    atualizarEstadoAposAlocacao(composicaoId, dados.colaborador)
-    await carregarDados()
-  } catch (e) {
-    erro.value = e.message || 'Erro ao alocar colaborador.'
-  } finally {
-    carregandoAlocacao.value = false
-  }
-}
-
-async function salvarTipoFuncao() {
-  if (!colaboradorSelecionado.value || tipoFuncaoSelecionada.value === tipoFuncaoOriginal.value) {
-    return
-  }
-
-  salvandoTipoFuncao.value = true
-
-  try {
-    const resposta = await fetch('/api/colaboradores/tipo-funcao', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        chapa: colaboradorSelecionado.value.chapa,
-        tipo_funcao: tipoFuncaoSelecionada.value
-      })
-    })
-
-    const dados = await resposta.json()
-
-    if (!resposta.ok || dados.erro) {
-      throw new Error(dados.erro || 'Erro ao atualizar o tipo de função.')
-    }
-
-    tipoFuncaoOriginal.value = tipoFuncaoSelecionada.value
-    colaboradorSelecionado.value = {
-      ...colaboradorSelecionado.value,
-      tipo_funcao: dados.colaborador.tipo_funcao,
-      alocado: dados.colaborador.alocado
-    }
-
-    // virou indireto: o diálogo de alocar/afastar deixa de fazer sentido
-    // pra essa pessoa (se estava numa vaga, o backend libera a vaga)
-    if (dados.colaborador.tipo_funcao === 'INDIRETO') {
-      dialogAlocacao.value = false
-    }
-
-    await carregarDados()
-  } catch (e) {
-    erro.value = e.message || 'Erro ao atualizar o tipo de função.'
-  } finally {
-    salvandoTipoFuncao.value = false
-  }
-}
-
-function abrirObservacao(colaborador) {
-  if (!colaborador) {
-    return
-  }
-  dialogObservacao.value = {
-    aberto: true,
-    chapa: colaborador.chapa,
-    nome: colaborador.nome,
-    texto: colaborador.observacao || '',
-    original: colaborador.observacao || ''
-  }
-}
-
-async function salvarObservacao() {
-  const { chapa, texto } = dialogObservacao.value
-  salvandoObservacao.value = true
-
-  try {
-    const resposta = await fetch('/api/colaboradores/observacao', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ chapa, observacao: (texto || '').trim() })
-    })
-
-    const dados = await resposta.json()
-
-    if (!resposta.ok || dados.erro) {
-      throw new Error(dados.erro || 'Erro ao salvar a observação.')
-    }
-
-    dialogObservacao.value.aberto = false
-    if (colaboradorSelecionado.value?.chapa === chapa) {
-      colaboradorSelecionado.value = { ...colaboradorSelecionado.value, ...dados.colaborador }
-    }
-
-    await carregarDados()
-  } catch (e) {
-    erro.value = e.message || 'Erro ao salvar a observação.'
-  } finally {
-    salvandoObservacao.value = false
-  }
-}
-
-async function afastarColaborador() {
-  if (!colaboradorSelecionado.value || !foraOperacaoValido.value) {
-    return
-  }
-
-  const desligamento = tipoForaOperacao.value === 'desligamento'
-  carregandoAlocacao.value = true
-
-  try {
-    const resposta = await fetch('/api/colaboradores/afastar', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        chapa: colaboradorSelecionado.value.chapa,
-        tipo: desligamento ? 'desligamento' : 'afastamento',
-        justificativa: desligamento ? '' : justificativaAfastamento.value.trim(),
-        data_desligamento: desligamento ? dataDesligamento.value : ''
-      })
-    })
-
-    const dados = await resposta.json()
-
-    if (!resposta.ok || dados.erro) {
-      throw new Error(dados.erro || 'Erro ao registrar o colaborador fora de operação.')
-    }
-
-    dialogAlocacao.value = false
-    colaboradorSelecionado.value = null
-    baseAlocacao.value = null
-    equipeAlocacao.value = null
-    vagaAlocacao.value = null
-    afastadoAlocacao.value = false
-    justificativaAfastamento.value = ''
-    colaboradorEraAfastado.value = false
-    tipoFuncaoSelecionada.value = 'DIRETO'
-    tipoFuncaoOriginal.value = 'DIRETO'
-
-    await carregarDados()
-  } catch (e) {
-    erro.value = e.message || 'Erro ao registrar o colaborador fora de operação.'
-  } finally {
-    carregandoAlocacao.value = false
-  }
-}
-
-async function reativarColaborador() {
-  if (!colaboradorSelecionado.value) {
-    return
-  }
-
-  carregandoAlocacao.value = true
-
-  try {
-    const resposta = await fetch('/api/colaboradores/reativar', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({
-        chapa: colaboradorSelecionado.value.chapa
-      })
-    })
-
-    const dados = await resposta.json()
-
-    if (!resposta.ok || dados.erro) {
-      throw new Error(dados.erro || 'Erro ao remover o afastamento.')
-    }
-
-    dialogAlocacao.value = false
-    colaboradorSelecionado.value = null
-    baseAlocacao.value = null
-    equipeAlocacao.value = null
-    vagaAlocacao.value = null
-    afastadoAlocacao.value = false
-    justificativaAfastamento.value = ''
-    colaboradorEraAfastado.value = false
-    tipoFuncaoSelecionada.value = 'DIRETO'
-    tipoFuncaoOriginal.value = 'DIRETO'
-
-    await carregarDados()
-  } catch (e) {
-    erro.value = e.message || 'Erro ao remover o afastamento.'
-  } finally {
-    carregandoAlocacao.value = false
-  }
-}
 
 async function removerColaborador(composicaoId) {
   if (!await confirmar('Deseja realmente remover este colaborador da equipe?')) {
@@ -3261,181 +1869,105 @@ watch(
   },
   { deep: true }
 )
+
+// Alocação em massa por planilha.
+const refDialogoPlanilhaAlocacoes = ref(null)
+
+function abrirPlanilhaAlocacoes(...args) {
+  return refDialogoPlanilhaAlocacoes.value.abrirPlanilhaAlocacoes(...args)
+}
+
+const telaDialogoPlanilhaAlocacoes = {
+  carregarDados,
+  erro
+}
+
+// Observação do colaborador.
+const refDialogoObservacao = ref(null)
+
+function abrirObservacao(...args) {
+  return refDialogoObservacao.value.abrirObservacao(...args)
+}
+
+const telaDialogoObservacao = {
+  carregarDados,
+  colaboradorSelecionado,
+  erro
+}
+
+// Trocar o colaborador de uma vaga ocupada.
+const refDialogoEditarAlocacao = ref(null)
+
+function abrirEdicaoAlocacao(...args) {
+  return refDialogoEditarAlocacao.value.abrirEdicaoAlocacao(...args)
+}
+
+const telaDialogoEditarAlocacao = {
+  abrirConfirmacaoTransferencia,
+  atualizarEstadoAposAlocacao,
+  carregarDados,
+  chapaExcluidaAlocacao,
+  descricaoAlocacaoAtual,
+  erro,
+  filtrarColaboradoresAlocacao,
+  opcoesColaboradoresAlocacao,
+  opcoesColaboradoresParaFiltro,
+  veMotivo
+}
+
+// Adicionar folguista extra.
+const refDialogoFolguistaExtra = ref(null)
+
+function abrirFolguistaExtra(...args) {
+  return refDialogoFolguistaExtra.value.abrirFolguistaExtra(...args)
+}
+
+const telaDialogoFolguistaExtra = {
+  abrirConfirmacaoTransferencia,
+  carregarDados,
+  chapaExcluidaAlocacao,
+  descricaoAlocacaoAtual,
+  equipes,
+  erro,
+  filtrarColaboradoresAlocacao,
+  opcoesColaboradoresAlocacao,
+  opcoesColaboradoresParaFiltro,
+  setoresNegocio,
+  veMotivo
+}
+
+// Alocar um colaborador na vaga.
+const refDialogoAlocacao = ref(null)
+
+function abrirAlocacaoParaVaga(...args) {
+  return refDialogoAlocacao.value.abrirAlocacaoParaVaga(...args)
+}
+
+const telaDialogoAlocacao = {
+  abrirConfirmacaoTransferencia,
+  abrirObservacao,
+  afastadoAlocacao,
+  atualizarEstadoAposAlocacao,
+  carregarDados,
+  carregarForaOperacao,
+  chapaExcluidaAlocacao,
+  colaboradorEraAfastado,
+  colaboradorSelecionado,
+  dataDesligamento,
+  descricaoAlocacaoAtual,
+  dialogAlocacao,
+  equipes,
+  erro,
+  filtrarColaboradoresAlocacao,
+  justificativaAfastamento,
+  opcoesAlocacao,
+  opcoesColaboradoresAlocacao,
+  opcoesColaboradoresParaFiltro,
+  tipoForaOperacao,
+  tipoFuncaoOriginal,
+  tipoFuncaoSelecionada,
+  veMotivo
+}
 </script>
 
-<style scoped>
-.busca-topo {
-  min-width: 220px;
-}
-
-.contagens-topo {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  gap: 4px;
-  margin-left: auto;
-}
-
-.contagens-topo .q-chip {
-  margin: 0;
-}
-
-/* situação dos colaboradores: 4 partes iguais numa linha, número em cima */
-.segmentado-situacao {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  border: 1px solid var(--linha);
-  border-radius: 10px;
-  overflow: hidden;
-  background: var(--superficie);
-}
-
-.segmentado-situacao__item {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 1px;
-  min-width: 0;
-  padding: 6px 4px;
-  border: 0;
-  border-left: 1px solid var(--linha);
-  background: transparent;
-  color: var(--tinta-fraca);
-  font: inherit;
-  cursor: pointer;
-  transition: background-color 0.15s ease, color 0.15s ease;
-}
-
-.segmentado-situacao__item:first-child {
-  border-left: 0;
-}
-
-.segmentado-situacao__item:hover {
-  background: var(--superficie-2);
-}
-
-.segmentado-situacao__item:focus-visible {
-  outline: 2px solid var(--marca-clara);
-  outline-offset: -2px;
-}
-
-.segmentado-situacao__num {
-  font-size: 1.05rem;
-  font-weight: 700;
-  line-height: 1.1;
-  color: var(--tinta);
-  font-variant-numeric: tabular-nums;
-}
-
-.segmentado-situacao__rotulo {
-  font-size: 0.72rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  max-width: 100%;
-}
-
-.segmentado-situacao__item.ativo {
-  background: color-mix(in srgb, var(--cor-chip) 12%, var(--superficie));
-  color: color-mix(in srgb, var(--cor-chip) 88%, #000);
-  box-shadow: inset 0 -2px 0 var(--cor-chip);
-}
-
-.segmentado-situacao__item.ativo .segmentado-situacao__num {
-  color: inherit;
-}
-
-body.body--dark .segmentado-situacao__item.ativo {
-  background: color-mix(in srgb, var(--cor-chip) 22%, var(--superficie));
-  color: color-mix(in srgb, var(--cor-chip) 45%, #fff);
-}
-
-/* ações da vaga: uma linha só, sem quebrar, mesma posição em todas as vagas */
-.acoes-vaga {
-  display: flex;
-  flex-wrap: nowrap;
-  align-items: center;
-  justify-content: flex-start;
-  padding-left: 12px;
-  gap: 4px;
-}
-/* observação livre do colaborador (ex.: férias) — tom de "lembrete" */
-.observacao-colaborador {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  margin-top: 2px;
-  padding: 1px 6px;
-  border-radius: 4px;
-  border: 1px dashed var(--linha-forte);
-  background: var(--superficie-2);
-  color: var(--tinta);
-  font-size: 0.75rem;
-  font-weight: 500;
-  white-space: normal;
-}
-
-.caixa-observacao {
-  display: flex;
-  align-items: center;
-  padding: 8px 10px;
-  border-radius: 8px;
-  border: 1px dashed var(--linha-forte);
-  background: var(--superficie-2);
-  color: var(--tinta);
-}
-
-.observacao-colaborador .q-icon,
-.caixa-observacao > .q-icon {
-  color: var(--marca-clara);
-}
-.tabela-detalhe :deep(th) {
-  font-family: var(--fonte-ui);
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-  font-size: 0.7rem;
-}
-
-.tabela-detalhe :deep(td) {
-  font-size: 0.8rem;
-  white-space: normal;
-}
-
-.tabela-detalhe :deep(th.col-ordenavel) {
-  cursor: pointer;
-  user-select: none;
-  white-space: nowrap;
-}
-
-.tabela-detalhe :deep(th.col-ordenavel:hover) {
-  color: var(--q-primary);
-}
-
-.banco-page :deep(.q-list .q-item__section--main) {
-  text-align: center;
-}
-
-.banco-page :deep(.equipe-header .q-item__section--main) {
-  align-items: flex-start !important;
-  justify-content: flex-start !important;
-  text-align: left !important;
-  width: 100%;
-}
-
-.banco-page :deep(.equipe-header .q-item__label) {
-  display: block;
-  width: 100%;
-  text-align: left !important;
-}
-
-/* linha da pessoa que a busca encontrou: a equipe pode ter 8+ vagas, então o
-   destaque é o que faz o olho cair direto em quem foi procurado */
-.linha-encontrada {
-  background: var(--realce);
-  border-left: 3px solid var(--marca);
-  border-radius: 4px;
-  font-weight: 600;
-}
-</style>
+<style scoped src="../css/paginas/banco-dados.css"></style>

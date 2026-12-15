@@ -27,9 +27,12 @@ class Colaborador(Base):
     ADMISSÃO = Column(Date)
     SEÇÃO = Column(String)
     SITUAÇÃO = Column(String)
+    # "F" ou "M", e o último dia para gozar as férias em aberto -- migrations/033
+    SEXO = Column(String)
+    DATA_LIMITE_FERIAS = Column(Date)
 
     # "DIRETO" ou "INDIRETO" -- so colaboradores DIRETO entram no conjunto
-    # de disponiveis para alocacao (ver app.py: obter_colaboradores e
+    # de disponiveis para alocacao (ver rotas/colaboradores.py: obter_colaboradores e
     # obter_pessoas_nao_alocadas). Pode vir da planilha de cadastro ou ser
     # trocado na tela Banco de Dados > Colaboradores (rota
     # /api/colaboradores/tipo-funcao), que registra quem mudou e quando.
@@ -164,7 +167,7 @@ class ComposicaoEquipe(Base):
 
     # None/"PADRAO" = vaga padrao (conta nas vagas da equipe/disciplina).
     # "EXTRA" = Folguista Extra: colaborador alocado sem aumentar a
-    # quantidade padrao de vagas (ver ORIGEM_EXTRA em app.py).
+    # quantidade padrao de vagas (ver ORIGEM_EXTRA em nucleo/equipes.py).
     ORIGEM = Column(String, nullable=True)
 
     equipe = relationship(
@@ -219,7 +222,7 @@ class Usuario(Base):
     """Quem entra no sistema.
 
     A senha nunca e guardada: fica so o hash gerado pelo werkzeug. NIVEL define
-    o que a pessoa pode fazer (ver app.py, NIVEIS); os vinculos definem sobre
+    o que a pessoa pode fazer (ver auth.py, NIVEIS); os vinculos definem sobre
     quais equipes ela pode fazer.
     """
 
@@ -320,7 +323,7 @@ class VinculoUsuario(Base):
 
 class TentativaLogin(Base):
     """Uma tentativa de login que falhou. Serve so para limitar forca bruta
-    (ver app.py, limite_de_tentativas_atingido); nao e historico de acesso.
+    (ver rotas/acesso.py, limite_de_tentativas_atingido); nao e historico de acesso.
     """
 
     __tablename__ = "tentativas_login"
