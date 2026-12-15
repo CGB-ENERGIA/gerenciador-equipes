@@ -121,7 +121,7 @@ def vaga_no_escopo(usuario, equipe, composicao):
 
 def vaga_extra_no_escopo_de_escrita(usuario, equipe, composicao):
     """Escopo para ALTERAR (excluir a vaga extra ou tirar o ocupante dela) —
-    diferente de vaga_no_escopo, que é para LER. O perfil Indireto lê tudo,
+    diferente de vaga_no_escopo, que é para LER. Quem lê tudo (Visualizador sem vínculo)
     mas nunca altera a operação."""
     if (usuario or {}).get("le_tudo"):
         return False
@@ -147,7 +147,7 @@ def setores_da_equipe(equipe):
 
 def bases_visiveis_do_usuario(session, usuario):
     """Códigos das bases das equipes que a conta enxerga, ou None quando ela
-    enxerga todas (Administrador e perfil Indireto). É o escopo dos "não
+    enxerga todas (Administrador e Visualizador sem vínculo). É o escopo dos "não
     alocados" no Resumo: quem está sem vaga é visto pela base do cadastro."""
     if not usuario or usuario.get("ignora_vinculos") or usuario.get("le_tudo"):
         return None

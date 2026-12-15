@@ -1185,83 +1185,54 @@ def test_alocar_desligado_volta_a_operar(Sessao):
 
 
 # ------------------------------------------------------------
-# Perfil da conta: DIRETO (vinculo) ou INDIRETO (le tudo, nao opera equipes)
+# Escopo unico: nao ha perfil, o vinculo decide o que a conta ve e altera
 # ------------------------------------------------------------
 
-def definir_perfil(Sessao, usuario_id, perfil):
-    s = Sessao()
-    s.query(Usuario).filter_by(id=usuario_id).update({"PERFIL": perfil})
-    s.commit()
-    s.close()
-
-
-def test_conta_antiga_continua_direta(Sessao):
-    dados = cliente(2).get("/api/sessao").get_json()["usuario"]
-    assert dados["perfil"] == "DIRETO" and not dados.get("le_tudo")
-
-
-def test_direto_ve_so_o_proprio_vinculo_e_abre_os_indiretos(Sessao):
+def test_conta_com_vinculo_ve_so_o_proprio_escopo_e_abre_os_indiretos(Sessao):
     equipes = cliente(2).get("/api/equipes").get_json()
     assert {e["base"] for e in equipes} == {"BACABAL"}
     assert cliente(2).get("/api/indiretos").status_code == 200
+    assert "perfil" not in cliente(2).get("/api/sessao").get_json()["usuario"]
 
 
-def test_indireto_ve_todas_as_equipes_do_resumo_e_do_banco(Sessao):
-    definir_perfil(Sessao, 2, "INDIRETO")
-    equipes = cliente(2).get("/api/equipes").get_json()
-    assert {e["base"] for e in equipes} == {"BACABAL", "PEDREIRAS"}
-    resumo = cliente(2).get("/api/resumo").get_json()
-    assert resumo.get("erro") is None
-    assert cliente(2).get("/api/colaboradores").status_code == 200
-    assert cliente(2).get("/api/indiretos").status_code == 200
-
-
-def test_indireto_sem_vinculo_le_tudo(Sessao):
-    definir_perfil(Sessao, 3, "INDIRETO")
-    for rota in ("/api/equipes", "/api/resumo", "/api/colaboradores", "/api/indiretos"):
-        assert cliente(3).get(rota).status_code == 200, rota
-    assert cliente(3).get("/api/sessao").get_json()["usuario"]["sem_vinculo"] is False
-
-
-def test_direto_sem_vinculo_so_abre_os_indiretos(Sessao):
+def test_conta_sem_vinculo_so_abre_os_indiretos(Sessao):
     assert cliente(3).get("/api/indiretos").status_code == 200
     for rota in ("/api/equipes", "/api/resumo", "/api/colaboradores"):
         assert cliente(3).get(rota).status_code == 403, rota
 
 
-def test_indireto_nao_altera_a_operacao(Sessao):
-    definir_perfil(Sessao, 2, "INDIRETO")
-    c = cliente(2)
+def test_conta_so_com_setor_de_indiretos_nao_opera_equipes(Sessao):
+    s = Sessao()
+    s.add(VinculoUsuario(usuario_id=3, TIPO="SETOR_INDIRETO", VALOR="ALMOXARIFADO"))
+    s.commit()
+    s.close()
+    c = cliente(3)
+    assert c.get("/api/resumo").status_code == 200
+    assert c.get("/api/equipes").get_json() == []
     assert c.post("/api/equipes/alocar", json={"composicao_id": 2, "chapa": "40"}).status_code == 403
-    assert c.post("/api/equipes/remover", json={"composicao_id": 1}).status_code == 403
-    assert c.post("/api/equipes/editar-alocacao", json={"composicao_id": 1, "chapa": "40"}).status_code == 403
-    assert c.post("/api/colaboradores/afastar", json={"chapa": "40", "justificativa": "x"}).status_code == 403
-    assert c.post("/api/colaboradores/observacao", json={"chapa": "10", "observacao": "x"}).status_code == 403
-    assert ocupante(Sessao, 1) == "10" and ocupante(Sessao, 2) is None
+    assert ocupante(Sessao, 2) is None
 
 
-def test_administrador_ignora_o_perfil_gravado(Sessao):
-    definir_perfil(Sessao, 1, "INDIRETO")
+def test_indiretos_so_mostram_o_escopo_da_conta(Sessao):
+    s = Sessao()
+    s.add(Colaborador(CHAPA="61", NOME="FABI INDIRETA", TIPO_FUNÇÃO="INDIRETO", AFASTADO=False))
+    s.flush()
+    s.add_all([
+        AlocacaoIndireto(CHAPA="60", SETOR="ALMOXARIFADO", BASE="BCB", RESPONSAVEL_CHAPA="60"),
+        AlocacaoIndireto(CHAPA="61", SETOR="FROTA", BASE="BCB", RESPONSAVEL_CHAPA="61"),
+        VinculoUsuario(usuario_id=3, TIPO="SETOR_INDIRETO", VALOR="ALMOXARIFADO"),
+    ])
+    s.commit()
+    s.close()
+    pessoas = cliente(3).get("/api/indiretos").get_json()["pessoas"]
+    assert {p["chapa"] for p in pessoas if p["alocacao"]} == {"60"}
+    todas = cliente(1).get("/api/indiretos").get_json()["pessoas"]
+    assert {p["chapa"] for p in todas if p["alocacao"]} == {"60", "61"}
+
+
+def test_administrador_nao_depende_de_perfil(Sessao):
     dados = cliente(1).get("/api/sessao").get_json()["usuario"]
     assert not dados["le_tudo"] and "alocar" in dados["permissoes"]
-
-
-def corpo_usuario_perfil(**extra):
-    return {"usuario": "novo", "nome": "NOVO", "nivel": "SUPERVISOR", "senha": "abc123", **extra}
-
-
-def test_administrador_define_o_perfil_ao_criar_e_editar(Sessao):
-    r = cliente(1).post("/api/usuarios", json=corpo_usuario_perfil(perfil="INDIRETO"))
-    assert r.status_code == 200 and r.get_json()["usuario"]["perfil"] == "INDIRETO"
-    novo_id = r.get_json()["usuario"]["id"]
-
-    r = cliente(1).put(f"/api/usuarios/{novo_id}", json=corpo_usuario_perfil(perfil="DIRETO"))
-    assert r.get_json()["usuario"]["perfil"] == "DIRETO"
-
-    r = cliente(1).put(f"/api/usuarios/{novo_id}", json=corpo_usuario_perfil(perfil="qualquer"))
-    assert r.get_json()["usuario"]["perfil"] == "DIRETO"
-    lista = cliente(1).get("/api/usuarios").get_json()
-    assert {u["usuario"]: u["perfil"] for u in lista}["novo"] == "DIRETO"
 
 
 # ------------------------------------------------------------
@@ -1300,9 +1271,8 @@ def test_exportacao_de_quem_nao_e_administrador_nao_traz_afastamento_nem_desliga
 # ------------------------------------------------------------
 
 def indireto_do_setor(Sessao, setores):
-    """Conta 2 vira INDIRETO, vinculada aos setores de indiretos dados."""
+    """Conta 2 (base BACABAL) ganha os setores de indiretos dados."""
     s = Sessao()
-    s.query(Usuario).filter_by(id=2).update({"PERFIL": "INDIRETO"})
     for setor in setores:
         s.add(VinculoUsuario(usuario_id=2, TIPO="SETOR_INDIRETO", VALOR=setor))
     # 60 (indireta do cadastro) e 61 (outra) para alocar
@@ -1476,12 +1446,6 @@ def test_exportacao_do_administrador_leva_todas_as_alocadas_pedidas(Sessao):
     assert chapas == {"10", "30"}
 
 
-def test_exportacao_do_indireto_le_tudo_nas_alocadas(Sessao):
-    definir_perfil(Sessao, 2, "INDIRETO")
-    chapas = {l["CHAPA"] for l in linhas_da_aba(2, "Pessoas alocadas", ["10", "30"])}
-    assert chapas == {"10", "30"}
-
-
 def test_exportacao_nao_entrega_alocado_pedido_como_nao_alocado(Sessao):
     # 10 esta alocado: pedir como "nao alocado" nao o faz aparecer nessa aba
     assert linhas_da_aba(1, "Pessoas não alocadas", [], ["10"]) == []
@@ -1508,19 +1472,21 @@ def direto_com_setor_de_indiretos(Sessao, setores):
 def test_direto_com_setor_de_indiretos_aloca_e_remove_nesse_setor(Sessao):
     direto_com_setor_de_indiretos(Sessao, ["GOMAN"])
     c = cliente(2)
-    r = c.post("/api/indiretos/alocar", json=alocar_corpo("60", "goman", base="ITM", responsavel="60"))
+    r = c.post("/api/indiretos/alocar", json=alocar_corpo("60", "goman", base="BCB", responsavel="60"))
     assert r.status_code == 200, r.get_json()
     assert alocacao_indireto(Sessao, "60").SETOR == "GOMAN"
     assert c.delete("/api/indiretos/alocacao/60").status_code == 200
 
 
-def test_direto_so_vale_o_setor_a_base_nao_restringe(Sessao):
-    # o vinculo de operacao dele e BACABAL (BCB); nos Indiretos conta so o setor
+def test_nos_indiretos_setor_e_base_valem_juntos(Sessao):
+    # o vinculo de base dele e BACABAL (BCB): outra base do mesmo setor e recusada
     direto_com_setor_de_indiretos(Sessao, ["GOMAN"])
     c = cliente(2)
-    for base in ("BCB", "ITM", "STI"):
+    r = c.post("/api/indiretos/alocar", json=alocar_corpo("60", "GOMAN", base="BCB", responsavel="60"))
+    assert r.status_code == 200, r.get_json()
+    for base in ("ITM", "STI"):
         r = c.post("/api/indiretos/alocar", json=alocar_corpo("60", "GOMAN", base=base, responsavel="60"))
-        assert r.status_code == 200, (base, r.get_json())
+        assert r.status_code == 403, base
 
 
 def test_direto_com_setor_de_indiretos_nao_aloca_em_outro_setor(Sessao):
@@ -1552,7 +1518,7 @@ def test_direto_sem_vinculo_de_operacao_mas_com_setor_de_indiretos_aloca_so_la(S
     s.commit()
     s.close()
     c = cliente(3)
-    assert c.get("/api/equipes").status_code == 403
+    assert c.get("/api/equipes").get_json() == []
     assert c.post("/api/indiretos/alocar", json=alocar_corpo("60", "GOMAN", responsavel="60")).status_code == 200
 
 
@@ -1572,21 +1538,13 @@ def vaga_extra_de_pedreiras(Sessao):
     return ids
 
 
-def test_indireto_nao_exclui_vaga_extra_nem_tira_ocupante_dela(Sessao):
+def test_conta_nao_exclui_vaga_extra_nem_tira_ocupante_de_fora_do_escopo(Sessao):
     livre, ocupada = vaga_extra_de_pedreiras(Sessao)
-    definir_perfil(Sessao, 2, "INDIRETO")
     c = cliente(2)
-    # ve a equipe (le tudo), mas nao altera
+    # a vaga extra e de PEDREIRAS, fora do escopo dele
     assert c.delete(f"/api/equipes/vagas/{livre}").status_code == 403
     assert c.post("/api/equipes/remover", json={"composicao_id": ocupada}).status_code == 403
     assert ocupante(Sessao, ocupada) == "40"
-
-
-def test_indireto_nao_altera_tipo_de_funcao(Sessao):
-    definir_perfil(Sessao, 2, "INDIRETO")
-    r = cliente(2).post("/api/colaboradores/tipo-funcao", json={"chapa": "40", "tipo_funcao": "INDIRETO"})
-    assert r.status_code == 403
-    assert colaborador(Sessao, "40").TIPO_FUNÇÃO == "DIRETO"
 
 
 def test_direto_continua_excluindo_vaga_extra_do_proprio_escopo(Sessao):
@@ -1717,7 +1675,7 @@ def vagas_com_setor(Sessao, *setores):
 def test_setor_da_operacao_vale_nos_indiretos_sem_marcar_setor_de_indiretos(Sessao):
     vinculo_de_setor(Sessao, 2, "GOMAN")
     c = cliente(2)
-    r = c.post("/api/indiretos/alocar", json=alocar_corpo("60", "GOMAN", base="ITM", responsavel="60"))
+    r = c.post("/api/indiretos/alocar", json=alocar_corpo("60", "GOMAN", base="BCB", responsavel="60"))
     assert r.status_code == 200, r.get_json()
     assert c.delete("/api/indiretos/alocacao/60").status_code == 200
     # outro setor continua fora

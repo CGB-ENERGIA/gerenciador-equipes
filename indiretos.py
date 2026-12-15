@@ -230,7 +230,7 @@ def funcoes_do_cadastro(colaboradores):
 
 def setores_de_indiretos(session):
     """Os setores da tela de Indiretos (ADMINISTRATIVO, FROTA...), para o
-    Administrador escolher o setor de uma conta de perfil INDIRETO. Vem do que
+    Administrador escolher o setor de indiretos de uma conta. Vem do que
     existe nas alocações, nas vagas e na gerência; GERÊNCIA e o setor vazio
     (livre) não são setor de ninguém."""
     setores = set()
@@ -250,10 +250,20 @@ def obter_indiretos():
         alocacoes = {a.CHAPA: a for a in session.query(AlocacaoIndireto).all()}
         colaboradores = session.query(Colaborador).order_by(Colaborador.NOME).all()
 
+        usuario = auth.usuario_logado()
+        operacao = setores_da_operacao(session)
+
+        def no_escopo(setor, base):
+            return auth.indireto_no_escopo(usuario, setor, base, SETOR_GERENCIA, operacao)
+
         pessoas = [
             descrever_pessoa(c, alocacoes.get(c.CHAPA))
             for c in colaboradores
             if (c.TIPO_FUNÇÃO or "").upper() == TIPO_INDIRETO
+            and (
+                c.CHAPA not in alocacoes
+                or no_escopo(alocacoes[c.CHAPA].SETOR, alocacoes[c.CHAPA].BASE)
+            )
         ]
         responsaveis = [
             {"chapa": c.CHAPA, "nome": c.NOME or "", "funcao": c.FUNÇÃO or ""}
@@ -293,6 +303,7 @@ def obter_indiretos():
                 for v in session.query(VagaIndireto)
                 .order_by(VagaIndireto.SETOR, VagaIndireto.ORDEM, VagaIndireto.id)
                 .all()
+                if no_escopo(v.SETOR, v.BASE)
             ],
         })
     except Exception as erro:
@@ -381,8 +392,9 @@ def setores_da_operacao(session):
     }
 
 
-def erro_de_setor(setor):
-    """Resposta 403 quando a conta nao pode mexer neste setor, ou None."""
+def erro_de_setor(setor, base=None):
+    """Resposta 403 quando a conta nao pode mexer neste setor e base (o escopo
+    dela, ver auth.indireto_no_escopo), ou None."""
     usuario = auth.usuario_logado()
     if (usuario or {}).get("ignora_vinculos"):
         return None
@@ -391,10 +403,10 @@ def erro_de_setor(setor):
         operacao = setores_da_operacao(session)
     finally:
         session.close()
-    if auth.pode_alterar_setor_de_indiretos(usuario, setor, SETOR_GERENCIA, operacao):
+    if auth.pode_alterar_setor_de_indiretos(usuario, setor, SETOR_GERENCIA, operacao, base=base):
         return None
     return jsonify({
-        "erro": "Seu acesso não permite alterar indiretos neste setor."
+        "erro": "Seu acesso não permite alterar indiretos neste setor e base."
     }), 403
 
 
@@ -419,7 +431,7 @@ def alocar_indireto():
         return jsonify({"erro": "Informe indireto, setor, base e responsável."}), 400
     # o setor de destino e o que vale; quem ja esta em outro setor pode ser
     # trazido para o seu (mesma regra de vaga de destino da operacao)
-    if erro := erro_de_setor(setor):
+    if erro := erro_de_setor(setor, base):
         return erro
     problema_base = problema_da_base(setor, base)
     if problema_base:
@@ -756,7 +768,7 @@ def remover_alocacao_indireto(chapa):
         if not alocacao:
             return jsonify({"erro": "Este indireto não está alocado."}), 404
         # quem remove precisa ser do setor onde a pessoa esta hoje
-        if erro := erro_de_setor(alocacao.SETOR):
+        if erro := erro_de_setor(alocacao.SETOR, alocacao.BASE):
             return erro
         removidas = (
             session.query(AlocacaoIndireto)
@@ -1606,7 +1618,7 @@ def ocupar_vaga():
         vaga = session.get(VagaIndireto, vaga_id)
         if not vaga:
             return jsonify({"erro": "Vaga não encontrada."}), 404
-        if erro := erro_de_setor(vaga.SETOR):
+        if erro := erro_de_setor(vaga.SETOR, vaga.BASE):
             return erro
         pessoa = None
         if chapa:

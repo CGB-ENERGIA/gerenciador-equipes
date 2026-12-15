@@ -66,7 +66,7 @@ def sessao():
         conta(COORDENADOR, "COORDENADOR", RESPONSAVEL_ID=GERENTE),
         conta(SUP_BACABAL, "SUPERVISOR", [("BASE", "BCB"), ("SETOR", "GOMAN")], RESPONSAVEL_ID=COORDENADOR),
         conta(SUP_PEDREIRAS, "SUPERVISOR", [("BASE", "PDS")], RESPONSAVEL_ID=GERENTE),
-        conta(INDIRETO, "SUPERVISOR", [("SETOR_INDIRETO", "FROTA")], PERFIL="INDIRETO"),
+        conta(INDIRETO, "SUPERVISOR", [("SETOR_INDIRETO", "FROTA")]),
         conta(SEM_VINCULO, "SUPERVISOR"),
         conta(SUP_GSTC, "SUPERVISOR", [("SETOR", "GSTC")]),
     ])
@@ -103,7 +103,8 @@ def test_administrador_ve_e_grava_todos(sessao):
 
 
 def test_supervisor_so_a_propria_equipe_e_os_indiretos_do_setor(sessao):
-    assert ve(sessao, SUP_BACABAL) == {"10"} | INDIRETOS
+    # indiretos: o setor GOMAN da base dele (60) e a gerência, que todos veem
+    assert ve(sessao, SUP_BACABAL) == {"10", "60", "80"}
     assert grava(sessao, SUP_BACABAL) == {"10", "60"}
 
 
@@ -117,9 +118,21 @@ def test_coordenador_e_gerente_herdam_pela_arvore(sessao):
     assert grava(sessao, GERENTE) - INDIRETOS == {"10", "20"}
 
 
-def test_perfil_indireto_le_tudo_e_so_grava_indiretos_do_setor_dele(sessao):
-    assert ve(sessao, INDIRETO) is None
+def test_conta_so_de_indiretos_ve_e_grava_apenas_o_setor_dela(sessao):
+    # sem vínculo de base, vale qualquer base daquele setor; sem operação
+    assert ve(sessao, INDIRETO) == {"70", "80"}
     assert grava(sessao, INDIRETO) == {"70"}
+
+
+def test_indireto_so_entra_quando_setor_e_base_batem(sessao):
+    s = sessao
+    s.add(conta(95, "COORDENADOR", [("SETOR_INDIRETO", "FROTA"), ("BASE", "PEDREIRAS")]))
+    s.commit()
+    # o indireto da FROTA está em BCB (Bacabal), e a conta é de PEDREIRAS
+    assert grava(s, 95) == set()
+    s.query(AlocacaoIndireto).filter_by(CHAPA="70").update({"BASE": "PDS"})
+    s.commit()
+    assert grava(s, 95) == {"70"}
 
 
 def test_setor_indireto_todos_nao_alcanca_a_gerencia(sessao):
@@ -139,14 +152,15 @@ def test_desligado_continua_com_quem_cobria_a_filiacao(sessao):
     saidas = [
         {"chapa": "90", "grupo": "Alocado", "base": "Bacabal", "equipe": "MA-BCB-E001M",
          "tipo_equipe": "CONSTRUÇÃO", "setor": "GOMAN"},
-        {"chapa": "91", "grupo": "Indireto", "setor": "FROTA"},
+        {"chapa": "91", "grupo": "Indireto", "setor": "GOMAN", "base": "BCB"},
+        {"chapa": "92", "grupo": "Indireto", "setor": "FROTA", "base": "BCB"},
         # voltou a uma vaga: vale a vaga atual, não a saída antiga
         {"chapa": "20", "grupo": "Alocado", "equipe": "MA-BCB-E001M", "setor": "GOMAN"},
     ]
     assert {"90", "91"} <= ve(sessao, SUP_BACABAL, saidas=saidas)
     assert "20" not in ve(sessao, SUP_BACABAL, saidas=saidas)
     assert "90" not in ve(sessao, SUP_PEDREIRAS, saidas=saidas)
-    assert grava(sessao, INDIRETO, saidas=saidas) == {"70", "91"}
+    assert grava(sessao, INDIRETO, saidas=saidas) == {"70", "92"}
 
 
 def test_documento_por_pessoa_e_por_mes():

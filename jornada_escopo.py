@@ -3,14 +3,13 @@
 São as mesmas regras do restante do Gerenciador (auth.py), aplicadas por chapa:
 
 - Administrador: tudo.
-- Perfil INDIRETO: lê tudo; grava só a escala de indiretos dos setores dele.
 - Demais: quem está numa vaga coberta pelo vínculo (escopo efetivo da
   hierarquia) e, com ver_indiretos, lê os indiretos; grava os indiretos dos
   setores onde já pode alocar na tela de Indiretos.
 - Sem vínculo operacional: nada.
 
 Colaborador direto que não está em vaga nenhuma não tem como ser coberto por
-vínculo: só Administrador e perfil INDIRETO o veem. Quem foi desligado continua
+vínculo: só o Administrador o vê. Quem foi desligado continua
 com quem cobria a filiação guardada em tp/sai.
 
 "O que" a conta pode fazer é a permissão (exige_permissao na rota); aqui é só
@@ -66,19 +65,22 @@ def chapas_no_escopo(session, usuario, para_gravar, saidas=()):
         return None
 
     ve_indiretos = auth.VER_INDIRETOS in (usuario.get("permissoes") or ())
-    operacao = indiretos.setores_da_operacao(session) if para_gravar else set()
+    operacao = indiretos.setores_da_operacao(session)
 
-    def alcanca_indireto(setor):
+    def alcanca_indireto(setor, base=None):
+        # o mesmo escopo da tela de Indiretos: setor e base juntos
         if not ve_indiretos:
             return False
         if not para_gravar:
-            return True
+            return auth.indireto_no_escopo(
+                usuario, setor, base, indiretos.SETOR_GERENCIA, operacao
+            )
         return auth.pode_alterar_setor_de_indiretos(
-            usuario, setor, indiretos.SETOR_GERENCIA, operacao
+            usuario, setor, indiretos.SETOR_GERENCIA, operacao, base=base
         )
 
     def alcanca_vaga(base, tipo, setor, equipe_id):
-        # o perfil INDIRETO nunca grava a escala da operação
+        # conta so de consulta nunca grava a escala da operação
         return not le_tudo and auth.pode_atuar_na_base_e_tipo(
             usuario, base, tipo, setor=setor, equipe_id=equipe_id
         )
@@ -98,14 +100,14 @@ def chapas_no_escopo(session, usuario, para_gravar, saidas=()):
             chapas.add(chp(chapa))
 
     pessoas_indiretas = (
-        session.query(Colaborador.CHAPA, AlocacaoIndireto.SETOR)
+        session.query(Colaborador.CHAPA, AlocacaoIndireto.SETOR, AlocacaoIndireto.BASE)
         .outerjoin(AlocacaoIndireto, AlocacaoIndireto.CHAPA == Colaborador.CHAPA)
         .filter(Colaborador.TIPO_FUNÇÃO == indiretos.TIPO_INDIRETO)
         .all()
     )
-    for chapa, setor in pessoas_indiretas:
+    for chapa, setor, base in pessoas_indiretas:
         atuais.add(chp(chapa))
-        if alcanca_indireto(setor):
+        if alcanca_indireto(setor, base):
             chapas.add(chp(chapa))
 
     saidas = [x for x in saidas if x and chp(x.get("chapa")) not in atuais]
@@ -115,7 +117,7 @@ def chapas_no_escopo(session, usuario, para_gravar, saidas=()):
             por_prefixo.setdefault(str(equipe.PREFIXO).strip().upper(), []).append(equipe)
         for saida in saidas:
             if saida.get("grupo") == "Indireto":
-                alcanca = alcanca_indireto(saida.get("setor"))
+                alcanca = alcanca_indireto(saida.get("setor"), saida.get("base"))
             else:
                 achadas = por_prefixo.get(str(saida.get("equipe") or "").strip().upper(), [])
                 equipe = achadas[0] if len(achadas) == 1 else None

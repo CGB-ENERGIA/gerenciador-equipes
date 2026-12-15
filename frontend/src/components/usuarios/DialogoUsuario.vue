@@ -80,30 +80,6 @@
           hint="Liga a conta à pessoa no cadastro de colaboradores e nos Indiretos"
         />
 
-        <div v-if="!nivelIgnoraVinculos">
-          <div class="text-caption text-grey-7 q-mb-xs">Perfil da conta</div>
-          <q-btn-toggle
-            v-model="formulario.perfil"
-            unelevated
-            no-caps
-            toggle-color="primary"
-            :options="opcoesPerfil"
-          />
-          <div class="text-caption text-grey-7 q-mt-xs">
-            <template v-if="formulario.perfil === 'INDIRETO'">
-              Vê Resumo, Banco de Dados e Indiretos inteiros, sem alterar a operação. Nos
-              Indiretos, aloca e remove só no(s) setor(es) escolhido(s) abaixo.
-            </template>
-            <template v-else>
-              Vê e aloca as equipes do vínculo (base, setor, tipo). O setor do vínculo (ex.:
-              GOMAN, GSTC) vale automaticamente também nos Indiretos desse mesmo setor, em
-              qualquer base. Setores que só existem nos Indiretos (Administrativo, Frota...)
-              precisam do vínculo "Setor de indiretos". Sem nenhum dos dois, os Indiretos
-              ficam só para consulta.
-            </template>
-          </div>
-        </div>
-
         <q-toggle
           v-model="formulario.ativo"
           label="Usuário ativo"
@@ -131,7 +107,11 @@
               em branco não restringem. Só SETOR = todas as equipes
               daquele setor, em qualquer base. TODOS em uma dimensão
               libera todas as opções dela.
-              <strong>Sem nenhum vínculo a pessoa não enxerga equipe alguma</strong>
+              <strong>Sem nenhum vínculo a pessoa não enxerga equipe alguma</strong>.
+              Nos Indiretos vale o mesmo escopo, com setor e base juntos: a
+              pessoa vê e altera só os indiretos dos setores (SETOR ou "Setor de
+              indiretos") e das bases do vínculo. Sem vínculo de base, vale
+              qualquer base daquele setor.
 
               <template v-if="nivelSomaVinculoDeSubordinados">
                 — a não ser que algum Supervisor (ou Coordenador)
@@ -145,11 +125,8 @@
 
           <div v-if="!nivelIgnoraVinculos" class="q-gutter-sm">
             <template v-for="(rotulo, tipo) in tiposVinculo" :key="tipo">
-              <!-- Indireto: só o setor de indiretos; Direto: as dimensões das
-                   equipes e, opcionalmente, o setor de indiretos -->
-              <template v-if="tipo !== 'SETOR_INDIRETO' && formulario.perfil === 'INDIRETO'" />
               <q-select
-                v-else-if="tipo === 'EQUIPE'"
+                v-if="tipo === 'EQUIPE'"
                 v-model="formulario.vinculos[tipo]"
                 outlined
                 dense
@@ -228,11 +205,6 @@ const editando = ref(false)
 const salvando = ref(false)
 
 const erroFormulario = ref('')
-
-const opcoesPerfil = [
-  { label: 'Direto', value: 'DIRETO' },
-  { label: 'Indireto', value: 'INDIRETO' }
-]
 
 const opcoesNiveis = computed(() =>
   niveis.value.map(nivel => ({ label: nivel.rotulo, value: nivel.valor }))
@@ -348,7 +320,6 @@ function preencher(pessoa) {
   formulario.ativo = pessoa ? pessoa.ativo : true
   formulario.responsavel_id = pessoa?.responsavel_id ?? null
   formulario.chapa = pessoa?.chapa || ''
-  formulario.perfil = pessoa?.perfil || 'DIRETO'
   // os da própria conta, não a soma com os subordinados que a lista mostra
   const proprios = pessoa?.vinculos_proprios || pessoa?.vinculos || {}
   formulario.vinculos = Object.fromEntries(
@@ -382,8 +353,7 @@ async function salvar() {
       ativo: formulario.ativo,
       vinculos: nivelIgnoraVinculos.value ? {} : formulario.vinculos,
       responsavel_id: nivelDoResponsavel.value ? formulario.responsavel_id : null,
-      chapa: (formulario.chapa || '').trim(),
-      perfil: nivelIgnoraVinculos.value ? 'DIRETO' : formulario.perfil
+      chapa: (formulario.chapa || '').trim()
     }
 
     if (formulario.senha) {

@@ -154,7 +154,7 @@ def test_lote_com_alguem_de_fora_e_recusado_inteiro(banco):
     assert r.get_json() == {"ok": True, "n": 1}
 
 
-def test_perfil_indireto_nao_grava_a_operacao(banco):
+def test_conta_so_de_indiretos_nao_grava_a_operacao(banco):
     assert postar(INDIRETO, "aj", "10", {"m": {}}).status_code == 403
     assert postar(INDIRETO, "aj", "70", {"m": {}}).status_code == 200
 

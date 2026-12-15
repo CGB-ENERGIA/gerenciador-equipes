@@ -102,30 +102,6 @@ def rotulos_dos_niveis(niveis):
     return " ou ".join(NIVEIS[nivel]["rotulo"] for nivel in niveis)
 
 # ------------------------------------------------------------
-# PERFIL DA CONTA: DIRETO OU INDIRETO
-# ------------------------------------------------------------
-# O Administrador classifica cada conta na tela de Usuarios.
-#   DIRETO: o que o vinculo (base, setor, tipo) cobre, como sempre foi.
-#   INDIRETO: LE tudo (Resumo, Banco de Dados e Indiretos) e nao altera a
-#   operacao. Ver descrever_sessao.
-# Em qualquer perfil, quem tem o vinculo SETOR_INDIRETO aloca e remove na tela
-# de Indiretos nesse setor (so o setor conta: nunca base, subsetor ou posicao
-# no organograma). Sem esse vinculo, a tela de Indiretos e so consulta.
-# Administrador sempre ve e faz tudo, qualquer que seja o perfil gravado.
-PERFIL_DIRETO = "DIRETO"
-PERFIL_INDIRETO = "INDIRETO"
-PERFIS = (PERFIL_DIRETO, PERFIL_INDIRETO)
-
-# operar equipes (alocar/editar/remover) e o que o Indireto nao faz
-PERMISSOES_DE_OPERACAO = (ALOCAR, EDITAR_ALOCACAO, REMOVER_ALOCACAO)
-
-
-def normalizar_perfil(valor):
-    valor = str(valor or "").strip().upper()
-    return valor if valor in PERFIS else PERFIL_DIRETO
-
-
-# ------------------------------------------------------------
 # NIVEIS
 # ------------------------------------------------------------
 # Os demais niveis entram aqui quando as regras forem definidas: basta uma
@@ -196,9 +172,9 @@ VINCULO_BASE = "BASE"
 VINCULO_TIPO_EQUIPE = "TIPO_EQUIPE"
 VINCULO_SETOR = "SETOR"
 VINCULO_EQUIPE = "EQUIPE"          # id de uma equipe especifica
-# setor da tela de Indiretos (ADMINISTRATIVO, FROTA, ...) onde uma conta de
-# perfil INDIRETO pode alocar e remover. Nao e o SETOR das equipes (GSTC/GOMAN)
-# e nao conta como escopo operacional (ver escopo_operacional).
+# setor da tela de Indiretos (ADMINISTRATIVO, FROTA, ...) onde a conta ve,
+# aloca e remove, junto com a base do vinculo (ver indireto_no_escopo). Nao e o
+# SETOR das equipes (GSTC/GOMAN), mas conta como escopo da conta.
 VINCULO_SETOR_INDIRETO = "SETOR_INDIRETO"
 
 # SUPERVISOR e COORDENADOR existiram aqui como vinculo (texto livre) antes da
@@ -485,7 +461,6 @@ def descrever_usuario(usuario, incluir_vinculos=True, session=None):
         "responsavel_nome": usuario.responsavel.NOME if usuario.responsavel else None,
         "chapa": usuario.CHAPA,
     }
-    dados["perfil"] = normalizar_perfil(usuario.PERFIL)
     dados["ve_motivo"] = pode_ver_motivo_fora_de_operacao(dados)
     # só os da própria conta: é o que o formulário de edição mostra e grava.
     # Em Gerente/Coordenador, "vinculos" é a soma com os de quem responde a
@@ -561,7 +536,6 @@ def descrever_usuarios(session, usuarios):
             "responsavel_nome": responsavel.NOME if responsavel else None,
             "chapa": usuario.CHAPA,
         }
-        dados["perfil"] = normalizar_perfil(usuario.PERFIL)
         dados["ve_motivo"] = pode_ver_motivo_fora_de_operacao(dados)
         dados["vinculos_proprios"] = _vinculos_por_tipo(usuario)
         if usuario.NIVEL in NIVEIS_HIERARQUICOS:
@@ -577,28 +551,23 @@ def descrever_usuarios(session, usuarios):
 def descrever_sessao(usuario, session):
     """A conta logada, com o que ela pode de fato nesta sessao.
 
-    DIRETO sem nenhum vinculo operacional nao acessa dado de equipe nem de
+    Conta sem nenhum vinculo nao acessa dado de equipe nem de
     colaborador, em nenhuma rota: das permissoes do nivel sobram gerenciar
     usuarios e abrir os Indiretos (leitura). Cortar aqui vale para todo
     exige_permissao e para a tela, que le a mesma lista. O vinculo pode ser
     herdado (ver escopos_efetivos).
 
-    INDIRETO le tudo (le_tudo) e nao opera equipes: perde alocar/editar/remover
-    da operacao. O que ele faz nos Indiretos depende do setor (ver
-    indiretos.pode_alterar_setor), nao destas permissoes.
+    Nao ha mais perfil Direto/Indireto: o escopo da conta (vinculos) decide o
+    que ela ve e altera, nas equipes e nos Indiretos (setor e base juntos,
+    ver indireto_no_escopo). So o Visualizador sem vinculo le a empresa toda.
     """
     dados = descrever_usuario(usuario, session=session)
-    eh_indireto = dados["perfil"] == PERFIL_INDIRETO and not dados["ignora_vinculos"]
     dados["somente_leitura"] = dados["nivel"] == NIVEL_VISUALIZADOR
     # Visualizador sem vínculo consulta tudo; com vínculo, só o que ele cobre
-    dados["le_tudo"] = eh_indireto or (dados["somente_leitura"] and not tem_algum_vinculo(dados))
+    dados["le_tudo"] = dados["somente_leitura"] and not tem_algum_vinculo(dados)
     dados["sem_vinculo"] = not dados["le_tudo"] and not tem_algum_vinculo(dados)
 
-    if eh_indireto:
-        dados["permissoes"] = [
-            p for p in dados["permissoes"] if p not in PERMISSOES_DE_OPERACAO
-        ]
-    elif dados["sem_vinculo"]:
+    if dados["sem_vinculo"]:
         dados["permissoes"] = [
             p for p in dados["permissoes"] if p in (GERENCIAR_USUARIOS, VER_INDIRETOS)
         ]
@@ -762,56 +731,103 @@ def tem_algum_vinculo(usuario):
     escopos = usuario.get("escopos")
     if escopos is None:
         escopos = [usuario.get("vinculos") or {}]
-    return any(
-        any(valores for tipo, valores in escopo.items() if tipo != VINCULO_SETOR_INDIRETO)
-        for escopo in escopos
-    )
+    return any(any(valores for valores in escopo.values()) for escopo in escopos)
 
 
-def setores_de_indiretos_do_usuario(usuario, setores_da_operacao=()):
-    """Os setores da tela de Indiretos onde a conta pode alocar e remover.
-    Devolve None para quem pode em todos (Administrador) e, para os demais, o
-    conjunto de setores em maiusculas.
+def _pares_de_indiretos(usuario, setores_da_operacao=()):
+    """O escopo da conta nos Indiretos: uma lista de (setores, bases), um par
+    por escopo (a conta e, em Gerente/Coordenador, cada Supervisor abaixo).
 
-    O setor da operacao e o dos Indiretos sao o MESMO setor: quem tem o vinculo
-    SETOR = GOMAN (equipes diretas) ja pode alocar nos Indiretos da GOMAN, sem
-    precisar do vinculo "Setor de indiretos". Esse continua existindo para os
-    setores que so existem nos Indiretos (Administrativo, Frota...). SETOR =
-    TODOS vale para os setores que existem na operacao ('setores_da_operacao',
-    que quem chama le do banco). O vinculo SETOR_INDIRETO = TODOS cobre todos os
-    setores, exceto a GERÊNCIA (so o Administrador mexe)."""
-    if not usuario or usuario.get("somente_leitura"):
-        return set()
-    if usuario.get("ignora_vinculos"):
-        return None
+    Setor e base valem JUNTOS, dentro do mesmo escopo: um coordenador de
+    Itapecuru com o setor GOMAN so alcanca a GOMAN de Itapecuru. 'bases' None
+    quer dizer qualquer base (escopo sem vinculo de base, ou BASE = TODOS).
+    O setor da operacao e o dos Indiretos sao o MESMO: SETOR = GOMAN ja vale
+    nos Indiretos da GOMAN. SETOR = TODOS vale para os setores da operacao
+    ('setores_da_operacao', que quem chama le do banco); SETOR_INDIRETO = TODOS
+    cobre todos os setores, exceto a GERENCIA (so o Administrador mexe)."""
+    from he_regras import padronizar_base
 
     escopos = usuario.get("escopos")
     if escopos is None:
         escopos = [usuario.get("vinculos") or {}]
-    setores = set()
     operacao = {str(s).strip().upper() for s in setores_da_operacao if str(s).strip()}
+    pares = []
     for escopo in escopos:
-        setores.update(str(v).strip().upper() for v in escopo.get(VINCULO_SETOR_INDIRETO, []))
+        setores = set()
+        for valor in escopo.get(VINCULO_SETOR_INDIRETO, []):
+            setores.add(str(valor).strip().upper())
         for valor in escopo.get(VINCULO_SETOR, []):
             valor = str(valor).strip().upper()
             if valor == VALOR_TODOS:
                 setores.update(operacao)
             elif valor:
                 setores.add(valor)
+        setores.discard("")
+        if not setores:
+            continue
+        bases = {str(v).strip().upper() for v in escopo.get(VINCULO_BASE, []) if str(v).strip()}
+        bases = None if (not bases or VALOR_TODOS in bases) else {padronizar_base(b) for b in bases}
+        pares.append((setores, bases))
+    return pares
+
+
+def setores_de_indiretos_do_usuario(usuario, setores_da_operacao=()):
+    """Os setores da tela de Indiretos que a conta alcanca. Devolve None para
+    quem alcanca todos (Administrador) e, para os demais, o conjunto de setores
+    em maiusculas. A base nao entra aqui: ver indireto_no_escopo."""
+    if not usuario or usuario.get("somente_leitura"):
+        return set()
+    if usuario.get("ignora_vinculos"):
+        return None
+    setores = set()
+    for pares_setores, _bases in _pares_de_indiretos(usuario, setores_da_operacao):
+        setores.update(pares_setores)
     return setores
 
 
-def pode_alterar_setor_de_indiretos(usuario, setor, setor_gerencia="GERÊNCIA", setores_da_operacao=()):
-    """Diz se a conta pode alocar/remover alguem neste setor da tela de
-    Indiretos. So o setor conta: nunca o subsetor, a base ou a posicao no
-    organograma."""
-    setores = setores_de_indiretos_do_usuario(usuario, setores_da_operacao)
-    if setores is None:
+def indireto_no_escopo(usuario, setor, base=None, setor_gerencia="GERÊNCIA", setores_da_operacao=()):
+    """Diz se o indireto (setor + base) esta no escopo da conta, para LER.
+    Quem so consulta (Visualizador) e cobrado pelo mesmo escopo; o Visualizador
+    sem vinculo le tudo. A GERENCIA e sempre visivel (e o organograma)."""
+    if not usuario:
+        return False
+    if usuario.get("ignora_vinculos") or usuario.get("le_tudo"):
         return True
+    setor = str(setor or "").strip().upper()
+    if setor == setor_gerencia:
+        return True
+    if not setor:
+        return True  # indireto sem alocacao: precisa aparecer para ser alocado
+    from he_regras import padronizar_base
+
+    base_padrao = padronizar_base(base) if str(base or "").strip() else None
+    for setores, bases in _pares_de_indiretos(usuario, setores_da_operacao):
+        if VALOR_TODOS not in setores and setor not in setores:
+            continue
+        if bases is None or base_padrao is None or base_padrao in bases:
+            return True
+    return False
+
+
+def pode_alterar_setor_de_indiretos(
+    usuario, setor, setor_gerencia="GERÊNCIA", setores_da_operacao=(), base=None
+):
+    """Diz se a conta pode alocar/remover alguem neste setor (e base, quando
+    informada) da tela de Indiretos: o mesmo escopo de leitura, sem ser conta
+    de consulta. Nunca o subsetor nem a posicao no organograma."""
+    if not usuario:
+        return False
+    if usuario.get("ignora_vinculos"):
+        return True
+    if usuario.get("somente_leitura"):
+        return False
     setor = str(setor or "").strip().upper()
     if not setor or setor == setor_gerencia:
         return False
-    return VALOR_TODOS in setores or setor in setores
+    return indireto_no_escopo(
+        usuario, setor, base, setor_gerencia=setor_gerencia,
+        setores_da_operacao=setores_da_operacao,
+    )
 
 
 # Quem ve o MOTIVO de estar fora de operacao (justificativa, data de desligamento,

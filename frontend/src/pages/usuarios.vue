@@ -305,9 +305,6 @@
                           <template v-if="pessoa.responsavel_nome">
                             · responde a {{ pessoa.responsavel_nome }}
                           </template>
-                          <template v-if="!pessoa.ignora_vinculos && pessoa.perfil === 'INDIRETO'">
-                            · perfil Indireto
-                          </template>
                         </q-item-label>
 
                         <q-item-label v-if="resumoVinculos(pessoa)" caption class="q-mt-xs">
@@ -499,8 +496,7 @@ const formulario = reactive({
   ativo: true,
   vinculos: {},
   responsavel_id: null,
-  chapa: '',
-  perfil: 'DIRETO'
+  chapa: ''
 })
 
 const nivelIgnoraVinculos = computed(

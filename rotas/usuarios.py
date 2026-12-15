@@ -60,7 +60,6 @@ def dados_do_formulario_usuario(dados):
         "vinculos": dados.get("vinculos") or {},
         "responsavel_id": responsavel_id,
         "chapa": chapa or None,
-        "perfil": auth.normalizar_perfil(dados.get("perfil")),
     }, None
 
 
@@ -193,7 +192,6 @@ def criar_usuario():
             SENHA_HASH=auth.gerar_hash_senha(senha),
             RESPONSAVEL_ID=campos["responsavel_id"],
             CHAPA=campos["chapa"],
-            PERFIL=campos["perfil"],
         )
         session.add(usuario)
         session.flush()
@@ -299,7 +297,6 @@ def atualizar_usuario(usuario_id):
             usuario.PENDENTE = False
         usuario.RESPONSAVEL_ID = campos["responsavel_id"]
         usuario.CHAPA = campos["chapa"]
-        usuario.PERFIL = campos["perfil"]
 
         if senha:
             usuario.SENHA_HASH = auth.gerar_hash_senha(senha)

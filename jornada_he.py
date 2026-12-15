@@ -160,7 +160,6 @@ def eu():
         "usuario": usuario.get("usuario"),
         "nome": usuario.get("nome"),
         "admin": bool(usuario.get("ignora_vinculos")),
-        "perfil": usuario.get("perfil"),
         "modulos": {"horas": {"nivel": nivel}} if nivel else {},
     })
 

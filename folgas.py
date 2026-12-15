@@ -312,7 +312,7 @@ def roster(session, com_livres=False):
 
 def _escopo(session, usuario):
     """Ver e editar usam o mesmo escopo: só as próprias equipes. O Visualizador
-    vê o que o vínculo dele cobre (e tudo, se o perfil for Indireto)."""
+    vê o que o vínculo dele cobre (e tudo, se não tiver vínculo)."""
     if usuario.get("ignora_vinculos") or (usuario.get("somente_leitura") and usuario.get("le_tudo")):
         return None
     return escopos.chapas_no_escopo(session, {**usuario, "somente_leitura": False}, True, saidas=[])
