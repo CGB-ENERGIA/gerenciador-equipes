@@ -108,6 +108,61 @@ tr[data-ch]:hover{background:var(--soft)}
 #dgEvol .p{fill:var(--marca-texto);stroke:var(--card);stroke-width:2}#dgEvol text{fill:var(--mut);font-size:11px}#dgEvol text.v{fill:var(--ink);font-weight:700}#dgEvol rect{fill:transparent;cursor:pointer}
 .dgdica{position:fixed;z-index:8;background:var(--card);border:1px solid var(--linha-forte);border-radius:8px;padding:8px 10px;font-size:12px;box-shadow:0 4px 14px rgba(0,0,0,.2);pointer-events:none;min-width:170px}
 .kpi .v.txt{font-size:18px;line-height:1.2}
+
+/* ---- filtros modernos, chips e gráficos resumo ---- */
+:root{--c1:#711424;--c2:#2f6690;--c3:#ad6417;--c4:#3f6b48;--c5:#7a4f9a;--c6:#b5532d;--c7:#4d7c8a;--c8:#8a7f3a}
+:root[data-tema="escuro"]{--c1:#e48aa0;--c2:#86b6dd;--c3:#e0a259;--c4:#86c294;--c5:#bf9ad8;--c6:#e7926d;--c7:#8fc3d1;--c8:#cfc272}
+.fbar{display:flex;flex-wrap:wrap;gap:10px 12px;align-items:flex-end;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.fgrid{display:flex;flex-wrap:wrap;gap:10px 12px;flex:1}
+.fdd{position:relative;display:flex;flex-direction:column;gap:3px;min-width:150px}
+.fdd .fl{font-size:12px;font-weight:600;color:var(--mut)}
+.fbtn{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;height:36px;padding:0 12px 0 14px;border-radius:999px;text-align:left;font-weight:500;background:var(--soft)}
+.fbtn .fv{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:170px}
+.fbtn::after{content:"";width:7px;height:7px;border-right:2px solid var(--mut);border-bottom:2px solid var(--mut);transform:rotate(45deg) translateY(-2px);flex:none}
+.fdd.on .fbtn{border-color:var(--marca-clara);background:color-mix(in srgb,var(--acc) 9%,var(--card));font-weight:700;color:var(--marca-texto)}
+.fmenu{position:absolute;z-index:7;top:calc(100% + 4px);left:0;min-width:100%;max-width:340px;max-height:290px;overflow:auto;background:var(--card);border:1px solid var(--linha-forte);border-radius:12px;box-shadow:var(--sombra);padding:6px}
+.fmenu input{width:100%;margin-bottom:6px;height:32px}
+.fopt{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px;border-radius:8px;cursor:pointer;font-size:13px;white-space:nowrap}
+.fopt:hover{background:var(--soft)}
+.fopt.sel{background:color-mix(in srgb,var(--acc) 10%,var(--card));font-weight:700;color:var(--marca-texto)}
+.fopt.sel::after{content:"✕";font-size:11px;opacity:.7}
+.fclear{height:36px;border-radius:999px;font-weight:700;white-space:nowrap}
+.fchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.fchips:empty{display:none}
+.fchip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 6px 0 12px;border-radius:999px;font-size:12px;font-weight:600;background:color-mix(in srgb,var(--acc) 10%,var(--card));color:var(--marca-texto);border:1px solid var(--linha-forte);cursor:pointer}
+.fchip b{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:color-mix(in srgb,var(--acc) 18%,transparent);font-size:10px}
+.fchip:hover{background:color-mix(in srgb,var(--acc) 16%,var(--card))}
+.gg{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+.gc{border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
+.gc.wide{grid-column:1/-1}
+.gt{font-family:var(--fonte-ui);font-weight:700;font-size:14px;color:var(--titulo)}
+.gs{font-size:12px;color:var(--mut);margin:2px 0 8px}
+.gdon{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
+.gdon svg{flex:none;width:120px;height:120px}
+.gdon .arc{cursor:pointer}.gdon .arc:hover{opacity:.85}.gdon .arc.sel{stroke:var(--ink);stroke-width:2}
+.gleg{display:flex;flex-direction:column;gap:3px;font-size:12px;min-width:0;flex:1}
+.gleg .it{display:flex;align-items:center;gap:6px;cursor:pointer;padding:2px 6px;border-radius:6px}
+.gleg .it:hover{background:var(--soft)}.gleg .it.sel{background:color-mix(in srgb,var(--acc) 10%,var(--card));font-weight:700}
+.gleg .it span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.gleg .it span.v{font-variant-numeric:tabular-nums;color:var(--mut)}
+.gleg i{width:10px;height:10px;border-radius:3px;flex:none}
+.ghb{display:grid;grid-template-columns:minmax(60px,120px) minmax(40px,1fr) 52px;gap:8px;align-items:center;margin:4px 0;font-size:12px;cursor:pointer;border-radius:8px;padding:2px 4px}
+.ghb:hover{background:var(--soft)}.ghb.sel{background:color-mix(in srgb,var(--acc) 10%,var(--card));font-weight:700}
+.ghb .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ghb .tr{height:16px;border-radius:6px;background:var(--line);overflow:hidden;display:flex}
+.ghb .tr i{display:block;height:100%}
+.ghb .vv{text-align:right;font-variant-numeric:tabular-nums}
+.gmap svg{width:100%;height:auto;display:block;overflow:visible}
+.gmap .g{stroke:var(--line)}.gmap text{fill:var(--mut);font-size:11px}.gmap text.b{fill:var(--ink);font-weight:700;pointer-events:none}
+.gmap circle.bol{cursor:pointer;fill:var(--marca-clara);fill-opacity:.55;stroke:var(--marca-clara);stroke-width:1.5}
+.gmap circle.bol:hover{fill-opacity:.8}.gmap circle.bol.sel{stroke:var(--ink);stroke-width:3;fill-opacity:.85}
+.mapa{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
+.mt{border:2px solid var(--card);border-radius:12px;padding:12px 14px;cursor:pointer;display:flex;flex-direction:column;gap:2px;background:var(--soft)}
+.mt:hover{outline:2px solid var(--marca-clara);outline-offset:-2px}.mt.sel{outline:3px solid var(--ink);outline-offset:-3px}
+.mt .mn{font-family:var(--fonte-ui);font-weight:700;font-size:15px}.mt .mv{font-family:var(--fonte-ui);font-weight:700;font-size:26px;font-variant-numeric:tabular-nums}
+.mt .ml{font-size:11.5px;color:var(--ink);opacity:.8}
+.gleg2{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:12px;margin-bottom:6px}
+.gleg2 i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:5px}
 </style>
 
 <link rel="stylesheet" href="he-tema.css"><script src="he-tema.js"></script>
@@ -128,19 +183,30 @@ tr[data-ch]:hover{background:var(--soft)}
         <label>Tolerância HTRAB × HBASE (min)<input type="number" id="tol" value="10" min="0" max="120" style="width:80px"></label>
         <button id="copiar" class="pri">Copiar ranking</button><span class="note" id="copymsg"></span>
       </div>
-      <div class="row" style="margin-top:10px">
-        <label>Coordenador<select id="f_coord"></select></label>
-        <label>Supervisor / responsável<select id="f_sup"></select></label>
-        <label>Base<select id="f_base"></select></label>
-        <label>Setor<select id="f_setor"></select></label>
-        <label>Equipe<select id="f_eq"></select></label>
-        <label>Tipo de equipe<select id="f_teq"></select></label>
-        <label>Direto / Indireto<select id="f_tf"></select></label>
+      <div class="fbar" id="fbar">
+        <div class="fgrid" id="fgrid"></div>
+        <button id="fLimpar" type="button" class="fclear" disabled>Limpar filtros</button>
       </div>
-      <div class="note" id="regra" style="margin-top:8px"></div>
+      <div class="fchips" id="fchips"></div>
+      <div hidden>
+        <select id="f_coord"></select><select id="f_sup"></select><select id="f_base"></select><select id="f_setor"></select>
+        <select id="f_eq"></select><select id="f_teq"></select><select id="f_tf"></select>
+      </div>
       <div class="note" id="fonte"></div>
     </div>
     <div class="card"><h2>1. Resumo</h2><div class="kpis" id="kpis"></div></div>
+    <div class="card" id="graf"><h2>Resumo em gráficos</h2>
+      <div class="note" style="margin-bottom:10px">Clique numa fatia, barra ou bolha para filtrar a tela inteira; clique de novo para voltar. Só entram valores positivos de HE líquida.</div>
+      <div class="gg">
+        <div class="gc"><div class="gt">Origem da HE</div><div class="gs">Entrada, almoço e saída</div><div id="gOrigem"></div></div>
+        <div class="gc"><div class="gt">Direto e indireto</div><div class="gs">Quem gera a HE</div><div id="gTf"></div></div>
+        <div class="gc"><div class="gt">HE por tipo de equipe</div><div class="gs">Participação no total</div><div id="gTeqPart"></div></div>
+        <div class="gc"><div class="gt">Média de HE por colaborador</div><div class="gs">Por tipo de equipe, sobre todas as pessoas do tipo</div><div id="gTeqMedia"></div></div>
+        <div class="gc wide"><div class="gt">Tipo de equipe por origem</div><div class="gs">Horas de entrada, almoço e saída em cada tipo</div><div id="gTeqOrigem"></div></div>
+        <div class="gc wide"><div class="gt">Tipo de equipe em cada base</div><div class="gs">Onde cada tipo de equipe gera a HE</div><div id="gTeqBase"></div></div>
+        <div class="gc wide gmap"><div class="gt">Mapa de geração por base</div><div class="gs">Cor mais forte, mais HE por colaborador. Clique numa base para filtrar a tela.</div><div id="gMapa"></div></div>
+      </div>
+    </div>
     <div class="card" id="diag"><h2>2. Onde está a geração de horas</h2>
       <div class="kpis" id="dgDestaques"></div>
       <div class="note" style="margin:14px 0 8px">Entrada, almoço e saída: clique num período, ou numa base dele, para ver só aquele recorte em Maiores ofensores; clique de novo para voltar.</div>
@@ -365,7 +431,58 @@ function popularFiltros(){
     const vals=[...new Set(chapas.map(c=>info(c)[campo]))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
     $('#'+id).innerHTML='<option value="">Todos</option>'+vals.map(v=>`<option>${esc(v)}</option>`).join('');
   }
+  fDesenhar();
 }
+
+
+/* ===== Filtros modernos: lista própria, escolher de novo tira o filtro, chips e Limpar filtros ===== */
+const FNOME={f_coord:'Coordenador',f_sup:'Supervisor / responsável',f_base:'Base',f_setor:'Setor',f_eq:'Equipe',f_teq:'Tipo de equipe',f_tf:'Direto / Indireto'};
+function fSet(id,valor){const s=$('#'+id);s.value=s.value===valor?'':valor;s.dispatchEvent(new Event('input',{bubbles:true}))}
+function fLimparTudo(){
+  FIL.forEach(([id])=>{$('#'+id).value=''});$('#q').value='';SEL=null;SELB=null;sortK='total';sortDir=-1;
+  fDesenhar();if(ANALISE_PRONTA)atualizar()}
+function fDesenhar(){
+  const g=$('#fgrid');
+  if(!g.children.length)g.innerHTML=FIL.map(([id])=>`<div class="fdd" data-f="${id}"><span class="fl">${FNOME[id]}</span><button type="button" class="fbtn"><span class="fv"></span></button><div class="fmenu hidden"></div></div>`).join('');
+  let ativos=0;const chips=[];
+  for(const [id] of FIL){
+    const v=$('#'+id).value,dd=g.querySelector(`[data-f="${id}"]`);
+    dd.classList.toggle('on',!!v);dd.querySelector('.fv').textContent=v||'Todos';
+    if(v){ativos++;chips.push(`<button type="button" class="fchip" data-chip="${id}" title="Tirar este filtro">${esc(FNOME[id])}: ${esc(v)} <b>✕</b></button>`)}
+  }
+  const q=$('#q').value.trim();
+  if(q){ativos++;chips.push(`<button type="button" class="fchip" data-chip="q" title="Tirar este filtro">Busca: ${esc(q)} <b>✕</b></button>`)}
+  if(SEL){ativos++;chips.push(`<button type="button" class="fchip" data-chip="sel" title="Tirar este filtro">Período: ${NOMES[SEL]}${SELB?' · base '+esc(SELB):''} <b>✕</b></button>`)}
+  $('#fchips').innerHTML=chips.join('');
+  $('#fLimpar').disabled=!ativos;$('#fLimpar').textContent=ativos?`Limpar filtros (${ativos})`:'Limpar filtros';
+}
+function fFecharMenus(){$$('.fmenu').forEach(m=>m.classList.add('hidden'))}
+function fAbrir(dd){
+  const id=dd.dataset.f,m=dd.querySelector('.fmenu'),abrir=m.classList.contains('hidden');
+  fFecharMenus();if(!abrir)return;
+  const atual=$('#'+id).value,vals=[...$('#'+id).options].map(o=>o.value).filter(Boolean);
+  m.innerHTML=(vals.length>10?'<input type="search" placeholder="Buscar" autocomplete="off">':'')+
+    vals.map(v=>`<div class="fopt${v===atual?' sel':''}" data-v="${esc(v)}">${esc(v)}</div>`).join('');
+  m.classList.remove('hidden');
+  const b=m.querySelector('input');if(b){b.focus();b.addEventListener('input',()=>{const t=norm(b.value);m.querySelectorAll('.fopt').forEach(o=>o.classList.toggle('hidden',!!t&&!norm(o.dataset.v).includes(t)))})}
+}
+$('#fgrid').addEventListener('click',e=>{
+  const dd=e.target.closest('.fdd');if(!dd)return;
+  const o=e.target.closest('.fopt');
+  if(o){fSet(dd.dataset.f,o.dataset.v);fFecharMenus();return}
+  if(e.target.closest('.fbtn'))fAbrir(dd);
+});
+document.addEventListener('click',e=>{if(!e.target.closest('.fdd'))fFecharMenus()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')fFecharMenus()});
+$('#fLimpar').addEventListener('click',fLimparTudo);
+$('#fchips').addEventListener('click',e=>{
+  const c=e.target.closest('[data-chip]');if(!c)return;
+  const k=c.dataset.chip;
+  if(k==='q'){$('#q').value='';$('#q').dispatchEvent(new Event('input',{bubbles:true}))}
+  else if(k==='sel'){SEL=null;SELB=null;sortK='total';sortDir=-1;render()}
+  else fSet(k,$('#'+k).value);
+});
+['q',...FIL.map(f=>f[0])].forEach(id=>$('#'+id).addEventListener('input',fDesenhar));
 
 /* ===== Agregação ===== */
 let VIEW=null;
@@ -499,7 +616,7 @@ $('#dgTodos').addEventListener('click',()=>{DGTODOS=!DGTODOS;diagnostico()});
 $('#dgRank').addEventListener('click',e=>{
   const tr=e.target.closest('tr[data-v]');if(!tr)return;
   const def=DIMS.find(d=>d[0]===DIM),v=tr.dataset.v;
-  if(def[2]){const s=$('#'+def[2]);s.value=s.value===v?'':v;s.dispatchEvent(new Event('input',{bubbles:true}));return}
+  if(def[2]){fSet(def[2],v);return}
   listaHE(`${def[1]}: ${v}`,VIEW.colabs.filter(c=>dimDe(c)===v&&c.total!==0).map(c=>[c.chapa,c.total]));
 });
 function listaHE(titulo,quem){
@@ -532,7 +649,7 @@ $('#origem').addEventListener('click',e=>{
   const b=e.target.closest('[data-selb]');
   if(b){const k=b.dataset.sel,nb=b.dataset.selb;if(SEL===k&&SELB===nb){SEL=null;SELB=null}else{SEL=k;SELB=nb}}   // card de base: período + base no ranking
   else{const k=e.target.closest('[data-sel]');if(!k)return;SEL=(SEL===k.dataset.sel&&!SELB)?null:k.dataset.sel;SELB=null}   // card de período
-  sortK=SEL||'total';sortDir=-1;render()});
+  sortK=SEL||'total';sortDir=-1;render();fDesenhar()});
 const COLS=[['_rank','#'],['chapa','Chapa'],['nome','Colaborador'],['funcao','Função'],['_base','Base'],['_setor','Setor'],['_sup','Supervisor / responsável'],['_coord','Coordenador'],['_eq','Equipe'],
   ['ent','Entrada','num'],['alm','Almoço','num'],['sai','Saída','num'],['total','Total HE','num'],['_dias','Dias (8 h = 1)','num'],['_orig','Origem principal'],['diasHE','Dias c/ HE','num']];
 const origPrinc=c=>{const m=Math.max(c.ent,c.alm,c.sai);return !m?'—':m===c.sai?'Saída':m===c.ent?'Entrada':'Almoço'};
@@ -541,7 +658,6 @@ const stack=(c,w)=>{const e=Math.max(0,c.ent),a=Math.max(0,c.alm),i=Math.max(0,c
 
 function render(){
   const {colabs,T}=VIEW,comHE=colabs.filter(c=>c.total>0);
-  $('#regra').innerHTML=`Regra: 4 batidas usam EXTRA ENTRADA + EXTRA ALMOÇO + EXTRA SAIDA; 2 batidas usam EXTRA ENTRADA2 + EXTRA SAIDA2. Se |HTRAB − HBASE| ≤ ${LIM.tol} min, a jornada do dia é normal e a HE do dia não é computada (${fmt(T.desc)} descartadas no recorte atual). Dias com outras quantidades de batidas ficam fora. Indiretos: o responsável do cadastro aparece como supervisor.`;
   $('#kpis').innerHTML=
     kp('HE considerada (líquida)',fmtv(T.total),'soma dos dias, com os negativos abatidos')+
     kp('Colaboradores com HE',`${comHE.length} de ${colabs.length}`,pc(comHE.length,colabs.length)+' do efetivo')+
@@ -578,9 +694,74 @@ function render(){
    $('#ger').innerHTML=kp('Hora gerada',fmt(T.ger),'dias acima da base')+kp('Hora compensada',fmt(T.comp),'dias abaixo da base')+
      kp('Banco positivo',fmt(pos.reduce((a,v)=>a+v,0)),`${N(pos.length)} colaboradores com saldo a favor`)+kp('Banco negativo',fmt(-neg.reduce((a,v)=>a+v,0)),`${N(neg.length)} colaboradores devendo horas`)+
      kp('Saldo líquido',(T.ger-T.comp<0?'−':'')+fmt(Math.abs(T.ger-T.comp)),'gerada − compensada, todos juntos')}
-  diagnostico();alertasJornada();alertaBanco();desenharDin();
+  diagnostico();graficos();alertasJornada();alertaBanco();desenharDin();
   $('#frag').innerHTML=fragilidades().map(f=>`<div class="fi ${f.sev}"><b>${esc(f.t)}</b><div class="d">${esc(f.d)}</div></div>`).join('');
 }
+
+
+/* ===== Resumo em gráficos ===== */
+const CAT=['var(--c1)','var(--c2)','var(--c3)','var(--c4)','var(--c5)','var(--c6)','var(--c7)','var(--c8)'];
+function agrupar(fn){
+  const M=new Map();
+  for(const c of VIEW.colabs){const k=fn(c)||'—';let g=M.get(k);
+    if(!g){g={nome:k,ent:0,alm:0,sai:0,total:0,pess:0,comHE:0};M.set(k,g)}
+    g.ent+=c.ent;g.alm+=c.alm;g.sai+=c.sai;g.total+=c.total;g.pess++;if(c.total>0)g.comHE++}
+  const L=[...M.values()];L.forEach(g=>g.media=g.pess?g.total/g.pess:0);return L;
+}
+const corDe=(nomes,k)=>CAT[Math.max(0,nomes.indexOf(k))%CAT.length];
+function donut(el,itens,attr,selecionado){
+  const pos=itens.filter(i=>i.v>0),soma=pos.reduce((a,i)=>a+i.v,0);
+  if(!soma){el.innerHTML='<div class="note">Sem HE positiva no recorte.</div>';return}
+  const R=62,r=38,cx=75,cy=75;let ang=-Math.PI/2;
+  const arcos=pos.map(i=>{
+    const a=i.v/soma*Math.PI*2,a0=ang,a1=ang+(pos.length===1?a-0.0001:a);ang+=a;
+    const P=(rad,t)=>`${(cx+rad*Math.cos(t)).toFixed(2)},${(cy+rad*Math.sin(t)).toFixed(2)}`,gr=a1-a0>Math.PI?1:0;
+    return `<path class="arc${selecionado===i.k?' sel':''}" ${attr}="${esc(i.k)}" fill="${i.cor}" d="M${P(R,a0)} A${R},${R} 0 ${gr} 1 ${P(R,a1)} L${P(r,a1)} A${r},${r} 0 ${gr} 0 ${P(r,a0)} Z"><title>${esc(i.nome)}: ${fmt(i.v)} · ${pc(i.v,soma)}</title></path>`}).join('');
+  el.innerHTML=`<div class="gdon"><svg viewBox="0 0 150 150" role="img"><circle cx="${cx}" cy="${cy}" r="${(R+r)/2}" fill="none" stroke="var(--line)" stroke-width="${R-r}" opacity=".4"/>${arcos}<text x="${cx}" y="${cy-2}" text-anchor="middle" style="fill:var(--ink);font-weight:700;font-size:15px">${horas(soma)}</text><text x="${cx}" y="${cy+13}" text-anchor="middle" style="fill:var(--mut);font-size:10px">positiva</text></svg>`+
+    `<div class="gleg">${pos.map(i=>`<div class="it${selecionado===i.k?' sel':''}" ${attr}="${esc(i.k)}"><i style="background:${i.cor}"></i><span class="n">${esc(i.nome)}</span><span class="v">${pc(i.v,soma)}</span></div>`).join('')}</div></div>`;
+}
+function barras(el,itens,attr,selecionado,fmtV){
+  const mx=Math.max(1,...itens.map(i=>Math.abs(i.v)));
+  el.innerHTML=itens.length?itens.map(i=>`<div class="ghb${selecionado===i.k?' sel':''}" ${attr}="${esc(i.k)}" title="${esc(i.nome)}: ${fmtV(i.v)}"><span class="nm">${esc(i.nome)}</span><div class="tr"><i style="width:${Math.abs(i.v)/mx*100}%;background:${i.cor}"></i></div><span class="vv">${fmtV(i.v)}</span></div>`).join(''):'<div class="note">Sem dados no recorte.</div>';
+}
+function empilhadas(el,linhas,partes,attr,selecionado){
+  const mx=Math.max(1,...linhas.map(l=>partes.reduce((a,p)=>a+Math.max(0,l[p.k]),0)));
+  el.innerHTML=`<div class="gleg2">${partes.map(p=>`<span><i style="background:${p.cor}"></i>${esc(p.nome)}</span>`).join('')}</div>`+
+    (linhas.length?linhas.map(l=>{const tot=partes.reduce((a,p)=>a+Math.max(0,l[p.k]),0);
+      return `<div class="ghb${selecionado===l.chave?' sel':''}" ${attr}="${esc(l.chave)}" title="${esc(l.nome)}"><span class="nm">${esc(l.nome)}</span><div class="tr" style="width:${tot/mx*100}%;min-width:2px">${partes.map(p=>`<i style="width:${tot?Math.max(0,l[p.k])/tot*100:0}%;background:${p.cor}" title="${esc(p.nome)}: ${fmt(Math.max(0,l[p.k]))}"></i>`).join('')}</div><span class="vv">${horas(tot)}</span></div>`}).join(''):'<div class="note">Sem dados no recorte.</div>');
+}
+function mapaBases(el){
+  const L=agrupar(c=>c.ci.base).filter(g=>g.pess>0).sort((a,b)=>b.media-a.media),sel=$('#f_base').value;
+  if(!L.length){el.innerHTML='<div class="note">Sem dados no recorte.</div>';return}
+  const mx=Math.max(1,...L.map(g=>g.media)),soma=L.reduce((a,g)=>a+Math.max(0,g.total),0);
+  el.innerHTML='<div class="mapa">'+L.map(g=>{
+    const p=g.media>0?Math.round(6+g.media/mx*44):0;
+    return `<div class="mt${sel===g.nome?' sel':''}" data-gb="${esc(g.nome)}" style="${p?`background:color-mix(in srgb,var(--acc) ${p}%,var(--card))`:''}" title="${esc(g.nome)}\nEntrada ${fmt(g.ent)} · Almoço ${fmt(g.alm)} · Saída ${fmt(g.sai)}">
+      <div class="mn">${esc(g.nome)}</div><div class="mv">${fmt(Math.round(g.media))}</div><div class="ml">de HE por colaborador</div>
+      <div class="ml">${horas(g.total)} no total · ${pc(Math.max(0,g.total),soma)} do geral</div>
+      <div class="ml">${N(g.pess)} colaboradores · ${N(g.comHE)} com HE</div></div>`}).join('')+'</div>';
+}
+function graficos(){
+  if(!VIEW)return;
+  const T=VIEW.T;
+  donut($('#gOrigem'),[['ent','Entrada','var(--ent)'],['alm','Almoço','var(--alm)'],['sai','Saída','var(--sai)']].map(([k,n,c])=>({k,nome:n,v:T[k],cor:c})),'data-go',SEL);
+  const tf=agrupar(c=>c.ci.tf).sort((a,b)=>b.total-a.total),nTf=tf.map(g=>g.nome);
+  donut($('#gTf'),tf.map(g=>({k:g.nome,nome:g.nome,v:g.total,cor:corDe(nTf,g.nome)})),'data-gf="f_tf" data-gv',$('#f_tf').value);
+  const teq=agrupar(c=>c.ci.teq).filter(g=>!/^[—(]/.test(g.nome)||g.total!==0).sort((a,b)=>b.total-a.total),nT=teq.map(g=>g.nome),selT=$('#f_teq').value;
+  donut($('#gTeqPart'),teq.map(g=>({k:g.nome,nome:g.nome,v:g.total,cor:corDe(nT,g.nome)})),'data-gf="f_teq" data-gv',selT);
+  barras($('#gTeqMedia'),[...teq].sort((a,b)=>b.media-a.media).map(g=>({k:g.nome,nome:g.nome,v:Math.round(g.media),cor:corDe(nT,g.nome)})),'data-gf="f_teq" data-gv',selT,v=>fmt(v));
+  empilhadas($('#gTeqOrigem'),teq.map(g=>({...g,chave:g.nome})),[{k:'ent',nome:'Entrada',cor:'var(--ent)'},{k:'alm',nome:'Almoço',cor:'var(--alm)'},{k:'sai',nome:'Saída',cor:'var(--sai)'}],'data-gf="f_teq" data-gv',selT);
+  const bases=[...VIEW.bases.keys()].sort((a,b)=>a.localeCompare(b,'pt-BR')),porTB=new Map();
+  for(const c of VIEW.colabs){const t=c.ci.teq||'—',b=c.ci.base||'—',k=t+'|'+b;porTB.set(k,(porTB.get(k)||0)+c.total)}
+  empilhadas($('#gTeqBase'),teq.map(g=>{const l={nome:g.nome,chave:g.nome};bases.forEach(b=>{l[b]=porTB.get(g.nome+'|'+b)||0});return l}),bases.map((b,i)=>({k:b,nome:b,cor:CAT[i%CAT.length]})),'data-gf="f_teq" data-gv',selT);
+  mapaBases($('#gMapa'));
+}
+$('#graf').addEventListener('click',e=>{
+  const o=e.target.closest('[data-go]');
+  if(o){const k=o.dataset.go;SEL=SEL===k?null:k;SELB=null;sortK=SEL||'total';sortDir=-1;render();fDesenhar();return}
+  const b=e.target.closest('[data-gb]');if(b){fSet('f_base',b.dataset.gb);return}
+  const f=e.target.closest('[data-gf]');if(f)fSet(f.dataset.gf,f.dataset.gv);
+});
 
 /* ===== Alerta de banco de horas (dados do banco online: um fechamento por período) ===== */
 let BANCO=null,BANCOS=[];
@@ -775,7 +956,7 @@ $('#copiar').onclick=()=>{
   const l=[['Posição','Chapa','Colaborador','Função','Base','Setor','Supervisor / responsável','Coordenador','Equipe','Tipo de equipe','Direto / Indireto','HE Entrada','HE Almoço','HE Saída','Total HE','Origem principal','Dias com HE'],
     ...VIEW.colabs.filter(c=>c.total>0).sort((a,b)=>b.total-a.total).map((c,i)=>[i+1,c.chapa,c.nome,c.funcao,c.ci.base,c.ci.setor,c.ci.sup,c.ci.coord,c.ci.eq,c.ci.teq,c.ci.tf,fmt(c.ent),fmt(c.alm),fmt(c.sai),fmt(c.total),origPrinc(c),c.diasHE])];
   const tsv=l.map(r=>r.join(String.fromCharCode(9))).join(String.fromCharCode(10)),m=$('#copymsg');
-  const falha=()=>{m.textContent='Cópia bloqueada pelo navegador. Selecione o texto abaixo e copie (Ctrl+C).';let t=$('#copyfb');if(!t){t=document.createElement('textarea');t.id='copyfb';t.style.cssText='width:100%;height:120px;margin-top:8px';$('#regra').after(t)}t.value=tsv;t.focus();t.select()};
+  const falha=()=>{m.textContent='Cópia bloqueada pelo navegador. Selecione o texto abaixo e copie (Ctrl+C).';let t=$('#copyfb');if(!t){t=document.createElement('textarea');t.id='copyfb';t.style.cssText='width:100%;height:120px;margin-top:8px';$('#fonte').after(t)}t.value=tsv;t.focus();t.select()};
   try{navigator.clipboard.writeText(tsv).then(()=>{m.textContent=`Copiado: ${l.length-1} colaboradores. Cole no Excel.`;const t=$('#copyfb');if(t)t.remove()},falha)}catch(e){falha()}
 };
 
