@@ -22,13 +22,14 @@
           :key="s.id"
           class="cartao-painel indicador"
           :class="{ ativo: situacao === s.id }"
-          :style="{ '--cor': s.cor }"
+          :style="{ '--cor': s.cor, '--txt': s.texto }"
         >
           <button
             type="button"
             :aria-pressed="situacao === s.id"
             @click="emit('update:situacao', situacao === s.id ? '' : s.id)"
           >
+            <q-icon name="arrow_forward" class="indicador__seta" aria-hidden="true" />
             <span class="indicador__rotulo"><i />{{ s.rotulo }}</span>
             <span class="indicador__numero">{{ contar(s.id) }}</span>
             <span class="indicador__medidor"><i :style="{ width: pct(contar(s.id), pessoas.length, true) }" /></span>
@@ -297,40 +298,70 @@ button:disabled {
   }
 }
 .indicador.q-card {
+  position: relative;
+  overflow: hidden;
+  color: var(--txt);
+  background: linear-gradient(135deg, var(--cor), color-mix(in srgb, var(--cor) 82%, #000));
+  box-shadow: 0 6px 16px -8px rgba(43, 42, 42, 0.35);
   transition:
-    transform 0.15s,
-    box-shadow 0.15s;
+    transform 0.25s cubic-bezier(0.22, 1, 0.36, 1),
+    box-shadow 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+/* canto geométrico, como nos painéis de vencimento */
+.indicador.q-card::after {
+  content: '';
+  position: absolute;
+  top: -24px;
+  right: -24px;
+  width: 64px;
+  height: 64px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.2);
+  transform: rotate(45deg);
+  pointer-events: none;
 }
 .indicador.q-card:hover {
   transform: translateY(-2px);
+  box-shadow: 0 12px 22px -10px rgba(43, 42, 42, 0.45);
 }
 .indicador.q-card.ativo {
   box-shadow:
-    inset 0 0 0 2px var(--cor),
-    0 12px 28px rgba(43, 42, 42, 0.14);
+    0 0 0 3px var(--superficie),
+    0 0 0 5px var(--cor),
+    0 12px 22px -10px rgba(43, 42, 42, 0.45);
 }
 .indicador button {
+  position: relative;
   display: flex;
   flex-direction: column;
   gap: 4px;
   width: 100%;
   height: 100%;
   padding: 14px;
+  border-radius: inherit;
+}
+.indicador button:focus-visible {
+  outline: 3px solid var(--txt);
+  outline-offset: -4px;
+}
+.indicador__seta {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1;
+  font-size: 16px;
+  opacity: 0.85;
 }
 .indicador__rotulo {
   display: flex;
   align-items: center;
   gap: 7px;
-  font-size: 11.5px;
+  padding-right: 18px;
+  font-size: 12px;
   font-weight: 700;
-  color: var(--tinta-fraca);
 }
 .indicador__rotulo i {
-  flex: none;
-  width: 9px;
-  height: 9px;
-  border-radius: 3px;
-  background: var(--cor);
+  display: none;
 }
 .indicador__numero {
   font-family: var(--fonte-ui);
@@ -341,14 +372,19 @@ button:disabled {
 .indicador__medidor {
   height: 5px;
   border-radius: 5px;
-  background: rgba(128, 128, 128, 0.16);
+  background: color-mix(in srgb, var(--txt) 22%, transparent);
   overflow: hidden;
 }
 .indicador__medidor i {
   display: block;
   height: 100%;
   border-radius: 5px;
-  background: var(--cor);
+  background: var(--txt);
+  opacity: 0.85;
+}
+.indicador .cartao-painel__sub {
+  color: inherit;
+  opacity: 0.9;
 }
 
 .faixa {
@@ -488,8 +524,8 @@ button:disabled {
   background: rgba(128, 128, 128, 0.1);
 }
 .gestor.escolhido {
-  background: rgba(176, 40, 63, 0.14);
-  box-shadow: inset 3px 0 0 #b0283f;
+  background: rgba(176, 40, 63, 0.12);
+  box-shadow: inset 0 0 0 1.5px rgba(176, 40, 63, 0.55);
 }
 .gestor__nome {
   font-size: 13px;
@@ -516,8 +552,8 @@ button:disabled {
   background: linear-gradient(90deg, #6a1222, #b0283f);
 }
 .etiqueta {
-  padding: 1px 7px;
-  border-radius: 8px;
+  padding: 1px 8px;
+  border-radius: 999px;
   font-size: 11px;
   font-weight: 700;
 }

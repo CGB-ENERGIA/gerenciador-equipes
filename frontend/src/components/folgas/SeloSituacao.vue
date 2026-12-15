@@ -16,8 +16,8 @@ const status = computed(() => statusDe(props.painel, props.situacao))
 <style scoped>
 .selo {
   display: inline-block;
-  padding: 2px 8px;
-  border-radius: 10px;
+  padding: 2px 10px;
+  border-radius: 999px;
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;

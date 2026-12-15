@@ -3,7 +3,7 @@
     <CabecalhoApp titulo="Folgas e Férias" :carregando="carregando" @atualizar="carregar" />
 
     <q-page-container>
-      <q-page class="q-pa-md">
+      <q-page class="q-pa-md pagina-folgas">
         <q-card class="cartao-painel barra-fixa q-mb-md q-pa-sm">
         <div class="row items-center q-gutter-sm q-mb-sm">
           <q-btn-toggle
@@ -763,5 +763,36 @@ async function excel() {
   .barra-fixa {
     position: static;
   }
+}
+</style>
+
+<style>
+/* Visual da página Folgas e Férias: mesma linguagem da Horas Extras (pílulas, faixa no topo dos cartões, tabela com cabeçalho em faixa) */
+.pagina-folgas .cartao-painel.q-card:not(.indicador):not(.destaque):not(.barra-fixa) {
+  border-top: 4px solid var(--q-primary, #711424);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--q-primary, #711424) 6%, var(--superficie)) 0, var(--superficie) 110px);
+}
+.pagina-folgas .q-field--outlined .q-field__control {
+  border-radius: 999px;
+}
+.pagina-folgas .filtros__busca .q-field__control {
+  padding-left: 6px;
+}
+.pagina-folgas .abas-pill .q-btn {
+  border-radius: 999px;
+}
+.pagina-folgas .q-table thead th {
+  background: color-mix(in srgb, currentColor 7%, var(--superficie));
+  color: var(--tinta-fraca);
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+.pagina-folgas .q-table tbody tr:hover td {
+  background: color-mix(in srgb, var(--q-primary, #711424) 6%, transparent);
+}
+.pagina-folgas .q-chip {
+  border-radius: 999px;
 }
 </style>

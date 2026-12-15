@@ -59,6 +59,38 @@ tr[data-ch]:hover{background:color-mix(in srgb,var(--acc) 8%,transparent);cursor
 .two .card{margin:0}
 #top10,#origem{overflow-x:auto}
 #modal{position:fixed;inset:0;background:#0008;display:none;align-items:flex-start;justify-content:center;padding:30px 12px;overflow:auto;z-index:9}
+.gbase{margin-top:6px}.gbl{display:grid;grid-template-columns:minmax(90px,150px) 1fr 70px;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}.gbn{font-weight:700;font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.gbn span{display:none}.gbb{min-width:0}.gbb .gtr{display:flex;height:16px;gap:2px;border-radius:5px;overflow:hidden}.gbb .gtr i{display:block;height:100%;cursor:pointer}.gbb .gtr i:hover{opacity:.85}.gbb .gtr i.sel{outline:2px solid var(--ink);outline-offset:-2px}.gbv{display:flex;flex-wrap:wrap;gap:4px 14px;margin-top:4px;font-size:11.5px;color:var(--mut);font-variant-numeric:tabular-nums}.gbv i{display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:4px}.gbt{text-align:right;font-weight:700;font-variant-numeric:tabular-nums}
+/* ===== Visual moderno dos gráficos e cards: profundidade leve, extremidades arredondadas, respiro entre segmentos ===== */
+:root{--prof:0 1px 2px rgba(65,32,38,.06),0 4px 10px rgba(65,32,38,.07),0 12px 24px -8px rgba(65,32,38,.10);--prof-alta:0 2px 4px rgba(65,32,38,.08),0 10px 20px rgba(65,32,38,.12),0 18px 32px -10px rgba(65,32,38,.16)}
+[data-tema="escuro"]{--prof:0 1px 2px rgba(0,0,0,.35),0 4px 10px rgba(0,0,0,.30),0 12px 24px -8px rgba(0,0,0,.45);--prof-alta:0 2px 4px rgba(0,0,0,.40),0 10px 20px rgba(0,0,0,.38),0 18px 32px -10px rgba(0,0,0,.55)}
+.gc,.kpi,.mt{box-shadow:var(--prof);transition:box-shadow .18s ease,transform .18s ease,background .18s ease}
+.gc{border-radius:16px;padding:16px 18px;border-color:color-mix(in srgb,var(--line) 70%,transparent);background:linear-gradient(180deg,var(--card),color-mix(in srgb,var(--soft) 14%,var(--card)))}
+.gc:hover,.kpi.opc:hover,.mt:hover{box-shadow:var(--prof-alta)}
+.kpi.opc:hover,.mt:hover{transform:translateY(-2px)}
+.gt{font-size:15px;letter-spacing:.1px}
+.gs{margin-bottom:12px}
+.gdon svg{width:140px;height:140px;filter:drop-shadow(0 3px 5px rgba(65,32,38,.14))}
+.gdon .arc{stroke:var(--card);stroke-width:2.5;transition:opacity .15s,transform .15s;transform-origin:75px 75px}
+.gdon .arc:hover{opacity:1;transform:scale(1.035)}.gdon .arc.sel{stroke:var(--ink);stroke-width:2.5}
+.gleg .it{padding:4px 8px;border-radius:8px}
+.gleg i{width:11px;height:11px;border-radius:4px}
+.ghb{padding:3px 6px;border-radius:10px;margin:3px 0}
+.ghb .tr{height:12px;border-radius:999px;background:var(--soft);box-shadow:inset 0 1px 2px rgba(65,32,38,.10)}
+.ghb .tr[style]{background:transparent;box-shadow:none;gap:2px}
+.ghb .tr i{border-radius:999px;background-image:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0) 60%)}
+.ghb .tr[style] i{border-radius:3px}.ghb .tr[style] i:first-child{border-radius:999px 3px 3px 999px}.ghb .tr[style] i:last-child{border-radius:3px 999px 999px 3px}.ghb .tr[style] i:only-child{border-radius:999px}
+.ghb .vv{font-weight:700}
+.gleg2{gap:4px 14px;margin-bottom:8px;color:var(--mut)}
+.gleg2 i{border-radius:4px}
+.mapa{gap:12px}
+.mt{border:1px solid color-mix(in srgb,var(--acc) 14%,var(--line));border-radius:16px;padding:14px 16px}
+.mt.sel,.mt:hover{outline-offset:-2px}
+.gbl{border-top:1px dashed var(--line)}.gbl:first-of-type{border-top:0}
+.gbb .gtr{height:20px;border-radius:999px;gap:2px;box-shadow:0 2px 4px rgba(65,32,38,.12)}
+.gbb .gtr i{background-image:linear-gradient(180deg,rgba(255,255,255,.22),rgba(255,255,255,0) 60%)}
+.gbb .gtr i:first-child{border-radius:999px 4px 4px 999px}.gbb .gtr i:last-child{border-radius:4px 999px 999px 4px}.gbb .gtr i:only-child{border-radius:999px}
+.gbt{font-family:var(--fonte-ui);font-size:16px}
+.gbv i{border-radius:3px}
 .cols3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;align-items:start}
 .colp{display:flex;flex-direction:column;gap:5px}.bcard{padding:3px 9px;display:flex;justify-content:space-between;align-items:center;gap:8px;border-radius:8px}.bcard .l{font-size:11.5px}.bcard .bh{font-weight:700;font-size:13px;font-variant-numeric:tabular-nums}.bsoma{margin-top:2px}
 .chip{height:32px;padding:0 14px;border-radius:999px;border:0;color:#fff;background:var(--cc,var(--acc));font-weight:700}.chip:disabled{opacity:.55;cursor:default}.chip:not(:disabled):hover{filter:brightness(1.1);background:var(--cc,var(--acc))}
@@ -132,13 +164,13 @@ tr[data-ch]:hover{background:var(--soft)}
 .fchip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 6px 0 12px;border-radius:999px;font-size:12px;font-weight:600;background:color-mix(in srgb,var(--acc) 10%,var(--card));color:var(--marca-texto);border:1px solid var(--linha-forte);cursor:pointer}
 .fchip b{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:color-mix(in srgb,var(--acc) 18%,transparent);font-size:10px}
 .fchip:hover{background:color-mix(in srgb,var(--acc) 16%,var(--card))}
-.gg{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+.gg{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px}
 .gc{border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
-.gc.wide{grid-column:1/-1}
+.gc.gmap{grid-column:1/-1}
 .gt{font-family:var(--fonte-ui);font-weight:700;font-size:14px;color:var(--titulo)}
 .gs{font-size:12px;color:var(--mut);margin:2px 0 8px}
 .gdon{display:flex;gap:14px;align-items:center;flex-wrap:wrap}
-.gdon svg{flex:none;width:120px;height:120px}
+.gdon svg{flex:none;width:132px;height:132px}
 .gdon .arc{cursor:pointer}.gdon .arc:hover{opacity:.85}.gdon .arc.sel{stroke:var(--ink);stroke-width:2}
 .gleg{display:flex;flex-direction:column;gap:3px;font-size:12px;min-width:0;flex:1}
 .gleg .it{display:flex;align-items:center;gap:6px;cursor:pointer;padding:2px 6px;border-radius:6px}
@@ -201,15 +233,15 @@ tr[data-ch]:hover{background:var(--soft)}
         <div class="gc"><div class="gt">Origem da HE</div><div class="gs">Entrada, almoço e saída</div><div id="gOrigem"></div></div>
         <div class="gc"><div class="gt">Direto e indireto</div><div class="gs">Quem gera a HE</div><div id="gTf"></div></div>
         <div class="gc"><div class="gt">HE por tipo de equipe</div><div class="gs">Participação no total</div><div id="gTeqPart"></div></div>
-        <div class="gc"><div class="gt">Média de HE por colaborador</div><div class="gs">Por tipo de equipe, sobre todas as pessoas do tipo</div><div id="gTeqMedia"></div></div>
-        <div class="gc wide"><div class="gt">Tipo de equipe por origem</div><div class="gs">Horas de entrada, almoço e saída em cada tipo</div><div id="gTeqOrigem"></div></div>
-        <div class="gc wide"><div class="gt">Tipo de equipe em cada base</div><div class="gs">Onde cada tipo de equipe gera a HE</div><div id="gTeqBase"></div></div>
-        <div class="gc wide gmap"><div class="gt">Mapa de geração por base</div><div class="gs">Cor mais forte, mais HE por colaborador. Clique numa base para filtrar a tela.</div><div id="gMapa"></div></div>
+        <div class="gc"><div class="gt">Média de HE por colaborador</div><div class="gs">HE líquida do tipo ÷ todas as pessoas do tipo (inclui quem não fez HE)</div><div id="gTeqMedia"></div></div>
+        <div class="gc"><div class="gt">Tipo de equipe por origem</div><div class="gs">Horas de entrada, almoço e saída em cada tipo</div><div id="gTeqOrigem"></div></div>
+        <div class="gc"><div class="gt">Tipo de equipe em cada base</div><div class="gs">Onde cada tipo de equipe gera a HE</div><div id="gTeqBase"></div></div>
+        <div class="gc gmap"><div class="gt">Mapa de geração por base</div><div class="gs">Cor mais forte, mais HE por colaborador. Clique numa base para filtrar a tela.</div><div id="gMapa"></div></div>
       </div>
     </div>
     <div class="card" id="diag"><h2>2. Onde está a geração de horas</h2>
       <div class="kpis" id="dgDestaques"></div>
-      <div class="note" style="margin:14px 0 8px">Entrada, almoço e saída: clique num período, ou numa base dele, para ver só aquele recorte em Maiores ofensores; clique de novo para voltar.</div>
+      <div class="note" style="margin:14px 0 8px">Entrada, almoço e saída: clique num período, ou numa base dele, para filtrar a tela inteira por ele; clique de novo para voltar.</div>
       <div id="origem"></div>
       <div class="row" style="margin-top:14px;align-items:center">
         <div class="seg" id="dgDim" role="group" aria-label="Recorte"></div>
@@ -485,7 +517,16 @@ $('#fchips').addEventListener('click',e=>{
 ['q',...FIL.map(f=>f[0])].forEach(id=>$('#'+id).addEventListener('input',fDesenhar));
 
 /* ===== Agregação ===== */
-let VIEW=null;
+let VIEW=null,VIEW0=null;   // VIEW0 = visão completa; VIEW = a mesma já recortada pelo período escolhido (Entrada, Almoço ou Saída)
+/* Escolher um período no item 2 vale para a tela toda: o total de cada pessoa passa a ser só aquele período. */
+function aplicarSel(V){
+  if(!V||!SEL)return V;
+  const k=SEL,z=o=>({...o,ent:k==='ent'?o.ent:0,alm:k==='alm'?o.alm:0,sai:k==='sai'?o.sai:0}),
+    colabs=V.colabs.map(c=>({...z(c),total:c[k]})),T={...V.T,ent:0,alm:0,sai:0};
+  T[k]=V.T[k];T.cols=T[k];T.total=T[k];T.diasHE=colabs.reduce((a,c)=>a+(c[k]>0?c.diasHE:0),0);
+  const sem=new Map([...V.sem].map(([d,w])=>[d,{...z(w),tot:w[k]}])),dow=V.dow.map(w=>({...z(w),tot:w[k]})),bases=new Map([...V.bases].map(([b,x])=>[b,z(x)]));
+  return {...V,colabs,T,sem,dow,bases};
+}
 const segunda=d=>{const x=dtD(d);x.setDate(x.getDate()-(x.getDay()+6)%7);return x.toISOString().slice(0,10)};
 /* O cálculo roda no servidor (api/he-analise.js, em SQL): aqui só se pedem os totais prontos e se monta a visão. */
 let BUSCA=0,TMR=null;
@@ -513,7 +554,7 @@ async function buscar(){
   const dow=Array.from({length:7},()=>({ent:0,alm:0,sai:0,tot:0,pess:{size:0}}));
   for(const w of r.dow)dow[w.w]={ent:w.ent,alm:w.alm,sai:w.sai,tot:w.tot,pess:{size:w.pess}};
   const porChapa=l=>{const M=new Map();for(const [ch,k,v] of l||[]){let m=M.get(ch);if(!m)M.set(ch,m={});m[k]=v}return M};
-  VIEW={colabs,sem,dow,T,bases,cdow:porChapa(r.cdow),csem:porChapa(r.csem)};
+  VIEW0={colabs,sem,dow,T,bases,cdow:porChapa(r.cdow),csem:porChapa(r.csem)};VIEW=aplicarSel(VIEW0);
   return true;
 }
 async function atualizar(){
@@ -647,8 +688,10 @@ $('#expSem').addEventListener('input',()=>EXP&&render());
 const NOMES={ent:'Entrada',alm:'Almoço',sai:'Saída'};
 $('#origem').addEventListener('click',e=>{
   const b=e.target.closest('[data-selb]');
-  if(b){const k=b.dataset.sel,nb=b.dataset.selb;if(SEL===k&&SELB===nb){SEL=null;SELB=null}else{SEL=k;SELB=nb}}   // card de base: período + base no ranking
-  else{const k=e.target.closest('[data-sel]');if(!k)return;SEL=(SEL===k.dataset.sel&&!SELB)?null:k.dataset.sel;SELB=null}   // card de período
+  SELB=null;
+  if(b){const k=b.dataset.sel,nb=b.dataset.selb,fb=$('#f_base'),igual=SEL===k&&fb.value===nb;   // trecho de base: período + filtro de base, na tela toda
+    SEL=igual?null:k;fb.value=igual?'':nb;sortK=SEL||'total';sortDir=-1;fDesenhar();atualizar();return}
+  const k=e.target.closest('[data-sel]');if(!k)return;SEL=SEL===k.dataset.sel?null:k.dataset.sel;   // card de período: a tela toda
   sortK=SEL||'total';sortDir=-1;render();fDesenhar()});
 const COLS=[['_rank','#'],['chapa','Chapa'],['nome','Colaborador'],['funcao','Função'],['_base','Base'],['_setor','Setor'],['_sup','Supervisor / responsável'],['_coord','Coordenador'],['_eq','Equipe'],
   ['ent','Entrada','num'],['alm','Almoço','num'],['sai','Saída','num'],['total','Total HE','num'],['_dias','Dias (8 h = 1)','num'],['_orig','Origem principal'],['diasHE','Dias c/ HE','num']];
@@ -657,19 +700,28 @@ const origCor=o=>({Saída:'--sai',Entrada:'--ent',Almoço:'--alm'})[o];
 const stack=(c,w)=>{const e=Math.max(0,c.ent),a=Math.max(0,c.alm),i=Math.max(0,c.sai),s=(e+a+i)||1;return `<div class="bar" style="width:${w}%"><i style="width:${e/s*100}%;background:var(--ent)"></i><i style="width:${a/s*100}%;background:var(--alm)"></i><i style="width:${i/s*100}%;background:var(--sai)"></i></div>`};
 
 function render(){
-  const {colabs,T}=VIEW,comHE=colabs.filter(c=>c.total>0);
+  VIEW=aplicarSel(VIEW0);
+  const {colabs,T}=VIEW,T0=VIEW0.T,comHE=colabs.filter(c=>c.total>0);
   $('#kpis').innerHTML=
     kp('HE considerada (líquida)',fmtv(T.total),'soma dos dias, com os negativos abatidos')+
     kp('Colaboradores com HE',`${comHE.length} de ${colabs.length}`,pc(comHE.length,colabs.length)+' do efetivo')+
     kp('Com saldo a compensar',N(colabs.filter(c=>c.total<0).length),'HE líquida negativa: '+fmt(colabs.filter(c=>c.total<0).reduce((a,c)=>a+c.total,0)))+
     kp('Média por colaborador com HE',fmt(comHE.length?Math.round(comHE.reduce((a,c)=>a+c.total,0)/comHE.length):0))+
     kp('Dias com HE',N(T.diasHE));
-  /* Um card por período (Entrada, Almoço, Saída) e, embaixo de cada um, um card por base; as bases somam o total do período. */
-  const orig=[['ent','Entrada',T.ent,'--ent'],['alm','Almoço',T.alm,'--alm'],['sai','Saída',T.sai,'--sai']];
-  $('#origem').innerHTML='<div class="cols3">'+orig.map(([k,l,v,c])=>{
-    const bl=[...VIEW.bases.entries()].filter(([,x])=>x[k]!==0).sort((a,b)=>b[1][k]-a[1][k]),soma=bl.reduce((a,[,x])=>a+x[k],0);
-    return `<div class="colp"><div class="kpi opc${SEL===k?' sel':''}" data-sel="${k}" style="border-top:4px solid var(${c})"><div class="l" style="font-size:13px"><span class="dot" style="background:var(${c})"></span><b>${l}</b>${SEL===k?' · selecionado (clique de novo para limpar)':''}</div><div class="v">${fmt(v)}</div><div class="l">${pc(v,T.cols)} da HE considerada</div><div class="bar" style="margin-top:8px;height:8px"><i style="width:${T.cols>0?Math.max(0,v/T.cols*100):0}%;background:var(${c})"></i></div></div>`+
-      (bl.length?bl.map(([b,x])=>`<div class="kpi bcard opc${SEL===k&&SELB===b?' sel':''}" data-sel="${k}" data-selb="${esc(b)}" style="border-left:4px solid var(${c})"><div class="l" style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"><b>${esc(b)}</b> · ${pc(x[k],v)}</div><div class="bh">${fmt(x[k])}</div></div>`).join('')+`<div class="note bsoma">Soma das bases: <b>${fmt(soma)}</b>${soma===v?' (confere com o total)':' — diferença de '+fmt(Math.abs(v-soma))}</div>`:'<div class="note">Sem HE neste período no recorte atual.</div>')+'</div>'}).join('')+'</div>';
+  /* Um card por período (Entrada, Almoço, Saída) e, abaixo, um único gráfico de barras com as bases; as bases somam o total do período. */
+  const orig=[['ent','Entrada',T0.ent,'--ent'],['alm','Almoço',T0.alm,'--alm'],['sai','Saída',T0.sai,'--sai']];
+  const BL=[...VIEW0.bases.entries()].filter(([,x])=>orig.some(([k])=>x[k]!==0)).sort((a,b)=>(b[1].ent+b[1].alm+b[1].sai)-(a[1].ent+a[1].alm+a[1].sai)),
+    mxT=Math.max(1,...BL.map(([,x])=>orig.reduce((a,[k])=>a+Math.max(0,x[k]),0)));
+  const somas=orig.map(([k,l,v])=>{const sm=BL.reduce((a,[,x])=>a+x[k],0);return `${l}: <b>${fmt(sm)}</b>${sm===v?'':' (dif. '+fmt(Math.abs(v-sm))+')'}`}).join(' · ');
+  $('#origem').innerHTML='<div class="cols3">'+orig.map(([k,l,v,c])=>
+    `<div class="kpi opc${SEL===k?' sel':''}" data-sel="${k}" style="border-top:4px solid var(${c})"><div class="l" style="font-size:13px"><span class="dot" style="background:var(${c})"></span><b>${l}</b>${SEL===k?' · selecionado (clique de novo para limpar)':''}</div><div class="v">${fmt(v)}</div><div class="l">${pc(v,T0.cols)} da HE considerada</div><div class="bar" style="margin-top:8px;height:8px"><i style="width:${T.cols>0?Math.max(0,v/T.cols*100):0}%;background:var(${c})"></i></div></div>`).join('')+'</div>'+
+    (BL.length?`<div class="gbase"><div class="gs" style="margin:12px 0 6px">Horas por base, divididas por período. Clique num trecho da barra para filtrar a tela inteira por aquele período e aquela base; clique de novo para voltar.</div>`+
+      `<div class="gleg2" style="margin-bottom:4px">`+orig.map(([k,l,v,c])=>`<span><i style="background:var(${c})"></i>${l}</span>`).join('')+`</div>`+
+      BL.map(([b,x])=>{const tot=orig.reduce((a,[k])=>a+Math.max(0,x[k]),0);
+        return `<div class="gbl"><div class="gbn" title="${esc(b)}">${esc(b)}<span>${pc(tot,mxT)} do maior</span></div><div class="gbb"><div class="gtr" style="width:${tot/mxT*100}%;min-width:2px">`+orig.map(([k,l,v,c])=>
+          `<i class="opc${SEL===k&&SELB===b?' sel':''}" data-sel="${k}" data-selb="${esc(b)}" style="width:${tot?Math.max(0,x[k])/tot*100:0}%;background:var(${c})" title="${esc(b)} · ${l}: ${fmt(x[k])} (${pc(x[k],v)} do período)"></i>`).join('')+`</div><div class="gbv">`+
+          orig.map(([k,l,v,c])=>`<span><i style="background:var(${c})"></i>${fmt(x[k])}</span>`).join('')+`</div></div><div class="gbt">${horas(tot)}</div></div>`}).join('')+
+      `<div class="note bsoma">Soma das bases — ${somas}</div></div>`:'<div class="note">Sem HE no recorte atual.</div>');
   const th=a=>'<table><thead><tr>'+a.map((x,i)=>`<th class="${i?'num':''}">${x}</th>`).join('')+'</tr></thead><tbody>';
   const tr=a=>'<tr>'+a.map((x,i)=>`<td class="num" ${i?'':'style="text-align:left"'}>${x}</td>`).join('')+'</tr>';
   $('#semana').innerHTML=th(['Semana de','Entrada','Almoço','Saída','Total','Colab.'])+
@@ -735,7 +787,7 @@ function mapaBases(el){
   if(!L.length){el.innerHTML='<div class="note">Sem dados no recorte.</div>';return}
   const mx=Math.max(1,...L.map(g=>g.media)),soma=L.reduce((a,g)=>a+Math.max(0,g.total),0);
   el.innerHTML='<div class="mapa">'+L.map(g=>{
-    const p=g.media>0?Math.round(6+g.media/mx*44):0;
+    const p=g.media>0?Math.round(6+g.media/mx*(document.querySelector('[data-tema="escuro"]')?24:44)):0;
     return `<div class="mt${sel===g.nome?' sel':''}" data-gb="${esc(g.nome)}" style="${p?`background:color-mix(in srgb,var(--acc) ${p}%,var(--card))`:''}" title="${esc(g.nome)}\nEntrada ${fmt(g.ent)} · Almoço ${fmt(g.alm)} · Saída ${fmt(g.sai)}">
       <div class="mn">${esc(g.nome)}</div><div class="mv">${fmt(Math.round(g.media))}</div><div class="ml">de HE por colaborador</div>
       <div class="ml">${horas(g.total)} no total · ${pc(Math.max(0,g.total),soma)} do geral</div>
@@ -744,7 +796,7 @@ function mapaBases(el){
 function graficos(){
   if(!VIEW)return;
   const T=VIEW.T;
-  donut($('#gOrigem'),[['ent','Entrada','var(--ent)'],['alm','Almoço','var(--alm)'],['sai','Saída','var(--sai)']].map(([k,n,c])=>({k,nome:n,v:T[k],cor:c})),'data-go',SEL);
+  donut($('#gOrigem'),[['ent','Entrada','var(--ent)'],['alm','Almoço','var(--alm)'],['sai','Saída','var(--sai)']].map(([k,n,c])=>({k,nome:n,v:VIEW0.T[k],cor:c})),'data-go',SEL);
   const tf=agrupar(c=>c.ci.tf).sort((a,b)=>b.total-a.total),nTf=tf.map(g=>g.nome);
   donut($('#gTf'),tf.map(g=>({k:g.nome,nome:g.nome,v:g.total,cor:corDe(nTf,g.nome)})),'data-gf="f_tf" data-gv',$('#f_tf').value);
   const teq=agrupar(c=>c.ci.teq).filter(g=>!/^[—(]/.test(g.nome)||g.total!==0).sort((a,b)=>b.total-a.total),nT=teq.map(g=>g.nome),selT=$('#f_teq').value;
