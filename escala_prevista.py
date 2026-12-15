@@ -33,6 +33,7 @@ CICLOS_PADRAO = [
     {"id": "PL16-6S", "p": "BBBFAAFFFFBBBBBFAAAFFFBBBFAAAAAAFFAAAFFBBB",
      "tA": ["07:00", "15:00"], "tB": ["15:00", "23:00"], "ferT": True},
     {"id": "PL8-2x1", "p": "TTF", "ferT": True},
+    {"id": "PL8-4x2", "p": "TTTTFF", "ferT": True},
 ]
 
 

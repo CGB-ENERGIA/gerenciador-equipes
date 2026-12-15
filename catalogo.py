@@ -15,7 +15,7 @@ import he_regras as regras
 import jornada_escopo as escopos
 
 # os ciclos que a jornada.html traz; os demais vêm da coleção 'cic'
-CICLOS_PADRAO = ("12x36", "5x2-SD", "DS-SEG", "SS-ROD", "SS-QZ", "PL16-4x2", "PL16-6S", "PL8-2x1")
+CICLOS_PADRAO = ("12x36", "5x2-SD", "DS-SEG", "SS-ROD", "SS-QZ", "PL16-4x2", "PL16-6S", "PL8-2x1", "PL8-4x2")
 CICLO_COMUM = "5x2-SD"
 CICLO_DO_TIPO = {"emerg 16h": "PL16-4x2", "emerg 8h": "PL8-2x1"}
 ADMINISTRATIVO = "ADMINISTRATIVO"

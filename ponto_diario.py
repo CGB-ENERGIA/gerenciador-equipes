@@ -101,7 +101,7 @@ def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previsto
             ),
             "historico": [
                 {"data": x["data"].isoformat(), "batidas": x["p"], "previsto": x["s"],
-                 "ht": regras.horas(x), "alertas": [a["codigo"] for a in achados.get(x["data"], [])]}
+                 "ht": regras.horas(x), "hb": x.get("hb"), "alertas": [a["codigo"] for a in achados.get(x["data"], [])]}
                 for x in sorted(ajustados.values(), key=lambda x: x["data"]) if x["data"] <= dia
             ],
             "amanha": amanha["s"] if (amanha := escala_da_pessoa.get(dia + timedelta(days=1))

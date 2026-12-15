@@ -347,7 +347,7 @@
           <div class="text-subtitle2">Últimos dias</div>
           <q-markup-table flat dense>
             <thead>
-              <tr><th class="text-left">Dia</th><th class="text-left">Turno previsto</th><th class="text-left">Batidas</th><th class="text-left">Alertas</th></tr>
+              <tr><th class="text-left">Dia</th><th class="text-left">Turno previsto</th><th class="text-left">Batidas</th><th class="text-right">Previsto</th><th class="text-right">Trabalhado</th><th class="text-left">Alertas</th></tr>
             </thead>
             <tbody>
               <tr v-for="h in aberta.historico" :key="h.data" :class="{ destaque: h.data === dados.dia }">
@@ -357,9 +357,23 @@
                   <span v-else class="text-caption">Folga</span>
                 </td>
                 <td>{{ batidas(h.batidas) }}</td>
+                <td class="text-right">{{ h.hb ? duracao(h.hb) : '—' }}</td>
+                <td class="text-right">{{ h.batidas?.length ? duracao(h.ht) : '—' }}</td>
                 <td>{{ h.alertas.map(c => dados.artigos?.[c] || c).join('; ') || '—' }}</td>
               </tr>
             </tbody>
+            <tfoot>
+              <tr class="totais">
+                <td colspan="3">Total no período</td>
+                <td class="text-right">{{ duracao(totaisHistorico.previsto) }}</td>
+                <td class="text-right">{{ duracao(totaisHistorico.trabalhado) }}</td>
+                <td>
+                  <span :class="totaisHistorico.trabalhado - totaisHistorico.previsto < 0 ? 'text-negative' : 'text-positive'">
+                    Saldo {{ totaisHistorico.trabalhado - totaisHistorico.previsto > 0 ? '+' : '' }}{{ duracao(totaisHistorico.trabalhado - totaisHistorico.previsto) }}
+                  </span>
+                </td>
+              </tr>
+            </tfoot>
           </q-markup-table>
         </q-card-section>
       </q-card>
@@ -391,6 +405,13 @@ const FILTROS = [
 ]
 
 const dataBR = iso => (iso ? iso.split('-').reverse().join('/') : '—')
+const totaisHistorico = computed(() => {
+  const h = aberta.value?.historico || []
+  return {
+    previsto: h.reduce((t, x) => t + (x.hb || 0), 0),
+    trabalhado: h.reduce((t, x) => t + (x.batidas?.length ? x.ht || 0 : 0), 0),
+  }
+})
 const hhmm = m => {
   const dia = m >= 1440 ? ' (+1)' : ''
   const v = m % 1440
@@ -1002,6 +1023,11 @@ function limparFiltros() {
 .grade__celula--grave {
   border-color: #b3261e;
   box-shadow: 0 0 0 2px rgba(179, 38, 30, 0.18);
+}
+.totais td {
+  font-weight: 700;
+  border-top: 2px solid rgba(113, 22, 34, 0.35);
+  font-variant-numeric: tabular-nums;
 }
 .legenda__folga {
   min-width: 26px;
