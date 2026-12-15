@@ -164,7 +164,18 @@ tr[data-ch]:hover{background:var(--soft)}
 .fchip{display:inline-flex;align-items:center;gap:6px;height:28px;padding:0 6px 0 12px;border-radius:999px;font-size:12px;font-weight:600;background:color-mix(in srgb,var(--acc) 10%,var(--card));color:var(--marca-texto);border:1px solid var(--linha-forte);cursor:pointer}
 .fchip b{display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;background:color-mix(in srgb,var(--acc) 18%,transparent);font-size:10px}
 .fchip:hover{background:color-mix(in srgb,var(--acc) 16%,var(--card))}
-.gg{display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:14px}
+.gg{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:14px}
+.gg>.gc{grid-column:span 12;display:flex;flex-direction:column}
+.gg>.gc>div[id]{margin-block:auto}   /* gráfico curto fica centrado no cartão, sem vazio embaixo */
+@media(min-width:760px){.gg>.gc{grid-column:span 6}}
+@media(min-width:1200px){   /* 3 + 3 + 6 em cima e 4 + 4 + 4 embaixo: sem cartão sobrando na última linha */
+  .gg>.gc:nth-child(1),.gg>.gc:nth-child(2){grid-column:span 3}
+  .gg>.gc:nth-child(3){grid-column:span 6}
+  .gg>.gc:nth-child(n+4):nth-child(-n+6){grid-column:span 4}
+  #gTeqPart .gleg{display:grid;grid-template-columns:1fr 1fr;column-gap:16px;align-content:center}
+  #gTeqPart .gdon svg,#gOrigem .gdon svg,#gTf .gdon svg{width:150px;height:150px}
+}
+.gg>.gc.gmap{grid-column:1/-1}
 .gc{border:1px solid var(--line);border-radius:12px;padding:12px 14px;min-width:0}
 .gc.gmap{grid-column:1/-1}
 .gt{font-family:var(--fonte-ui);font-weight:700;font-size:14px;color:var(--titulo)}
@@ -178,12 +189,12 @@ tr[data-ch]:hover{background:var(--soft)}
 .gleg .it span.n{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
 .gleg .it span.v{font-variant-numeric:tabular-nums;color:var(--mut)}
 .gleg i{width:10px;height:10px;border-radius:3px;flex:none}
-.ghb{display:grid;grid-template-columns:minmax(60px,120px) minmax(40px,1fr) 52px;gap:8px;align-items:center;margin:4px 0;font-size:12px;cursor:pointer;border-radius:8px;padding:2px 4px}
+.ghb{display:grid;grid-template-columns:minmax(60px,120px) minmax(40px,1fr) 66px;gap:8px;align-items:center;margin:4px 0;font-size:12px;cursor:pointer;border-radius:8px;padding:2px 4px}
 .ghb:hover{background:var(--soft)}.ghb.sel{background:color-mix(in srgb,var(--acc) 10%,var(--card));font-weight:700}
 .ghb .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .ghb .tr{height:16px;border-radius:6px;background:var(--line);overflow:hidden;display:flex}
 .ghb .tr i{display:block;height:100%}
-.ghb .vv{text-align:right;font-variant-numeric:tabular-nums}
+.ghb .vv{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
 .gmap svg{width:100%;height:auto;display:block;overflow:visible}
 .gmap .g{stroke:var(--line)}.gmap text{fill:var(--mut);font-size:11px}.gmap text.b{fill:var(--ink);font-weight:700;pointer-events:none}
 .gmap circle.bol{cursor:pointer;fill:var(--marca-clara);fill-opacity:.55;stroke:var(--marca-clara);stroke-width:1.5}
