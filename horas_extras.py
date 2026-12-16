@@ -57,6 +57,16 @@ def _chapas_permitidas(session, escopo, pedidas):
     return [c for c in pedidas if escopos.no_escopo(escopo, c)]
 
 
+def _inativos(session):
+    """Chapas com batidas que ficam fora do indicador: sem cadastro ou desligadas.
+    As batidas continuam guardadas. Com o cadastro vazio, ninguém é excluído."""
+    return {r["chapa"] for r in consulta(session, """
+        select distinct b.chapa from he_batidas b
+         where exists (select 1 from he_base)
+           and not exists (select 1 from he_base a
+                            where a.chapa = b.chapa and coalesce(a.desligamento, '') = '')""")}
+
+
 def _lendo(funcao):
     """Leitura com o vínculo em dia com o Gerenciador."""
     def em_dia(session):
@@ -108,6 +118,7 @@ def analise():
 
     def executar(session):
         escopo = _escopo(session)
+        fora = _inativos(session) if acao in ("banco", "impares", "quando", "resumo") else set()
 
         if acao == "dias":
             chapa = regras.texto(c.get("chapa"), 20)
@@ -127,12 +138,17 @@ def analise():
             colunas = ("chapa", "nome", "funcao", "ea", "aa", "ee", "ae", "he_ate", "he_apos")
             return responder({
                 "ref": ref, "de": inicio, "ate": ultimo[0]["ate"],
-                "linhas": [[x[k] for k in colunas] for x in linhas if escopos.no_escopo(escopo, x["chapa"])],
+                "linhas": [[x[k] for k in colunas] for x in linhas
+                           if x["chapa"] not in fora and escopos.no_escopo(escopo, x["chapa"])],
             })
 
         if acao not in ("impares", "quando", "resumo"):
             return erro("Ação inválida.", 400)
         chapas = _chapas_permitidas(session, escopo, pedidas)
+        if fora:
+            if chapas is None:
+                chapas = [r["chapa"] for r in consulta(session, "select distinct chapa from he_batidas")]
+            chapas = [x for x in chapas if x not in fora]
 
         if acao == "impares":
             return responder({"linhas": consulta(session, """
@@ -205,18 +221,21 @@ def dados():
               order by a.nome""", [periodo, anterior])
             cfg = {x["chave"]: x["valor"] for x in consulta(session, "select chave, valor from he_config")}
             colunas = ("chapa", "nome", "funcao", "processo", "base", "atual", "anterior")
+            fora = _inativos(session)
             return responder({
                 "periodo": periodo, "anterior": anterior,
                 "he_dia_horas": float(cfg.get("he_dia_horas") or 2), "dias_periodo": float(cfg.get("dias_periodo") or 5.5),
-                "linhas": [[x[k] for k in colunas] for x in visiveis(linhas)],
+                "linhas": [[x[k] for k in colunas] for x in visiveis(linhas) if x["chapa"] not in fora],
             })
 
         if tipo == "colabs":
             linhas = consulta(session, "select distinct on (chapa) chapa, nome, funcao from he_batidas order by chapa, data desc")
-            return responder({"colabs": [[x["chapa"], x["nome"], x["funcao"]] for x in visiveis(linhas)]})
+            fora, vistas = _inativos(session), visiveis(linhas)
+            return responder({"colabs": [[x["chapa"], x["nome"], x["funcao"]] for x in vistas if x["chapa"] not in fora],
+                              "fora": sum(1 for x in vistas if x["chapa"] in fora)})
 
         if tipo == "cadastro":
-            linhas = consulta(session, "select chapa, grupo, base, setor, coord, sup, eq, teq, tf, manual from he_cadastro")
+            linhas = consulta(session, SQL_CADASTRO)
             return responder({"cadastro": visiveis(linhas)})
 
         if tipo == "batidas":
@@ -250,6 +269,19 @@ def dados():
 # ------------------------------------------------------------
 # Cadastro unificado (he_base)
 # ------------------------------------------------------------
+
+# cadastro das Horas Extras como a tela lê. Indireto não tem equipe: o coordenador é o
+# responsável e o "tipo de equipe" é o setor (sem abrir por subsetor)
+SQL_CADASTRO = """
+  select c.chapa, c.grupo, c.base, c.setor,
+         case when c.grupo = 'Indireto' and coalesce(c.coord, '—') = '—' then c.sup else c.coord end as coord,
+         c.sup, c.eq,
+         case when c.grupo = 'Indireto' then coalesce(nullif(b.setor, ''), 'ADMINISTRATIVO')
+              when c.grupo = 'Não alocado' and coalesce(c.teq, '—') = '—' then 'NÃO ALOCADO'
+              else c.teq end as teq,
+         c.tf, c.manual
+    from he_cadastro c left join he_base b on b.chapa = c.chapa"""
+
 
 def _sem_motivo(linha):
     """Quem não vê o motivo de afastamento no Gerenciador também não vê aqui."""
@@ -310,7 +342,7 @@ def _existentes(session, tipo, linhas, periodo):
         return consulta(session, """select chapa, ant_real as ar, ant_atr as aa, ant_saldo as "as", atu_real as tr, atu_atr as ta, atu_saldo as ts, positivas as pos, negativas as neg
             from he_banco_din where referencia = $2::date and chapa = any($1::text[])""", [chapas, periodo])
     if tipo == "cadastro":
-        return consulta(session, "select chapa, grupo, base, setor, coord, sup, eq, teq, tf, manual from he_cadastro where chapa = any($1::text[])", [chapas])
+        return consulta(session, SQL_CADASTRO + " where c.chapa = any($1::text[])", [chapas])
     return consulta(session, "select tipo, chave, valor from he_premissas where (tipo, chave) in (select * from unnest($1::text[], $2::text[]))",
                     [[o["tipo"] for o in linhas], [o["chave"] for o in linhas]])
 

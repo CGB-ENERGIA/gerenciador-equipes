@@ -191,7 +191,7 @@ tr[data-ch]:hover{background:var(--soft)}
 .gleg i{width:10px;height:10px;border-radius:3px;flex:none}
 .ghb{display:grid;grid-template-columns:minmax(60px,120px) minmax(40px,1fr) 66px;gap:8px;align-items:center;margin:4px 0;font-size:12px;cursor:pointer;border-radius:8px;padding:2px 4px}
 .ghb:hover{background:var(--soft)}.ghb.sel{background:color-mix(in srgb,var(--acc) 10%,var(--card));font-weight:700}
-.ghb .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ghb .nm{line-height:1.2;overflow-wrap:anywhere}
 .ghb .tr{height:16px;border-radius:6px;background:var(--line);overflow:hidden;display:flex}
 .ghb .tr i{display:block;height:100%}
 .ghb .vv{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -425,6 +425,8 @@ body{background-image:linear-gradient(135deg,transparent 0 60%,color-mix(in srgb
 .gleg .it.sel{color:#fff;font-weight:700;background:linear-gradient(135deg,var(--cc,var(--acc)),color-mix(in srgb,var(--cc,var(--acc)) 78%,#000))}
 .gleg .it.sel span.v,.gleg .it.sel span.n{color:inherit}.gleg .it.sel i{background:#fff!important}
 [data-tema=escuro] .gleg .it.sel{color:#14110f}[data-tema=escuro] .gleg .it.sel i{background:#14110f!important}
+.gdon.temsel .arc:not(.sel),.gdon.temsel .it:not(.sel){opacity:.35}
+.gdon .arc.so,.gdon .arc.so.sel{stroke:none}
 /* barras */
 .ghb{border-radius:999px;padding:4px 10px;background:color-mix(in srgb,var(--cc,var(--mut)) 7%,transparent);transition:background .15s linear}
 .ghb:hover{background:color-mix(in srgb,var(--cc,var(--mut)) 15%,transparent)}
@@ -436,6 +438,35 @@ body{background-image:linear-gradient(135deg,transparent 0 60%,color-mix(in srgb
 .mt::after{content:"";position:absolute;right:-22px;top:-22px;width:56px;height:56px;border-radius:5px;background:color-mix(in srgb,var(--acc) 16%,transparent);transform:rotate(45deg);pointer-events:none}
 .mt.sel{box-shadow:0 0 0 3px var(--card),0 0 0 5px var(--acc)}
 @media(prefers-reduced-motion:reduce){#origem .kpi.opc:hover,.gdon .arc:hover,.gdon .arc.sel{transform:none}.gdon .arc,#origem .kpi.opc[style*="--k"]{transition:none}}
+/* topo do resumo: duas roscas empilhadas e o ranking por tipo ocupando o resto */
+@media(min-width:980px){
+  .gg>.gc.g-origem{grid-column:1/span 4;grid-row:1;margin-right:-8.75%}
+  .gg>.gc.g-tf{grid-column:1/span 4;grid-row:2;margin-right:-8.75%}
+  .gg>.gc.g-tipo{grid-column:5/span 8;grid-row:1/span 2;margin-left:4.4%}
+}
+.gg>.gc.g-origem .gdon,.gg>.gc.g-tf .gdon{display:flex;flex-wrap:nowrap;align-items:center;gap:16px}
+.gg #gOrigem .gdon svg,.gg #gTf .gdon svg{width:clamp(140px,55%,210px);height:auto;aspect-ratio:1}
+.gg>.gc.g-origem .gleg,.gg>.gc.g-tf .gleg{flex:1;min-width:0;width:auto}
+/* os 10 primeiros à vista; o resto rola */
+#gTeqMedia,#gTeqOrigem .grola,#gTeqBase .grola{max-height:312px;overflow-y:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-width:thin}
+.gg>.gc.g-tipo>#gTeqPart{flex:1;display:flex;flex-direction:column;margin-block:8px 0}
+#gTeqPart .tmap{flex:1 0 340px}
+/* mapa de blocos */
+.tmap{position:relative;width:100%}
+.tm{position:absolute;box-sizing:border-box;border:2px solid var(--card);border-radius:8px;padding:6px 8px;overflow:hidden;cursor:pointer;font-size:12px;line-height:1.25;color:var(--ink);background:var(--c,var(--soft));color:var(--card)}
+.tm b,.tm span{display:block;overflow:hidden;text-overflow:ellipsis}
+.tmleg button::before{content:'';display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:var(--c,var(--mut))}
+.tm.dm{background:var(--soft);color:var(--ink);border-style:dashed;border-color:var(--mut)}
+.tm:hover{filter:brightness(1.08)}
+.tm.sel{border-color:var(--ink);border-width:3px}
+.tmap.temsel .tm:not(.sel){opacity:.45}
+.tmleg{display:flex;flex-wrap:wrap;gap:4px;margin-top:8px}
+.tmleg button{font-size:11px;padding:2px 10px;min-height:24px}
+.tmleg span{color:var(--mut)}
+/* barras de 100% */
+.g100 .ghb{grid-template-columns:minmax(60px,108px) minmax(110px,1fr) 44px;gap:6px}
+.g100 .ghb .tr,.gg .g100 .ghb .tr{height:18px;width:100%;display:flex;gap:1px;background:transparent;box-shadow:none}
+.g100 .ghb .tr i{display:flex;align-items:center;justify-content:center;font-style:normal;font-size:10px;font-weight:700;color:#fff;overflow:hidden;border-radius:3px}
 </style>
 </head>
 <body>
@@ -456,7 +487,6 @@ body{background-image:linear-gradient(135deg,transparent 0 60%,color-mix(in srgb
         <label>De<input type="date" id="d1"></label>
         <label>Até<input type="date" id="d2"></label>
         <label>Buscar colaborador / chapa<input id="q" placeholder="nome ou chapa" size="18"></label>
-        <label>Tolerância HTRAB × HBASE (min)<input type="number" id="tol" value="10" min="0" max="120" style="width:80px"></label>
         <button id="copiar" class="pri">Copiar ranking</button><span class="note" id="copymsg"></span>
       </div>
       <div class="fbar" id="fbar">
@@ -474,9 +504,9 @@ body{background-image:linear-gradient(135deg,transparent 0 60%,color-mix(in srgb
     <div class="card" id="graf"><h2>Resumo em gráficos</h2>
       <div class="note" style="margin-bottom:10px">Clique numa fatia, barra ou bolha para filtrar a tela inteira; clique de novo para voltar. Só entram valores positivos de HE líquida.</div>
       <div class="gg">
-        <div class="gc"><div class="gt" role="heading" aria-level="3">Origem da HE</div><div class="gs">Entrada, almoço e saída</div><div id="gOrigem"></div></div>
-        <div class="gc"><div class="gt" role="heading" aria-level="3">Direto e indireto</div><div class="gs">Quem gera a HE</div><div id="gTf"></div></div>
-        <div class="gc"><div class="gt" role="heading" aria-level="3">HE por tipo de equipe</div><div class="gs">Participação no total</div><div id="gTeqPart"></div></div>
+        <div class="gc g-origem"><div class="gt" role="heading" aria-level="3">Origem da HE</div><div class="gs">Entrada, almoço e saída</div><div id="gOrigem"></div></div>
+        <div class="gc g-tf"><div class="gt" role="heading" aria-level="3">Direto e indireto</div><div class="gs">Quem gera a HE</div><div id="gTf"></div></div>
+        <div class="gc g-tipo"><div class="gt" role="heading" aria-level="3">HE por tipo de equipe</div><div class="gs">A área de cada bloco é a parte do tipo no total de horas</div><div id="gTeqPart"></div></div>
         <div class="gc"><div class="gt" role="heading" aria-level="3">Média de HE por colaborador</div><div class="gs">HE líquida do tipo ÷ todas as pessoas do tipo (inclui quem não fez HE)</div><div id="gTeqMedia"></div></div>
         <div class="gc"><div class="gt" role="heading" aria-level="3">Tipo de equipe por origem</div><div class="gs">Horas de entrada, almoço e saída em cada tipo</div><div id="gTeqOrigem"></div></div>
         <div class="gc"><div class="gt" role="heading" aria-level="3">Tipo de equipe em cada base</div><div class="gs">Onde cada tipo de equipe gera a HE</div><div id="gTeqBase"></div></div>
@@ -549,7 +579,7 @@ body{background-image:linear-gradient(135deg,transparent 0 60%,color-mix(in srgb
       </div>
     </div>
     <div class="card" id="s8"><h2>8. Horas geradas e compensadas</h2>
-      <div class="note" style="margin-bottom:8px">Pelo saldo de cada dia (HTRAB − HBASE) fora da tolerância. <b>Gerada</b>: dias com mais horas que a base. <b>Compensada</b>: dias com menos horas que a base. O saldo de cada colaborador é gerada − compensada: <b>banco positivo</b> soma quem ficou com saldo a favor; <b>banco negativo</b>, quem ficou devendo horas.</div>
+      <div class="note" style="margin-bottom:8px">Pelo saldo de cada dia (HTRAB − HBASE) acima de 10 minutos. <b>Gerada</b>: dias com mais horas que a base. <b>Compensada</b>: dias com menos horas que a base. O saldo de cada colaborador é gerada − compensada: <b>banco positivo</b> soma quem ficou com saldo a favor; <b>banco negativo</b>, quem ficou devendo horas.</div>
       <div class="kpis" id="ger"></div>
     </div>
     <div class="card" id="s9"><h2>9. Banco de horas (RM) e validação</h2>
@@ -604,6 +634,7 @@ body{background-image:linear-gradient(135deg,transparent 0 60%,color-mix(in srgb
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
 <script>
+// tol: regra do banco. Diferença de até 10 min entre HTRAB e HBASE é jornada normal (não conta HE).
 const LIM={tol:10,heDia:120,reinc:0.5,topShare:0.6};
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 const norm=s=>String(s??'').normalize('NFKD').replace(/[̀-ͯ]/g,'').replace(/[^A-Za-z0-9_ ]/g,'').toUpperCase().trim();
@@ -654,8 +685,8 @@ const nome2=s=>{s=String(s??'').trim();if(!s||/^[—(]/.test(s))return s||'—';
 function montarCadastro(S){
   const M=new Map(),put=(ch,o)=>{if(ch&&!M.has(ch))M.set(ch,{chapa:ch,...o})};
   for(const r of S.alocadas)put(r.CHAPA,{grupo:'Alocado',base:V(r.BASE),setor:V(r.SETOR),coord:V(r.COORDENADOR),sup:V(r.SUPERVISOR),eq:V(r.EQUIPE),teq:V(r['TIPO EQUIPE'])});
-  for(const r of S.indiretos)put(r.CHAPA,{grupo:'Indireto',base:V(r.BASE),setor:V(r.SETOR),coord:V(r.RESPONSAVEL),sup:V(r.RESPONSAVEL),eq:'—',teq:'—'});
-  for(const r of S.naoAloc)put(r.CHAPA,{grupo:'Não alocado',base:V(r['BASE CADASTRO']),setor:'—',coord:'—',sup:'—',eq:'—',teq:'—'});
+  for(const r of S.indiretos)put(r.CHAPA,{grupo:'Indireto',base:V(r.BASE),setor:V(r.SETOR),coord:V(r.RESPONSAVEL),sup:V(r.RESPONSAVEL),eq:'—',teq:V(r.SETOR)==='—'?'ADMINISTRATIVO':V(r.SETOR)});
+  for(const r of S.naoAloc)put(r.CHAPA,{grupo:'Não alocado',base:V(r['BASE CADASTRO']),setor:'—',coord:'—',sup:'—',eq:'—',teq:'NÃO ALOCADO'});
   const tf=new Map();
   for(const r of S.colab){tf.set(r.CHAPA,V(r.TIPO_FUNCAO));put(r.CHAPA,{grupo:'Só no cadastro geral',base:'—',setor:'—',coord:'—',sup:'—',eq:'—',teq:'—'})}
   for(const [ch,o] of M)o.tf=tf.get(ch)||'—';
@@ -776,13 +807,23 @@ const segunda=d=>{const x=dtD(d);x.setDate(x.getDate()-(x.getDay()+6)%7);return 
 let BUSCA=0,TMR=null;
 async function buscar(){
   const qs=$('#q').value.trim(),q=norm(qs),d1=$('#d1').value,d2=$('#d2').value;
-  LIM.tol=Math.max(0,+$('#tol').value||0);
   const fsel=FIL.map(([id,campo])=>[campo,$('#'+id).value]).filter(x=>x[1]);
   let chapas=null;   // filiação e busca por nome são resolvidas aqui (o cadastro é pequeno); o servidor recebe só a lista de chapas
   if(q||fsel.length)chapas=COLABS.filter(c=>(!q||norm(c[1]).includes(q)||c[0].includes(qs))&&!fsel.some(([campo,v])=>info(c[0])[campo]!==v)).map(c=>c[0]);
   const id=++BUSCA;
   const r=await api('/api/he-analise','POST',{acao:'resumo',de:d1||null,ate:d2||null,tol:LIM.tol,chapas});
   if(id!==BUSCA)return false;   // chegou uma busca mais nova
+  const rosca={};
+  for(const [filtro,campo] of [['f_teq','teq'],['f_tf','tf']]){
+    if(!$('#'+filtro).value)continue;
+    const semEle=fsel.filter(([c])=>c!==campo);
+    const lista=(q||semEle.length)?COLABS.filter(c=>(!q||norm(c[1]).includes(q)||c[0].includes(qs))&&!semEle.some(([c2,v])=>info(c[0])[c2]!==v)).map(c=>c[0]):null;
+    const r2=await api('/api/he-analise','POST',{acao:'resumo',de:d1||null,ate:d2||null,tol:LIM.tol,chapas:lista});
+    if(id!==BUSCA)return false;
+    const M=new Map();
+    for(const x of r2.colabs){const k=info(x.chapa)[campo]||'—';let g=M.get(k);if(!g)M.set(k,g={nome:k,ent:0,alm:0,sai:0,total:0});g.ent+=x.ent;g.alm+=x.alm;g.sai+=x.sai;g.total+=x.tot}
+    rosca[filtro]=[...M.values()];
+  }
   const nomes=new Map(COLABS.map(c=>[c[0],c]));
   const T={ent:0,alm:0,sai:0,cols:0,lim:0,ger:0,comp:0,total:0,desc:0,diasHE:0,heSemJornada:0,diasSemJornada:0},bases=new Map();
   const colabs=r.colabs.map(x=>{
@@ -798,7 +839,7 @@ async function buscar(){
   const dow=Array.from({length:7},()=>({ent:0,alm:0,sai:0,tot:0,pess:{size:0}}));
   for(const w of r.dow)dow[w.w]={ent:w.ent,alm:w.alm,sai:w.sai,tot:w.tot,pess:{size:w.pess}};
   const porChapa=l=>{const M=new Map();for(const [ch,k,v] of l||[]){let m=M.get(ch);if(!m)M.set(ch,m={});m[k]=v}return M};
-  VIEW0={colabs,sem,dow,T,bases,cdow:porChapa(r.cdow),csem:porChapa(r.csem)};VIEW=aplicarSel(VIEW0);
+  VIEW0={rosca,colabs,sem,dow,T,bases,cdow:porChapa(r.cdow),csem:porChapa(r.csem)};VIEW=aplicarSel(VIEW0);
   return true;
 }
 async function atualizar(){
@@ -1010,21 +1051,57 @@ function donut(el,itens,attr,selecionado){
   if(!soma){el.innerHTML='<div class="note">Sem HE positiva no recorte.</div>';return}
   const R=62,r=38,cx=75,cy=75;let ang=-Math.PI/2;
   const arcos=pos.map(i=>{
-    const a=i.v/soma*Math.PI*2,a0=ang,a1=ang+(pos.length===1?a-0.0001:a);ang+=a;
+    const a=i.v/soma*Math.PI*2,a0=ang,a1=ang+Math.min(a,Math.PI*2-0.01);ang+=a;
     const P=(rad,t)=>`${(cx+rad*Math.cos(t)).toFixed(2)},${(cy+rad*Math.sin(t)).toFixed(2)}`,gr=a1-a0>Math.PI?1:0;
-    return `<path class="arc${selecionado===i.k?' sel':''}" ${attr}="${esc(i.k)}" fill="${i.cor}" d="M${P(R,a0)} A${R},${R} 0 ${gr} 1 ${P(R,a1)} L${P(r,a1)} A${r},${r} 0 ${gr} 0 ${P(r,a0)} Z"><title>${esc(i.nome)}: ${fmt(i.v)} · ${pc(i.v,soma)}</title></path>`}).join('');
-  el.innerHTML=`<div class="gdon"><svg viewBox="0 0 150 150" role="img"><circle cx="${cx}" cy="${cy}" r="${(R+r)/2}" fill="none" stroke="var(--line)" stroke-width="${R-r}" opacity=".4"/>${arcos}<text x="${cx}" y="${cy-2}" text-anchor="middle" style="fill:var(--ink);font-weight:700;font-size:15px">${horas(soma)}</text><text x="${cx}" y="${cy+13}" text-anchor="middle" style="fill:var(--mut);font-size:10px">positiva</text></svg>`+
+    return `<path class="arc${selecionado===i.k?' sel':''}${pos.length===1?' so':''}" ${attr}="${esc(i.k)}" fill="${i.cor}" d="M${P(R,a0)} A${R},${R} 0 ${gr} 1 ${P(R,a1)} L${P(r,a1)} A${r},${r} 0 ${gr} 0 ${P(r,a0)} Z"><title>${esc(i.nome)}: ${fmt(i.v)} · ${pc(i.v,soma)}</title></path>`}).join('');
+  const tem=pos.some(i=>i.k===selecionado);
+  el.innerHTML=`<div class="gdon${tem?' temsel':''}"><svg viewBox="0 0 150 150" role="img"><circle cx="${cx}" cy="${cy}" r="${(R+r)/2}" fill="none" stroke="var(--line)" stroke-width="${R-r}" opacity=".4"/>${arcos}<text x="${cx}" y="${cy-2}" text-anchor="middle" style="fill:var(--ink);font-weight:700;font-size:15px">${horas(soma)}</text><text x="${cx}" y="${cy+13}" text-anchor="middle" style="fill:var(--mut);font-size:10px">positiva</text></svg>`+
     `<div class="gleg">${pos.map(i=>`<div class="it${selecionado===i.k?' sel':''}" ${attr}="${esc(i.k)}" style="--cc:${i.cor}"><i style="background:${i.cor}"></i><span class="n">${esc(i.nome)}</span><span class="v">${pc(i.v,soma)}</span></div>`).join('')}</div></div>`;
 }
 function barras(el,itens,attr,selecionado,fmtV){
   const mx=Math.max(1,...itens.map(i=>Math.abs(i.v)));
-  el.innerHTML=itens.length?itens.map(i=>`<div class="ghb${selecionado===i.k?' sel':''}" ${attr}="${esc(i.k)}" style="--cc:${i.cor}" title="${esc(i.nome)}: ${fmtV(i.v)}"><span class="nm">${esc(i.nome)}</span><div class="tr"><i style="width:${Math.abs(i.v)/mx*100}%;background:${i.cor}"></i></div><span class="vv">${fmtV(i.v)}</span></div>`).join(''):'<div class="note">Sem dados no recorte.</div>';
+  el.innerHTML=itens.length?itens.map(i=>`<div class="ghb${selecionado===i.k?' sel':''}" ${attr}="${esc(i.k)}" style="--cc:${i.cor}" title="${esc(i.nome)}: ${fmtV(i.v)}"><span class="nm">${esc(i.nome)}</span><div class="tr"><i style="width:${Math.abs(i.v)/mx*100}%;min-width:${i.v?8:0}px;background:${i.cor}"></i></div><span class="vv">${fmtV(i.v)}</span></div>`).join(''):'<div class="note">Sem dados no recorte.</div>';
+}
+/* muitas categorias: mapa de blocos (a área é o peso de cada uma). Sem filtro, as muito
+   pequenas viram "Demais categorias"; com filtro (ou clicando nelas) aparecem todas. */
+let TMAP_TUDO=false;
+const DEMAIS_MAX=.05;   // o bloco das agrupadas nunca passa disto
+function quadrados(vals,W,H){   // squarified: blocos o mais perto possível de quadrados
+  const soma=vals.reduce((a,b)=>a+b,0),A=vals.map(v=>v/soma*W*H),R=[];let x=0,y=0,w=W,h=H,i=0;
+  const pior=(l,t,lado)=>Math.max(lado*lado*Math.max(...l)/(t*t),t*t/(lado*lado*Math.min(...l)));
+  while(i<A.length){
+    const lado=Math.min(w,h),l=[A[i]];let t=A[i++];
+    while(i<A.length&&pior([...l,A[i]],t+A[i],lado)<=pior(l,t,lado)){l.push(A[i]);t+=A[i++]}
+    const esp=t/lado;let o=0;
+    for(const a of l){const c=a/esp;R.push(w>=h?[x,y+o,esp,c]:[x+o,y,c,esp]);o+=c}
+    if(w>=h){x+=esp;w-=esp}else{y+=esp;h-=esp}
+  }
+  return R;
+}
+function mapaTipos(el,itens,attr,selecionado){
+  const pos=itens.filter(i=>i.v>0),soma=pos.reduce((a,i)=>a+i.v,0);
+  if(!soma){el.innerHTML='<div class="note">Sem HE positiva no recorte.</div>';return}
+  const filtrado=!!$('#q').value.trim()||FIL.some(([id])=>$('#'+id).value);
+  let acum=0;const pequenas=[...pos].reverse().filter(i=>(acum+=i.v)<=soma*DEMAIS_MAX),junta=!filtrado&&!TMAP_TUDO&&pequenas.length>1;
+  const blocos=junta?[...pos.filter(i=>!pequenas.includes(i)),{demais:true,nome:`Demais categorias (${pequenas.length})`,v:pequenas.reduce((a,i)=>a+i.v,0)}]:pos;
+  const tem=pos.some(i=>i.k===selecionado),semNome=[];
+  const alvo=b=>b.demais?'data-demais="1"':`${attr}="${esc(b.k)}"`,dica=b=>`${esc(b.nome)}: ${fmt(b.v)} · ${pc(b.v,soma)}`;
+  el.innerHTML=`<div class="note" style="margin-bottom:8px"><b>${horas(soma)}</b> positivas · ${pos.length} categorias${junta?' (as menores agrupadas; clique no bloco para abrir)':''}${TMAP_TUDO&&!filtrado?' · <button type="button" data-demais="0">Agrupar as pequenas</button>':''}</div>`+
+    `<div class="tmap${tem?' temsel':''}"></div>`;
+  // mede o espaço que sobrou e só então desenha os blocos
+  const mapa=el.querySelector('.tmap'),W=mapa.clientWidth||800,H=mapa.clientHeight||340,R=quadrados(blocos.map(b=>b.v),W,H);
+  const tiles=blocos.map((b,n)=>{
+    const [x,y,w,h]=R[n],cabe=w>=64&&h>=34;
+    if(!cabe)semNome.push(b);
+    return `<div class="tm${b.demais?' dm':''}${selecionado===b.k&&!b.demais?' sel':''}" ${alvo(b)} title="${dica(b)}" style="left:${x/W*100}%;top:${y/H*100}%;width:${w/W*100}%;height:${h/H*100}%;${b.demais?'':`--c:${b.cor}`}">${cabe?`<b>${esc(b.nome)}</b><span>${horas(b.v)} · ${pc(b.v,soma)}</span>`:''}</div>`}).join('');
+  mapa.innerHTML=tiles;
+  if(semNome.length)el.insertAdjacentHTML('beforeend',`<div class="tmleg">${semNome.map(b=>`<button type="button" ${alvo(b)} style="--c:${b.cor}">${esc(b.nome)} <span>${pc(b.v,soma)}</span></button>`).join('')}</div>`);
 }
 function empilhadas(el,linhas,partes,attr,selecionado){
-  const mx=Math.max(1,...linhas.map(l=>partes.reduce((a,p)=>a+Math.max(0,l[p.k]),0)));
   el.innerHTML=`<div class="gleg2">${partes.map(p=>`<span><i style="background:${p.cor}"></i>${esc(p.nome)}</span>`).join('')}</div>`+
-    (linhas.length?linhas.map(l=>{const tot=partes.reduce((a,p)=>a+Math.max(0,l[p.k]),0);
-      return `<div class="ghb${selecionado===l.chave?' sel':''}" ${attr}="${esc(l.chave)}" title="${esc(l.nome)}"><span class="nm">${esc(l.nome)}</span><div class="tr" style="width:${tot/mx*100}%;min-width:2px">${partes.map(p=>`<i style="width:${tot?Math.max(0,l[p.k])/tot*100:0}%;background:${p.cor}" title="${esc(p.nome)}: ${fmt(Math.max(0,l[p.k]))}"></i>`).join('')}</div><span class="vv">${horas(tot)}</span></div>`}).join(''):'<div class="note">Sem dados no recorte.</div>');
+    (linhas.length?'<div class="grola g100">'+linhas.map(l=>{const tot=partes.reduce((a,p)=>a+Math.max(0,l[p.k]),0);
+      const vis=partes.filter(p=>l[p.k]>0);
+      return `<div class="ghb${selecionado===l.chave?' sel':''}" ${attr}="${esc(l.chave)}" title="${esc(l.nome)}"><span class="nm">${esc(l.nome)}</span><div class="tr">${vis.map(p=>{const q=l[p.k]/tot*100;return `<i style="width:${q}%;background:${p.cor}" title="${esc(p.nome)}: ${fmt(l[p.k])} · ${pc(l[p.k],tot)}">${q>=15?Math.round(q)+'%':''}</i>`}).join('')}</div><span class="vv">${horas(tot)}</span></div>`}).join('')+'</div>':'<div class="note">Sem dados no recorte.</div>');
 }
 function mapaBases(el){
   const L=agrupar(c=>c.ci.base).filter(g=>g.pess>0).sort((a,b)=>b.media-a.media),sel=$('#f_base').value;
@@ -1037,14 +1114,21 @@ function mapaBases(el){
       <div class="ml">${horas(g.total)} no total · ${pc(Math.max(0,g.total),soma)} do geral</div>
       <div class="ml">${N(g.pess)} colaboradores · ${N(g.comHE)} com HE</div></div>`}).join('')+'</div>';
 }
+/* A rosca ignora o próprio filtro (VIEW0.rosca): o resto da tela filtra, ela só realça */
+function roscaDe(el,campo,filtro,doRecorte,desenha=donut){
+  const todos=VIEW0.rosca?.[filtro];
+  const L=todos?todos.map(g=>({nome:g.nome,total:SEL?g[SEL]:g.total})).sort((a,b)=>b.total-a.total):doRecorte;
+  const nomes=L.map(g=>g.nome);
+  desenha(el,L.map(g=>({k:g.nome,nome:g.nome,v:g.total,cor:corDe(nomes,g.nome)})),`data-gf="${filtro}" data-gv`,$('#'+filtro).value);
+}
 function graficos(){
   if(!VIEW)return;
   const T=VIEW.T;
   donut($('#gOrigem'),[['ent','Entrada','var(--ent)'],['alm','Almoço','var(--alm)'],['sai','Saída','var(--sai)']].map(([k,n,c])=>({k,nome:n,v:VIEW0.T[k],cor:c})),'data-go',SEL);
   const tf=agrupar(c=>c.ci.tf).sort((a,b)=>b.total-a.total),nTf=tf.map(g=>g.nome);
-  donut($('#gTf'),tf.map(g=>({k:g.nome,nome:g.nome,v:g.total,cor:corDe(nTf,g.nome)})),'data-gf="f_tf" data-gv',$('#f_tf').value);
+  roscaDe($('#gTf'),'tf','f_tf',tf);
   const teq=agrupar(c=>c.ci.teq).filter(g=>!/^[—(]/.test(g.nome)||g.total!==0).sort((a,b)=>b.total-a.total),nT=teq.map(g=>g.nome),selT=$('#f_teq').value;
-  donut($('#gTeqPart'),teq.map(g=>({k:g.nome,nome:g.nome,v:g.total,cor:corDe(nT,g.nome)})),'data-gf="f_teq" data-gv',selT);
+  roscaDe($('#gTeqPart'),'teq','f_teq',teq,mapaTipos);
   barras($('#gTeqMedia'),[...teq].sort((a,b)=>b.media-a.media).map(g=>({k:g.nome,nome:g.nome,v:Math.round(g.media),cor:corDe(nT,g.nome)})),'data-gf="f_teq" data-gv',selT,v=>fmt(v));
   empilhadas($('#gTeqOrigem'),teq.map(g=>({...g,chave:g.nome})),[{k:'ent',nome:'Entrada',cor:'var(--ent)'},{k:'alm',nome:'Almoço',cor:'var(--alm)'},{k:'sai',nome:'Saída',cor:'var(--sai)'}],'data-gf="f_teq" data-gv',selT);
   const bases=[...VIEW.bases.keys()].sort((a,b)=>a.localeCompare(b,'pt-BR')),porTB=new Map();
@@ -1055,6 +1139,7 @@ function graficos(){
 $('#graf').addEventListener('click',e=>{
   const o=e.target.closest('[data-go]');
   if(o){const k=o.dataset.go;SEL=SEL===k?null:k;SELB=null;sortK=SEL||'total';sortDir=-1;render();fDesenhar();return}
+  const d=e.target.closest('[data-demais]');if(d){TMAP_TUDO=d.dataset.demais==='1';graficos();return}
   const b=e.target.closest('[data-gb]');if(b){fSet('f_base',b.dataset.gb);return}
   const f=e.target.closest('[data-gf]');if(f)fSet(f.dataset.gf,f.dataset.gv);
 });
@@ -1181,7 +1266,7 @@ $('#alist').addEventListener('click',e=>{const t=e.target.closest('tr[data-ch]')
 
 function fragilidades(){
   const {colabs,T}=VIEW,F=[],comHE=colabs.filter(c=>c.total>0).sort((a,b)=>b.total-a.total);
-  if(!comHE.length)return [{sev:'info',t:'Sem HE no recorte atual',d:'Ajuste os filtros ou a tolerância.'}];
+  if(!comHE.length)return [{sev:'info',t:'Sem HE no recorte atual',d:'Ajuste os filtros.'}];
   const posT=comHE.reduce((a,c)=>a+c.total,0);
   const o=[['entrada',T.ent],['almoço',T.alm],['saída',T.sai]].sort((a,b)=>b[1]-a[1])[0];
   F.push({sev:o[1]/(T.cols||1)>=0.5?'alta':'info',t:`Origem dominante: ${o[0]} (${pc(o[1],T.cols)} das colunas de HE)`,d:`${fmt(o[1])} de ${fmt(T.cols)} são geradas na ${o[0]}, pelas colunas da planilha.`});
@@ -1267,15 +1352,16 @@ async function carregarAnalise(){
     const [cb,cd]=await Promise.all([api('/api/he-dados?tipo=colabs'),api('/api/he-dados?tipo=cadastro')]);
     CAD=new Map(cd.cadastro.map(r=>[r.chapa,{grupo:r.grupo||'—',baseOrig:V(r.base),base:baseOk(V(r.base)),setor:V(r.setor),coord:nome2(V(r.coord)),sup:nome2(V(r.sup)),eq:V(r.eq),teq:V(r.teq),tf:V(r.tf)}]));
     COLABS=cb.colabs;
+    const fora=cb.fora?` ${N(cb.fora)} sem cadastro ou desligados ficam fora da análise.`:'';
     popularFiltros();
     $('#d1').value=res.de;$('#d2').value=res.ate;
-    $('#fonte').textContent=`Banco: ${N(res.linhas)} registros de ${N(res.colaboradores)} colaboradores, de ${dbr(res.de)} a ${dbr(res.ate)}. Cadastro: ${N(res.cadastro)} chapas.`;
+    $('#fonte').textContent=`Banco: ${N(res.linhas)} registros de ${N(res.colaboradores)} colaboradores, de ${dbr(res.de)} a ${dbr(res.ate)}. Cadastro: ${N(res.cadastro)} chapas.${fora}`;
     av.classList.add('hidden');$('#vAnalise').classList.remove('hidden');
     ANALISE_PRONTA=true;await atualizar();iniciarBanco(res.dins);iniciarDin(res.dins);
   }catch(e){av.textContent='Não foi possível carregar: '+e.message}
   finally{CARREGANDO=false}
 }
-['q','d1','d2','tol',...FIL.map(f=>f[0])].forEach(id=>$('#'+id).addEventListener('input',()=>ANALISE_PRONTA&&atualizarAtraso()));
+['q','d1','d2',...FIL.map(f=>f[0])].forEach(id=>$('#'+id).addEventListener('input',()=>ANALISE_PRONTA&&atualizarAtraso()));
 
 /* ===== Carga da base ===== */
 const UP={batidas:null,cadastro:null,banco:null,premissas:null};

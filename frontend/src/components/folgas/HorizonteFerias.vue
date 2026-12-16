@@ -2,7 +2,7 @@
   <q-card class="cartao-painel">
     <q-card-section>
       <div class="row items-center q-mb-xs">
-        <div class="cartao-painel__titulo">Programação e vencimento por tipo de função · {{ ano }}</div>
+        <div class="cartao-painel__titulo">Necessidade e programados por tipo de função · {{ ano }}</div>
         <q-space />
         <q-select
           :model-value="ano"
@@ -15,7 +15,7 @@
         />
       </div>
       <div class="text-caption q-mb-sm">
-        Clique na função ou num número para ver as pessoas. Programação: quantas pessoas do grupo precisam sair por mês (total ÷ 12). Vencimento: data limite no mês;
+        Clique na função ou num número para ver as pessoas. Necessidade: quantas pessoas do grupo precisam sair por mês (total ÷ 12). Programados: quantas saem de férias no mês;
         clique para ver quem são.
       </div>
       <div class="rolagem">
@@ -42,7 +42,7 @@
                 <button
                   type="button"
                   :disabled="!n"
-                  :title="dica(l.id, g, i)"
+                  :title="dica(l.id)"
                   :aria-label="`${g.nome}, ${l.rotulo} em ${MESES[i]} de ${ano}: ${n}`"
                   @click="emit('ver', { linha: l.id, mes: i + 1, grupo: g.grupo, meta: n })"
                 >
@@ -64,7 +64,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { LINHAS, MESES, cotaDoMes, marcada } from '../../utils/horizonteFerias'
+import { LINHAS, MESES, cotaDoMes } from '../../utils/horizonteFerias'
 
 const props = defineProps({
   pessoas: { type: Array, required: true },
@@ -75,19 +75,17 @@ const props = defineProps({
 const emit = defineEmits(['update:ano', 'ver'])
 
 const PRAZOS = [
-  { id: 'programacao', rotulo: 'Programação', cor: '#FFC000', tom: '255, 192, 0' },
-  { id: 'vencimento', rotulo: 'Vencimento', cor: '#C00000', tom: '210, 30, 30' }
+  { id: 'programacao', rotulo: 'Necessidade', cor: '#FFC000', tom: '255, 192, 0' },
+  { id: 'saem', rotulo: 'Programados', cor: '#2E7D32', tom: '46, 125, 50' }
 ]
 
-const vencem = (lista, filtro = () => true) =>
-  MESES.map((_, i) => lista.filter(p => filtro(p) && LINHAS.vencimento(p, props.ano, i + 1)).length)
+const saem = lista => MESES.map((_, i) => lista.filter(p => LINHAS.saem(p, props.ano, i + 1)).length)
 
 function bloco(nome, grupo, lista, programacao) {
   return {
     nome,
     grupo,
-    totais: { programacao, vencimento: vencem(lista) },
-    semMarcar: vencem(lista, p => !marcada(p))
+    totais: { programacao, saem: saem(lista) }
   }
 }
 
@@ -125,8 +123,7 @@ const vencidasAntes = computed(
 )
 const semData = computed(() => props.pessoas.filter(p => !p.ferias.limite).length)
 
-const dica = (linha, g, i) =>
-  linha === 'programacao' ? 'Ver quem programar primeiro' : `${g.semMarcar[i]} sem férias marcadas`
+const dica = linha => (linha === 'programacao' ? 'Ver quem programar primeiro' : 'Ver quem sai no mês')
 </script>
 
 <style scoped>.rolagem {

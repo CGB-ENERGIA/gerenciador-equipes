@@ -177,7 +177,8 @@ SQL_CONFERIR = """
            case when b.grupo = 'Indireto' then coalesce(nullif(b.responsavel, ''), 'SEM RESPONSÁVEL') else b.equipe end as equipe,
            case when b.grupo = 'Indireto' then 'ADMINISTRATIVO' else b.tipo_equipe end as tipo,
            case when b.grupo = 'Indireto' then b.responsavel else b.supervisor end as supervisor,
-           b.coordenador, b.setor, b.grupo, b.situacao
+           case when b.grupo = 'Indireto' then coalesce(nullif(b.coordenador, ''), b.responsavel) else b.coordenador end as coordenador,
+           b.setor, b.grupo, b.situacao
       from he_base b where b.grupo in ('Alocado', 'Indireto') order by b.chapa"""
 
 SQL_SEM_VINCULO = """
@@ -233,7 +234,7 @@ def _conferir(session, usuario):
             "equipe": (x.get("responsavel") or "SEM RESPONSÁVEL") if indireto else x.get("equipe"),
             "tipo": "ADMINISTRATIVO" if indireto else x.get("tipo_equipe"),
             "supervisor": x.get("responsavel") if indireto else x.get("supervisor"),
-            "coordenador": x.get("coordenador"), "setor": x.get("setor"),
+            "coordenador": x.get("coordenador") or (x.get("responsavel") if indireto else None), "setor": x.get("setor"),
             "grupo": x.get("grupo"), "situacao": "Desligado",
         })
     _completar_nomes(colab)

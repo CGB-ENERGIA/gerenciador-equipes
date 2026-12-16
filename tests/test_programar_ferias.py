@@ -67,3 +67,17 @@ def test_vencida_vai_para_o_primeiro_mes_possivel_marcada_como_atrasada():
     propostas, _ = pf.programar([pessoa(1, "2026-10-01", situacao="vencida")], HOJE)
     assert propostas[0]["atrasada"] is True
     assert date.fromisoformat(propostas[0]["inicio"]) >= HOJE + timedelta(days=30)
+
+
+def test_saida_no_maximo_30_dias_antes_do_limite_e_nunca_antes_de_completar_o_periodo():
+    propostas, _ = pf.programar([pessoa(n, "2027-09-30") for n in range(20)], HOJE)
+    for p in propostas:
+        assert "2026-10-01" <= p["inicio"] <= "2027-08-31"
+    propostas, _ = pf.programar([pessoa(1, "2028-10-31")], HOJE)
+    assert propostas[0]["inicio"] > "2027-10-31"  # o período só completa em outubro de 2027
+
+
+def test_a_curva_fica_suave_mesmo_com_todos_vencendo_juntos():
+    propostas, _ = pf.programar([pessoa(n, "2027-09-30") for n in range(21)], HOJE)
+    contagem = por_mes(propostas).values()
+    assert max(contagem) - min(contagem) <= 1

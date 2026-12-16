@@ -2,23 +2,10 @@
   <div class="painel">
     <!-- destaque e indicadores por status -->
     <div class="topo">
-      <q-card class="cartao-painel destaque" :class="{ 'destaque--ok': !alertas }">
-        <q-icon :name="alertas ? 'warning_amber' : 'verified'" class="destaque__marca" />
-        <div class="destaque__numero">{{ alertas }}</div>
-        <div class="destaque__titulo">
-          {{ painel === 'baixada' ? 'vencidos ou críticos sem programação' : 'vencidas ou críticas sem férias marcadas' }}
-        </div>
-        <button v-if="alertas" type="button" class="destaque__botao" @click="emit('update:soAlerta', !soAlerta)">
-          {{ soAlerta ? 'Mostrar todos' : 'Ver quem são' }}
-          <q-icon :name="soAlerta ? 'close' : 'arrow_forward'" />
-        </button>
-        <div v-else class="destaque__botao destaque__botao--parado">Tudo programado</div>
-      </q-card>
-
       <div class="area-indicadores">
       <div class="indicadores">
         <q-card
-          v-for="s in status"
+          v-for="s in cartoes"
           :key="s.id"
           class="cartao-painel indicador"
           :class="{ ativo: situacao === s.id }"
@@ -144,7 +131,7 @@
 
 <script setup>
 import { computed } from 'vue'
-import { PROGRAMACAO, STATUS, acaoDe, emAlerta, maisUrgentes, resumoPor, statusDe } from '../../utils/alertas'
+import { PROGRAMACAO, STATUS, acaoDe, maisUrgentes, resumoPor, statusDe } from '../../utils/alertas'
 import SeloSituacao from './SeloSituacao.vue'
 
 const props = defineProps({
@@ -153,10 +140,9 @@ const props = defineProps({
   subtitulo: { type: String, default: '' },
   situacao: { type: String, default: '' },
   programacao: { type: String, default: '' },
-  soAlerta: { type: Boolean, default: false },
   filtros: { type: Object, required: true } // para destacar o gestor escolhido
 })
-const emit = defineEmits(['update:situacao', 'update:programacao', 'update:soAlerta', 'abrir', 'gestor'])
+const emit = defineEmits(['update:situacao', 'update:programacao', 'abrir', 'gestor'])
 
 const GESTORES = [
   { campo: 'supervisor', rotulo: 'Supervisor' },
@@ -164,6 +150,10 @@ const GESTORES = [
 ]
 
 const status = computed(() => STATUS[props.painel])
+// "Sem informação" e "Sem dados" só ganham card se houver alguém nele (ou se estiver filtrado, para dar para desmarcar)
+const cartoes = computed(() =>
+  status.value.filter(s => !['sem_informacao', 'sem_dados'].includes(s.id) || contar(s.id) || props.situacao === s.id)
+)
 const contagem = campo =>
   computed(() => {
     const n = {}
@@ -200,7 +190,6 @@ const resumos = computed(() =>
 const maiorSem = computed(() =>
   Object.fromEntries(GESTORES.map(g => [g.campo, Math.max(1, ...resumos.value[g.campo].map(l => l.sem))]))
 )
-const alertas = computed(() => props.pessoas.filter(p => emAlerta(p, props.painel)).length)
 const urgentes = computed(() => maisUrgentes(props.pessoas, props.painel, 12))
 
 // paraEstilo: com ponto, para virar largura em CSS
@@ -226,56 +215,9 @@ button:disabled {
 
 .topo {
   display: grid;
-  grid-template-columns: minmax(200px, 260px) 1fr;
+  grid-template-columns: 1fr;
   gap: 16px;
   margin-bottom: 16px;
-}
-.destaque.q-card {
-  position: relative;
-  overflow: hidden;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  padding: 20px;
-  color: #fff;
-  background:
-    radial-gradient(300px 200px at 100% 0%, rgba(255, 159, 179, 0.35), transparent 70%),
-    linear-gradient(135deg, #3d0812 0%, #6a1222 50%, #a8304a 100%);
-}
-.destaque--ok.q-card {
-  background: linear-gradient(135deg, #0f3d2a 0%, #1b6b45 100%);
-}
-.destaque__marca {
-  position: absolute;
-  right: -18px;
-  bottom: -22px;
-  font-size: 130px;
-  opacity: 0.1;
-}
-.destaque__numero {
-  font-family: var(--fonte-ui);
-  font-size: 68px;
-  font-weight: 700;
-  line-height: 1;
-}
-.destaque__titulo {
-  font-size: 13px;
-  line-height: 1.35;
-  opacity: 0.9;
-}
-.destaque__botao {
-  align-self: flex-start;
-  margin-top: auto;
-  padding: 8px 14px;
-  border-radius: 12px;
-  background: #fff;
-  color: #711424;
-  font-size: 13px;
-  font-weight: 700;
-}
-.destaque__botao--parado {
-  background: rgba(255, 255, 255, 0.16);
-  color: #fff;
 }
 
 /* sete status: numa linha quando cabe, senão 4 + 3 (ou de dois em dois) */

@@ -74,7 +74,6 @@
         <PainelAlertas
           v-model:situacao="situacao"
           v-model:programacao="programacao"
-          v-model:so-alerta="soAlerta"
           :painel="painel"
           :pessoas="filtradas"
           :subtitulo="subtitulo"
@@ -187,10 +186,13 @@
           virtual-scroll
           hide-bottom
           :rows="daLista"
-          :columns="COLUNAS_DO_GRUPO"
+          :columns="colunasDaLista"
           :pagination="{ rowsPerPage: 0 }"
           @row-click="(_, pessoa) => dados.pode.editar && abrirFerias(pessoa)"
         >
+          <template #body-cell-dias="{ row }">
+            <q-td><span class="dias-status" :style="corDosDias(row)">{{ row.ferias.dias ?? '—' }}</span></q-td>
+          </template>
           <template #body-cell-situacao="{ row }">
             <q-td><SeloSituacao painel="ferias" :situacao="row.ferias.situacao" /></q-td>
           </template>
@@ -211,17 +213,17 @@
         <q-card-section v-if="automatica.carregando" class="text-center"><q-spinner size="32px" /></q-card-section>
         <q-card-section v-else-if="automatica.resumo">
           <p>
-            Todo mundo que ainda não tem férias marcadas e tem data limite recebe uma data, sempre numa segunda-feira, com 30 dias
-            de aviso e começando até a data limite. Cada supervisor e tipo de função respeita a cota do mês (total ÷ 12);
-            quando o mês está cheio, as férias são adiantadas ou adiadas.
+            Todo mundo que ainda não tem férias marcadas e tem data limite recebe uma data, sempre numa segunda-feira, saindo no
+            máximo 30 dias antes da data limite e nunca antes de completar o período. Dentro dessa janela, as saídas são
+            espalhadas entre os meses para evitar picos.
           </p>
           <div class="text-subtitle2">{{ automatica.resumo.total }} pessoa(s) seriam programadas</div>
           <div v-for="(n, mes) in automatica.resumo.por_mes" :key="mes" class="text-caption">{{ mes }}: {{ n }}</div>
           <p v-if="automatica.resumo.acima_da_cota" class="text-warning q-mt-sm">
-            {{ automatica.resumo.acima_da_cota }} não couberam na cota de nenhum mês antes do vencimento e ficam acima dela.
+            {{ automatica.resumo.acima_da_cota }} ficam em meses acima da necessidade, porque não havia mês mais vazio dentro do prazo.
           </p>
           <p v-if="automatica.resumo.atrasadas" class="text-negative">
-            {{ automatica.resumo.atrasadas }} já estão vencidas: começam na primeira segunda possível.
+            {{ automatica.resumo.atrasadas }} estão vencidas ou a menos de 60 dias do limite: saem na primeira segunda possível.
           </p>
           <p v-if="automatica.resumo.sem_limite" class="text-caption">
             {{ automatica.resumo.sem_limite }} sem data limite ficam de fora.
@@ -374,9 +376,9 @@ import FiltroMultiplo from '../components/folgas/FiltroMultiplo.vue'
 import GraficoSaidas from '../components/folgas/GraficoSaidas.vue'
 import HorizonteFerias from '../components/folgas/HorizonteFerias.vue'
 import PainelAlertas from '../components/folgas/PainelAlertas.vue'
-import { STATUS, acaoDe, data, emAlerta, rotuloDaProgramacao, statusDe } from '../utils/alertas'
+import { STATUS, acaoDe, data, rotuloDaProgramacao, statusDe } from '../utils/alertas'
 import SeloSituacao from '../components/folgas/SeloSituacao.vue'
-import { LINHAS, MESES, marcada } from '../utils/horizonteFerias'
+import { LINHAS, MESES, comparativoDoMes, cotaDoMes } from '../utils/horizonteFerias'
 import { PODE_VER_JORNADA, useSessao } from '../composables/useSessao'
 
 definePage({ meta: { permissao: PODE_VER_JORNADA } })
@@ -428,15 +430,29 @@ const COLUNAS_DO_GRUPO = [
   coluna('nome', 'Nome', 'nome'),
   coluna('limite', 'Data limite', r => r.ferias.limite, { format: data }),
   coluna('dias', 'Dias', r => r.ferias.dias ?? '—'),
+  coluna('programar', 'Programar até', r => r.ferias.programar, { format: data }),
+  coluna('inicio', 'Data programada', r => r.ferias.inicio, { format: data }),
   coluna('situacao', 'Situação', r => rotuloDe('ferias', r.ferias.situacao)),
   coluna('acao', 'Ação sugerida', r => acaoDe(r, 'ferias')),
-  coluna('programar', 'Programar até', r => r.ferias.programar, { format: data }),
-  coluna('inicio', 'Início das férias', r => r.ferias.inicio, { format: data }),
   coluna('chapa', 'Chapa', 'chapa'),
   coluna('funcao', 'Função', 'funcao'),
   coluna('equipe', 'Equipe', 'equipe'),
   coluna('supervisor', 'Supervisor / responsável', 'supervisor')
 ]
+// o número de dias leva a cor do status, a mesma dos cards
+const corDosDias = pessoa => {
+  const s = STATUS.ferias.find(x => x.id === pessoa.ferias.situacao)
+  return s ? { background: s.cor, color: s.texto } : null
+}
+const colunasDaLista = computed(() => {
+  if (ver.value?.linha !== 'programacao') return COLUNAS_DO_GRUPO
+  const lista = COLUNAS_DO_GRUPO.map(c =>
+    c.name === 'inicio' ? coluna('inicio', 'Data programada', r => r.dataNoMes ?? r.ferias.inicio, { format: data }) : c
+  )
+  const depois = lista.findIndex(c => c.name === 'inicio') + 1
+  lista.splice(depois, 0, coluna('noMes', 'No mês', 'noMes'))
+  return lista
+})
 const FILTROS = [
   { campo: 'base', rotulo: 'Base' },
   { campo: 'setor', rotulo: 'Setor' },
@@ -456,7 +472,6 @@ const TITULOS = {
 const painel = ref('ferias')
 const situacao = ref('')
 const programacao = ref('')
-const soAlerta = ref(false)
 const busca = ref('')
 const filtros = reactive(Object.fromEntries(FILTROS.map(f => [f.campo, []])))
 const selecionadas = ref([])
@@ -481,7 +496,6 @@ const dados = ref({
 function limparRecortes() {
   situacao.value = ''
   programacao.value = ''
-  soAlerta.value = false
 }
 watch(painel, () => {
   limparRecortes()
@@ -497,7 +511,6 @@ const recortes = computed(() => {
   if (programacao.value) {
     lista.push({ texto: rotuloDaProgramacao(programacao.value), limpar: () => (programacao.value = '') })
   }
-  if (soAlerta.value) lista.push({ texto: 'Sem programação em alerta', limpar: () => (soAlerta.value = false) })
   return lista
 })
 
@@ -591,7 +604,6 @@ const linhas = computed(() => {
   return filtradas.value
     .filter(p => !situacao.value || p[chave].situacao === situacao.value)
     .filter(p => !programacao.value || p[chave].prog_sit === programacao.value)
-    .filter(p => !soAlerta.value || emAlerta(p, chave))
     .sort((a, b) => ordem[a[chave].situacao] - ordem[b[chave].situacao] || quando(a).localeCompare(quando(b)))
 })
 
@@ -619,15 +631,27 @@ function filtrarPorGestor(campo, nome) {
 const porPrazo = (a, b) =>
   (a.ferias.limite || '9999').localeCompare(b.ferias.limite || '9999') || a.nome.localeCompare(b.nome, 'pt-BR')
 
+// clique na linha Necessidade: o que precisa sair no mês contra o que está programado
+const comparativo = computed(() => {
+  if (ver.value?.linha !== 'programacao') return null
+  const { grupo, mes, meta } = ver.value
+  const pessoas = filtradas.value.filter(p => !grupo || p.grupo_funcao === grupo)
+  // no total, a cota é a soma das cotas de cada função (como na tabela)
+  const tamanhos = {}
+  for (const p of pessoas) tamanhos[p.grupo_funcao] = (tamanhos[p.grupo_funcao] || 0) + 1
+  const cota = m => Object.values(tamanhos).reduce((a, n) => a + cotaDoMes(n, m), 0)
+  return comparativoDoMes(pessoas, ano.value, mes, meta, cota, dados.value.hoje)
+})
+
 const daLista = computed(() => {
   if (!ver.value) return []
+  if (comparativo.value) return comparativo.value.lista
   const { grupo, linha, mes } = ver.value
   return filtradas.value
     .filter(p => !grupo || p.grupo_funcao === grupo)
     .filter(p => {
       if (!linha) return true
-      // a programação é uma meta: mostra quem ainda não tem férias marcadas
-      return linha === 'programacao' ? !marcada(p) : LINHAS[linha](p, ano.value, mes)
+      return LINHAS[linha](p, ano.value, mes)
     })
     .sort(porPrazo)
 })
@@ -639,7 +663,9 @@ const cabecalhoDaLista = computed(() => {
   const quando = `${MESES[mes - 1]}/${ano.value}`
   const quantos = `${daLista.value.length} pessoa(s), do prazo mais crítico ao mais folgado`
   if (linha === 'programacao') {
-    return { titulo: `${nome} · programação de ${quando}`, detalhe: `Meta do mês: ${meta}. Sem férias marcadas: ${quantos}` }
+    const { programados, saldo } = comparativo.value
+    const diferenca = saldo > 0 ? `${saldo} acima` : saldo < 0 ? `faltam ${-saldo}` : 'na medida'
+    return { titulo: `${nome} · necessidade de ${quando}`, detalhe: `Necessidade: ${meta} · Programados: ${programados} · ${diferenca}` }
   }
   const assunto = { saem: 'saem de férias', vencimento: 'vencem' }[linha]
   return { titulo: assunto ? `${nome} · ${assunto} em ${quando}` : nome, detalhe: quantos }
@@ -875,6 +901,14 @@ async function excel() {
 
 <style>
 /* Visual da página Folgas e Férias: mesma linguagem da Horas Extras (pílulas, faixa no topo dos cartões, tabela com cabeçalho em faixa) */
+.dias-status {
+  display: inline-block;
+  min-width: 44px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-weight: 700;
+  text-align: center;
+}
 .pagina-folgas .cartao-painel.q-card:not(.indicador):not(.destaque):not(.barra-fixa) {
   border-top: 4px solid var(--q-primary, #711424);
   background: linear-gradient(180deg, color-mix(in srgb, var(--q-primary, #711424) 6%, var(--superficie)) 0, var(--superficie) 110px);

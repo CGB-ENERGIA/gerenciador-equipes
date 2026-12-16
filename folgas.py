@@ -291,6 +291,7 @@ def roster(session, com_livres=False):
             continue
         vistas.add(x["chapa"])
         indireto = x.get("grupo") == "Indireto"
+        sem_gestor = "" if alocado else "Não alocado"
         pessoas.append({
             "chapa": x["chapa"],
             "nome": x.get("nome") or "",
@@ -300,8 +301,8 @@ def roster(session, com_livres=False):
             "base_origem": x.get("base") or "",  # a Jornada agrupa por este
             "setor": x.get("setor") or "",
             # indireto não tem coordenador: o responsável ocupa o lugar (igual à Escala), senão o card "por coordenador" fica vazio
-            "coordenador": (x.get("coordenador") or x.get("responsavel") if indireto else x.get("coordenador")) or "",
-            "supervisor": (x.get("responsavel") if indireto else x.get("supervisor")) or "",
+            "coordenador": (x.get("coordenador") or x.get("responsavel") if indireto else x.get("coordenador")) or sem_gestor,
+            "supervisor": (x.get("responsavel") if indireto else x.get("supervisor")) or sem_gestor,
             "equipe": (x.get("subsetor") or x.get("setor") or "") if indireto else x.get("equipe") or "",
             "tipo_equipe": "INDIRETO" if indireto else x.get("tipo_equipe") or "",
             "chave": chave_da_equipe(x),

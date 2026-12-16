@@ -102,6 +102,16 @@ def test_admin_resume_a_base_toda(consultas):
     assert feitas[-1][1] == [None, None, 10, None]
 
 
+def test_sem_cadastro_ou_desligado_fica_fora_do_indicador(consultas):
+    feitas, respostas = consultas
+    respostas["not exists (select 1 from he_base a"] = [{"chapa": "200"}]
+    respostas["select distinct chapa from he_batidas"] = [{"chapa": "100"}, {"chapa": "200"}]
+    respostas["with b as"] = [{"colabs": [], "sem": [], "dow": []}]
+    # a consulta dos inativos também casa com o segundo trecho: a ordem acima decide
+    assert cliente(ADMIN).post("/api/he-analise", json={"acao": "resumo"}).status_code == 200
+    assert feitas[-1][1][3] == ["100"]
+
+
 def test_nao_existe_mais_cadastro_proprio(consultas):
     admin = cliente(ADMIN)
     for rota in ("/api/he-base", "/api/he-cadastro", "/api/he-sync"):
