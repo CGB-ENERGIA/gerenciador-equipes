@@ -445,16 +445,16 @@ body{background-image:linear-gradient(135deg,transparent 0 60%,color-mix(in srgb
   .gg>.gc.g-tipo{grid-column:5/span 8;grid-row:1/span 2;margin-left:4.4%}
 }
 .gg>.gc.g-origem .gdon,.gg>.gc.g-tf .gdon{display:flex;flex-wrap:nowrap;align-items:center;gap:16px}
-.gg #gOrigem .gdon svg,.gg #gTf .gdon svg{width:clamp(120px,45%,160px);height:auto;aspect-ratio:1}
+.gg #gOrigem .gdon svg,.gg #gTf .gdon svg{width:clamp(100px,39%,137px);height:auto;aspect-ratio:1}
 .gg>.gc.g-origem .gleg,.gg>.gc.g-tf .gleg{flex:1;min-width:0;width:auto}
 /* os 10 primeiros à vista; o resto rola */
 #gTeqMedia,#gTeqOrigem .grola,#gTeqBase .grola{max-height:312px;overflow-y:auto;overscroll-behavior:contain;padding-right:4px;scrollbar-width:thin}
 .gg>.gc.g-tipo>#gTeqPart{flex:1;display:flex;flex-direction:column;margin-block:8px 0}
-#gTeqPart .tmap{flex:1 0 290px}
+#gTeqPart .tmap{flex:1 0 260px}
 /* mapa de blocos */
 .tmap{position:relative;width:100%}
 .tm{position:absolute;box-sizing:border-box;border:2px solid var(--card);border-radius:8px;padding:6px 8px;overflow:hidden;cursor:pointer;font-size:12px;line-height:1.25;color:var(--ink);background:var(--c,var(--soft));color:var(--card)}
-.tm b,.tm span{display:block;overflow:hidden;text-overflow:ellipsis}
+.tm b,.tm span{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tmleg button::before{content:'';display:inline-block;width:8px;height:8px;border-radius:2px;margin-right:6px;background:var(--c,var(--mut))}
 .tm.dm{background:var(--soft);color:var(--ink);border-style:dashed;border-color:var(--mut)}
 .tm:hover{filter:brightness(1.08)}
@@ -467,6 +467,19 @@ body{background-image:linear-gradient(135deg,transparent 0 60%,color-mix(in srgb
 .g100 .ghb{grid-template-columns:minmax(60px,108px) minmax(110px,1fr) 44px;gap:6px}
 .g100 .ghb .tr,.gg .g100 .ghb .tr{height:18px;width:100%;display:flex;gap:1px;background:transparent;box-shadow:none}
 .g100 .ghb .tr i{display:flex;align-items:center;justify-content:center;font-style:normal;font-size:10px;font-weight:700;color:#fff;overflow:hidden;border-radius:3px}
+/* seções 1 a 4 mais baixas (10%) */
+#s1 #kpis .kpi{padding-block:10px 8px!important;min-height:105px}
+#dgDestaques .kpi{padding-block:7px}
+#origem .kpi.opc{padding-block:5px 4px}
+#diag .gbl{padding-block:4px}
+#dgRank td,#dgCalor td,#semana td,#dow td{padding-block:3.5px}
+#dgRank th,#dgCalor th,#semana th,#dow th{padding-block:5.5px}
+#top10 td{padding-block:2.5px}
+#tblWrap .tbl{max-height:576px!important}
+#gTeqMedia,#gTeqOrigem .grola,#gTeqBase .grola{max-height:270px}
+@media(pointer:fine){#gTeqMedia .ghb,#gTeqOrigem .grola .ghb,#gTeqBase .grola .ghb{margin-block:2px;padding-block:3px;min-height:24px}}
+.gg .mapa .mt{padding-block:5px;gap:1px}
+.gg .mapa .mt .mv{font-size:23px;line-height:1.2}
 </style>
 </head>
 <body>
@@ -900,7 +913,7 @@ function ranking(L){
 function evolucao(){
   const sem=[...VIEW.sem.entries()].sort((a,b)=>a[0]<b[0]?-1:1),el=$('#dgEvol');
   if(!sem.length){el.innerHTML='<div class="note">Sem dados no recorte.</div>';return}
-  const W=Math.max(320,el.clientWidth||900),H=200,E=46,D=14,T=22,B=22,n=sem.length;
+  const W=Math.max(320,el.clientWidth||900),H=180,E=46,D=14,T=22,B=22,n=sem.length;
   const vals=sem.map(([,w])=>w.tot),teto=Math.max(60,...vals),piso=Math.min(0,...vals);
   const x=i=>n===1?E+(W-E-D)/2:E+i*(W-E-D)/(n-1),y=v=>T+(teto-v)/(teto-piso)*(H-T-B),passo=(W-E-D)/Math.max(1,n-1);
   const linha=vals.map((v,i)=>`${i?'L':'M'}${x(i)},${y(v)}`).join(' '),cada=Math.ceil(n/(W/58));
