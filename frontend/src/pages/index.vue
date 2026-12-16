@@ -5,7 +5,7 @@
     <CabecalhoApp
       titulo="Resumo"
       :carregando="carregando"
-      @atualizar="carregarResumo"
+      @atualizar="atualizarResumo"
     />
 
     <q-page-container>
@@ -2388,6 +2388,13 @@ async function exportarPessoasExcel() {
 // que responder por ultimo vence, nao a mais recente clicada — o contador
 // garante que so a resposta da ULTIMA chamada disparada grava na tela.
 let sequenciaResumo = 0
+// combinações de filtro já consultadas: voltar a uma delas não vai ao servidor.
+// O botão de atualizar (e sair da tela) esvazia.
+const resumosGuardados = new Map()
+function atualizarResumo() {
+  resumosGuardados.clear()
+  carregarResumo()
+}
 
 async function carregarResumo() {
   const minhaSequencia = ++sequenciaResumo
@@ -2418,13 +2425,19 @@ async function carregarResumo() {
       if (valor && valor !== OPCAO_TODAS_BASES) parametros.append('opcoes_base', valor)
     }
 
-    const resposta = await fetch(`/api/resumo?${parametros}`)
+    const chave = parametros.toString()
+    let dados = resumosGuardados.get(chave)
 
-    if (!resposta.ok) {
-      throw new Error('Erro ao carregar resumo.')
+    if (!dados) {
+      const resposta = await fetch(`/api/resumo?${chave}`)
+
+      if (!resposta.ok) {
+        throw new Error('Erro ao carregar resumo.')
+      }
+
+      dados = await resposta.json()
+      if (!dados.erro) resumosGuardados.set(chave, dados)
     }
-
-    const dados = await resposta.json()
 
     if (dados.erro) {
       throw new Error(dados.erro)
@@ -2468,32 +2481,27 @@ async function carregarResumo() {
 // ============================================================
 
 onMounted(async () => {
-  await carregarResumo()
-
+  // as bases salvas da outra tela já vão no primeiro pedido: uma ida ao servidor, não duas
   try {
     const filtroSalvo = lerBasesSelecionadas()
-
-    if (Array.isArray(filtroSalvo)) {
-      if (filtroSalvo.length === 0) {
-        baseSelecionada.value = [OPCAO_TODAS_BASES]
-      } else {
-        const basesExistentes = opcoesBases.value.map(opcao => opcao.value)
-        const validas = filtroSalvo.filter(
-          base => basesExistentes.includes(base) || base === OPCAO_TODAS_BASES
-        )
-        baseSelecionada.value = validas.length
-          ? normalizarSelecaoBases(validas)
-          : [OPCAO_TODAS_BASES]
-      }
-    } else {
-      baseSelecionada.value = [OPCAO_TODAS_BASES]
-    }
+    baseSelecionada.value =
+      Array.isArray(filtroSalvo) && filtroSalvo.length
+        ? normalizarSelecaoBases(filtroSalvo)
+        : [OPCAO_TODAS_BASES]
   } catch {
     baseSelecionada.value = [OPCAO_TODAS_BASES]
   }
 
-  // base restaurada da outra tela: as opções dos demais filtros acompanham
-  if (!baseSelecionada.value.includes(OPCAO_TODAS_BASES)) {
+  await carregarResumo()
+
+  // alguma base salva deixou de existir: tira e refaz o pedido
+  if (erro.value) return
+  const existentes = opcoesBases.value.map(opcao => opcao.value)
+  const validas = baseSelecionada.value.filter(
+    base => base === OPCAO_TODAS_BASES || existentes.includes(base)
+  )
+  if (validas.length !== baseSelecionada.value.length) {
+    baseSelecionada.value = validas.length ? validas : [OPCAO_TODAS_BASES]
     await carregarResumo()
   }
 })

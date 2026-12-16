@@ -1,6 +1,6 @@
 """Ponto Diário: o espelho da Escala do mês com as batidas de cada dia.
 
-    GET /api/ponto-diario?dia=AAAA-MM-DD
+    GET /api/ponto-diario?dia=AAAA-MM-DD&inicio=AAAA-MM-DD&horizonte=31
 
 Lê as batidas que a aba Horas Extras já carrega (he_batidas), cruza com o
 previsto de cada dia e devolve, por pessoa, as batidas, o saldo, os alertas
@@ -29,7 +29,7 @@ erro = nucleo.erro
 responder = nucleo.responder
 
 JANELA = 8  # dias para trás: a sequência, o descanso entre jornadas e a rotina da pessoa
-HORIZONTE = 14  # dias à frente da escala planejada, para revisar
+HORIZONTE = 31  # dias do calendário: um período, do dia 16 ao dia 15
 HORIZONTE_MAX = 45
 
 
@@ -129,18 +129,90 @@ def _horizonte(escala_da_pessoa, dia, quantos):
     ]
 
 
-def montar_horizonte(pessoas, previstos, dia, quantos):
-    """Todo mundo que tem escala montada, com os próximos dias e os alertas do planejado."""
+def inicio_do_ciclo(hoje):
+    """O dia 16 que abre o período em que 'hoje' está (16 a 15)."""
+    if hoje.day >= 16:
+        return hoje.replace(day=16)
+    return (hoje.replace(day=1) - timedelta(days=1)).replace(day=16)
+
+
+def montar_calendario(pessoas, previstos, linhas, inicio, quantos, limites=regras.LIMITES, ate=None):
+    """O calendário: por pessoa, cada dia a partir de 'inicio' com o código da Escala,
+    as batidas quando já existem e os alertas (do ponto até o último dia carregado;
+    do planejado dali para a frente)."""
+    fim = inicio + timedelta(days=quantos - 1)
+    # o "ponto carregado" vai até o último dia com alguma batida; linha vazia depois disso é só agenda
+    # 'ate' é o último dia que o ponto pode cobrir (no simulado há saídas de madrugada no dia seguinte)
+    ultimo = max((r["data"] for r in linhas if r["batidas"] and (ate is None or r["data"] <= ate)), default=None)
+    por_chapa = {}
+    for r in linhas:
+        if ultimo and r["data"] <= ultimo:
+            por_chapa.setdefault(escopos.chp(r["chapa"]), {})[r["data"]] = r
+
     saida = []
     for pessoa in pessoas:
-        dias = _horizonte(previstos.get(escopos.chp(pessoa["chapa"]), {}), dia, quantos)
-        if dias:
-            saida.append({
-                "chapa": pessoa["chapa"], "nome": pessoa["nome"], "funcao": pessoa["funcao"], "base": pessoa["base"],
-                "setor": pessoa["setor"], "supervisor": pessoa["supervisor"], "equipe": pessoa["equipe"], "dias": dias,
+        chave = escopos.chp(pessoa["chapa"])
+        escala_da_pessoa, ponto = previstos.get(chave, {}), por_chapa.get(chave, {})
+        no_periodo = lambda datas: any(inicio <= d <= fim for d in datas)
+        if not (no_periodo(escala_da_pessoa) or no_periodo(ponto)):
+            continue
+        batidos = []
+        for data in sorted(ponto):
+            r, da_escala = ponto[data], escala_da_pessoa.get(data)
+            batidos.append({
+                "data": data, "p": list(r["batidas"] or []),
+                "s": list(da_escala["s"]) if da_escala else list(r["previsto"] or [0, 0, 0, 0]),
+                "hb": da_escala["hb"] if da_escala else r["hbase"], "ht": r["htrab"],
             })
-    saida.sort(key=lambda x: (-sum(bool(d["alertas"]) for d in x["dias"]), x["nome"]))
+        achados = regras.analisar(batidos, limites) if batidos else {}
+        ajustados = {d["data"]: d for d in regras.ajustar_viradas(batidos, limites)}
+        corrido = [escala_da_pessoa[d] for d in sorted(escala_da_pessoa) if inicio - timedelta(days=JANELA) <= d <= fim]
+        planejados = regras.analisar_escala(corrido) if corrido else {}
+
+        dias = []
+        for n in range(quantos):
+            data = inicio + timedelta(days=n)
+            e, x = escala_da_pessoa.get(data), ajustados.get(data)
+            if ultimo and data <= ultimo:
+                alertas = achados.get(data, [])
+                if e and not e.get("trabalha", True):  # férias, folga ou afastamento: não bater não é falta
+                    alertas = [a for a in alertas if a["codigo"] != "sem_batida"]
+            else:
+                alertas = planejados.get(data, [])
+            bateu = bool(x and x["p"])
+            dias.append({
+                "data": data.isoformat(), "cod": e["cod"] if e else "", "turno": e["turno"] if e else None,
+                "s": e["s"] if e else (x["s"] if x else [0, 0, 0, 0]),
+                "hb": e["hb"] if e else (x.get("hb") if x else None),
+                "batidas": x["p"] if bateu else [], "ht": regras.horas(x) if bateu else None,
+                "alertas": [{"codigo": a["codigo"], "nivel": a["nivel"], "detalhe": a["detalhe"]} for a in alertas],
+            })
+        saida.append({
+            **{k: pessoa.get(k, "") for k in ("chapa", "nome", "funcao", "base", "setor", "coordenador", "supervisor", "equipe")},
+            "dias": dias,
+        })
+    saida.sort(key=lambda x: (x["base"] or "", x["equipe"] or "", x["nome"]))
     return saida
+
+
+def _ler_ajustes(session, chapas, de, ate):
+    """{chapa: {data: ajuste}} de quem tem escala. O documento aj guarda o histórico
+    inteiro da pessoa: no Postgres vêm só estas chapas e os dias de 'de' a 'ate'."""
+    if not chapas:
+        return {}
+    if session.get_bind().dialect.name == "postgresql":
+        linhas = nucleo.consulta(
+            session,
+            r"""select id, jsonb_build_object('m', coalesce((
+                    select jsonb_object_agg(dia, ajuste) from jsonb_each(data->'m') as x(dia, ajuste)
+                    where dia between :de and :ate), '{}'::jsonb)) as data
+                from jornada_docs
+                where col = 'aj' and ltrim(regexp_replace(id, '\D', '', 'g'), '0') = any(:chapas)""",
+            de=de.isoformat(), ate=ate.isoformat(), chapas=chapas,
+        )
+    else:  # servidor de teste (SQLite)
+        linhas = nucleo.consulta(session, "select id, data from jornada_docs where col = 'aj'")
+    return {escopos.chp(r["id"]): (folgas._doc(r["data"]) or {}).get("m") or {} for r in linhas}
 
 
 def carregar_escala(session, pessoas, de, ate):
@@ -149,21 +221,24 @@ def carregar_escala(session, pessoas, de, ate):
 
     quer = {escopos.chp(p["chapa"]) for p in pessoas}
     docs = {}
-    for col in ("emps", "cic", "aj"):
+    for col in ("emps", "cic"):
         docs[col] = nucleo.consulta(session, "select id, data from jornada_docs where col = :c", c=col)
     ciclos = escala.ciclos_da_escala([folgas._doc(r["data"]) for r in docs["cic"]])
-    ajustes = {escopos.chp(r["id"]): (folgas._doc(r["data"]) or {}).get("m") or {} for r in docs["aj"]}
     feriados = {(f["data"], f["base"]) for f in cadastros.lista_feriados(ler_colecao(session, "feriado"))}
     ausencias = {}
     for a in ler_colecao(session, "ausencia").values():
         ausencias.setdefault(escopos.chp(a["chapa"]), []).append(a)
-    previstos = {}
+    com_ciclo = {}
     for r in docs["emps"]:
         e = folgas._doc(r["data"]) or {}
         chave = escopos.chp(e.get("mat") or r["id"])
         if chave in quer and e.get("ciclo"):
-            dias = escala.periodo(e, ciclos, de, ate, ajustes.get(chave), ausencias.get(chave, ()), feriados)
-            previstos[chave] = {d["data"]: d for d in dias}
+            com_ciclo[chave] = e
+    ajustes = _ler_ajustes(session, sorted(com_ciclo), de, ate)
+    previstos = {}
+    for chave, e in com_ciclo.items():
+        dias = escala.periodo(e, ciclos, de, ate, ajustes.get(chave), ausencias.get(chave, ()), feriados)
+        previstos[chave] = {d["data"]: d for d in dias}
     return previstos
 
 
@@ -181,29 +256,48 @@ def dados():
         if not periodo["ate"]:
             return responder({"dia": None, "de": None, "ate": None, "pessoas": [], "resumo": {}, "limites": regras.LIMITES})
         dia = _data(request.args.get("dia")) or periodo["ate"]
+        inicio, quantos, fim = _periodo_pedido()
         if not periodo["de"] <= dia <= periodo["ate"]:
             return erro("Não há batidas carregadas neste dia.", 400)
 
-        # a chapa do ponto pode vir sem os zeros à esquerda: pede as duas formas
-        chapas = {c for p in pessoas for c in (p["chapa"], escopos.chp(p["chapa"]))}
-        linhas = _ler(session, dia - timedelta(days=JANELA), dia + timedelta(days=1), sorted(chapas))
-        # o dia seguinte só serve para a saída da madrugada; não vira linha da tela
-        ausentes = {
-            escopos.chp(a["chapa"]): a["tipo"]
-            for a in ler_colecao(session, "ausencia").values()
-            if _dia(a["inicio"]) <= dia <= _dia(a["fim"])
-        }
-        quantos = min(HORIZONTE_MAX, max(0, int(request.args.get("horizonte", HORIZONTE)))) if str(request.args.get("horizonte", "14")).isdigit() else HORIZONTE
-        previstos = carregar_escala(session, pessoas, dia - timedelta(days=JANELA), dia + timedelta(days=quantos + 1))
-        saida, resumo = montar(pessoas, linhas, dia, ausentes=ausentes, previstos=previstos)
-        saida.sort(key=lambda x: (-sum(a["nivel"] == "grave" for a in x["alertas"]), -len(x["alertas"]), x["nome"]))
-        return responder({
+        # "so" deixa a tela pedir só o que falta: o dia ou o calendário (sem ele, vêm os dois)
+        so = request.args.get("so")
+        com_dia, com_calendario = so != "calendario", so != "dia"
+        corpo = {
             "dia": dia.isoformat(), "de": periodo["de"], "ate": periodo["ate"], "horizonte": quantos,
-            "pessoas": saida, "resumo": dict(resumo), "limites": regras.LIMITES,
-            "artigos": regras.ARTIGOS, "escala": montar_horizonte(pessoas, previstos, dia, quantos),
-        })
+            "inicio": inicio.isoformat(), "limites": regras.LIMITES, "artigos": regras.ARTIGOS,
+        }
+        # a chapa do ponto pode vir sem os zeros à esquerda: pede as duas formas
+        chapas = sorted({c for p in pessoas for c in (p["chapa"], escopos.chp(p["chapa"]))})
+        primeiro = min(([dia] if com_dia else []) + ([inicio] if com_calendario else []))
+        ultimo = max(([dia + timedelta(days=1)] if com_dia else []) + ([fim] if com_calendario else []))
+        previstos = carregar_escala(session, pessoas, primeiro - timedelta(days=JANELA), ultimo)
+        if com_calendario:
+            corpo["calendario"] = montar_calendario(
+                pessoas, previstos, _ler(session, inicio - timedelta(days=JANELA), fim + timedelta(days=1), chapas),
+                inicio, quantos, ate=periodo["ate"])
+        if com_dia:
+            # o dia seguinte só serve para a saída da madrugada; não vira linha da tela
+            linhas = _ler(session, dia - timedelta(days=JANELA), dia + timedelta(days=1), chapas)
+            ausentes = {
+                escopos.chp(a["chapa"]): a["tipo"]
+                for a in ler_colecao(session, "ausencia").values()
+                if _dia(a["inicio"]) <= dia <= _dia(a["fim"])
+            }
+            saida, resumo = montar(pessoas, linhas, dia, ausentes=ausentes, previstos=previstos)
+            saida.sort(key=lambda x: (-sum(a["nivel"] == "grave" for a in x["alertas"]), -len(x["alertas"]), x["nome"]))
+            corpo.update(pessoas=saida, resumo=dict(resumo))
+        return responder(corpo)
     finally:
         session.close()
+
+
+def _periodo_pedido():
+    """(início, quantos dias, fim) do calendário."""
+    pedido = str(request.args.get("horizonte", HORIZONTE))
+    quantos = min(HORIZONTE_MAX, max(1, int(pedido))) if pedido.isdigit() else HORIZONTE
+    inicio = _data(request.args.get("inicio")) or inicio_do_ciclo(folgas._hoje())
+    return inicio, quantos, inicio + timedelta(days=quantos - 1)
 
 
 def _simulado(pessoas):
@@ -213,21 +307,25 @@ def _simulado(pessoas):
     dia = _data(request.args.get("dia")) or ate
     if not de <= dia <= ate:
         return erro("Não há batidas simuladas neste dia.", 400)
-    quantos = min(HORIZONTE_MAX, int(request.args.get("horizonte", HORIZONTE))) if str(request.args.get("horizonte", "14")).isdigit() else HORIZONTE
+    inicio, quantos, _ = _periodo_pedido()
     saida, resumo = montar(pessoas, linhas, dia, ausentes=ausentes, previstos=previstos)
-    horizonte = montar_horizonte(pessoas, previstos, dia, quantos)
-    por_chapa = {escopos.chp(h["chapa"]): h for h in horizonte}
+    calendario = montar_calendario(pessoas, previstos, linhas, inicio, quantos, ate=ate)
+    por_chapa = {escopos.chp(p["chapa"]): _horizonte(previstos.get(escopos.chp(p["chapa"]), {}), dia, 14) for p in pessoas}
     for x in saida:
         c = cenarios.get(escopos.chp(x["chapa"]))
         if c:
             obtido = sorted({a["codigo"] for a in x["alertas"]})
             sug = sorted({s["tipo"] for s in x["sugestoes"]})
-            na_escala = sorted({a["codigo"] for d in por_chapa.get(escopos.chp(x["chapa"]), {}).get("dias", []) for a in d["alertas"]})
+            na_escala = sorted({a["codigo"] for d in por_chapa.get(escopos.chp(x["chapa"]), []) for a in d["alertas"]})
             x["cenario"] = {**c, "obtido": obtido, "sugestao_obtida": sug, "na_escala_obtida": na_escala,
                             "confere": dia != ate or (obtido == c["esperado"] and sug == c["sugestao"] and na_escala == c["na_escala"])}
     saida.sort(key=lambda x: (-sum(a["nivel"] == "grave" for a in x["alertas"]), -len(x["alertas"]), x["nome"]))
-    return responder({
+    corpo = {
         "dia": dia.isoformat(), "de": de.isoformat(), "ate": ate.isoformat(), "simulado": True,
         "pessoas": saida, "resumo": dict(resumo), "limites": regras.LIMITES, "artigos": regras.ARTIGOS,
-        "horizonte": quantos, "escala": horizonte,
-    })
+        "horizonte": quantos, "inicio": inicio.isoformat(), "calendario": calendario,
+    }
+    so = request.args.get("so")
+    for chave in {"dia": ["calendario"], "calendario": ["pessoas", "resumo"]}.get(so, []):
+        del corpo[chave]
+    return responder(corpo)

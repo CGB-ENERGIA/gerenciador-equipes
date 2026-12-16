@@ -167,7 +167,7 @@ def analise():
             return responder({"linhas": consulta(session, SQL.SQL_QUANDO, [de, ate, tol, chapas, valor, tipo])})
 
         r = consulta(session, SQL.SQL_RESUMO, [de, ate, tol, chapas])[0]
-        return responder({k: r[k] for k in ("colabs", "sem", "dow", "cdow", "csem") if k in r})
+        return responder({k: r[k] for k in ("colabs", "sem", "dow") if k in r})
 
     return _lendo(executar)
 

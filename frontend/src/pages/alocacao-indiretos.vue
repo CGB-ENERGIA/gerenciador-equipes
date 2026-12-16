@@ -109,6 +109,7 @@
               <div class="col-12 col-md-4">
                 <q-input
                   v-model="busca"
+                  debounce="200"
                   outlined
                   dense
                   clearable
@@ -417,6 +418,7 @@
                   <!-- busca só desta lista (soma com a busca geral do topo) -->
                   <q-input
                     v-model="buscaSemSetor"
+                    debounce="200"
                     dense
                     outlined
                     clearable
@@ -435,7 +437,7 @@
 
               <q-list separator class="lista-sem-setor">
                 <q-item
-                  v-for="pessoa in semSetorFiltrados"
+                  v-for="pessoa in semSetorNaTela"
                   :key="pessoa.chapa"
                   clickable
                   :class="{ 'linha-afastado': pessoa.afastado }"
@@ -458,6 +460,12 @@
                       label="afastado"
                     />
                     <q-icon v-else name="chevron_right" />
+                  </q-item-section>
+                </q-item>
+
+                <q-item v-if="semSetorFiltrados.length > semSetorNaTela.length">
+                  <q-item-section class="text-center">
+                    <q-btn flat no-caps color="primary" :label="`Mostrar mais (${semSetorFiltrados.length - semSetorNaTela.length})`" @click="limiteSemSetor += 100" />
                   </q-item-section>
                 </q-item>
 
@@ -685,6 +693,7 @@ const SETOR_GERENCIA = 'GERÊNCIA'
 const filtroResponsaveis = ref([TODOS])
 const busca = ref('')
 const buscaSemSetor = ref('')
+const limiteSemSetor = ref(100) // lista longa: desenha um pedaço de cada vez
 
 // o que está de fato escolhido (vazio = todos)
 const escolhidos = selecao => (selecao.includes(TODOS) ? [] : selecao)
@@ -946,6 +955,8 @@ const semSetorFiltrados = computed(() =>
       casaComBusca(pessoa, buscaSemSetor.value)
   )
 )
+const semSetorNaTela = computed(() => semSetorFiltrados.value.slice(0, limiteSemSetor.value))
+watch(buscaSemSetor, () => { limiteSemSetor.value = 100 })
 
 // maiúsculas e sem acento, para comparar textos
 const normalizarTexto = texto => semAcento(texto || '').toUpperCase()

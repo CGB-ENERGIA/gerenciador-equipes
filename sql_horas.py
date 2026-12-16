@@ -1,6 +1,8 @@
 """Consultas das Horas Extras, copiadas sem alteração da Gestão Administrativa
 (api/he-analise.js, he-carga.js, _lib/he-base-lib.js e _lib/jornada-saidas.js).
 Parâmetros no formato do Postgres ($1, $2...), ver jornada_he.consulta_posicional.
+A exceção é SQL_RESUMO: semana e dia da semana saem por pessoa, e o recorte dos
+filtros é feito no navegador (recorte(), em horas-extras.html).
 """
 
 SQL_RESUMO = r"""
@@ -70,23 +72,17 @@ col as (
     count(*) filter (where hbase = 0 and tot > 0)::int as dias_sem_j
   from dd group by chapa
 ), wk as (
-  select date_trunc('week', data)::date::text as w, sum(ent)::int as ent, sum(alm)::int as alm, sum(sai)::int as sai, sum(tot)::int as tot,
-    count(distinct chapa) filter (where tot > 0)::int as pess
-  from dd group by 1
+  select chapa, date_trunc('week', data)::date::text as w, sum(ent)::int as ent, sum(alm)::int as alm, sum(sai)::int as sai, sum(tot)::int as tot,
+    (bool_or(tot > 0))::int as pos
+  from dd group by 1, 2
 ), dw as (
-  select extract(dow from data)::int as w, sum(ent)::int as ent, sum(alm)::int as alm, sum(sai)::int as sai, sum(tot)::int as tot,
-    count(distinct chapa) filter (where tot > 0)::int as pess
-  from dd group by 1
-), cd as (
-  select chapa, extract(dow from data)::int as w, sum(tot)::int as tot from dd group by 1, 2 having sum(tot) <> 0
-), cs as (
-  select chapa, date_trunc('week', data)::date::text as w, sum(tot)::int as tot from dd group by 1, 2 having sum(tot) <> 0
+  select chapa, extract(dow from data)::int as w, sum(ent)::int as ent, sum(alm)::int as alm, sum(sai)::int as sai, sum(tot)::int as tot,
+    (bool_or(tot > 0))::int as pos
+  from dd group by 1, 2
 )
 select (select coalesce(json_agg(col), '[]'::json) from col) as colabs,
-       (select coalesce(json_agg(wk order by w), '[]'::json) from wk) as sem,
-       (select coalesce(json_agg(dw order by w), '[]'::json) from dw) as dow,
-       (select coalesce(json_agg(json_build_array(chapa, w, tot)), '[]'::json) from cd) as cdow,
-       (select coalesce(json_agg(json_build_array(chapa, w, tot)), '[]'::json) from cs) as csem"""
+       (select coalesce(json_agg(json_build_array(chapa, w, ent, alm, sai, tot, pos)), '[]'::json) from wk) as sem,
+       (select coalesce(json_agg(json_build_array(chapa, w, ent, alm, sai, tot, pos)), '[]'::json) from dw) as dow"""
 
 SQL_DIAS = r"""
 with 

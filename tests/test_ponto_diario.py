@@ -160,5 +160,12 @@ def test_previsto_e_turno_vem_da_escala_quando_ha_escala():
     assert "desvio" not in resumo  # bateu 15:00-23:00, como a escala previa
     sem = ponto_diario.montar(pessoas, linhas, INICIO)[0][0]
     assert sem["origem_previsto"] == "ponto" and sem["previsto"] == [H(7), 0, 0, H(16)]
-    horizonte = ponto_diario.montar_horizonte(pessoas, escala, INICIO, 3)
-    assert horizonte[0]["dias"][0]["cod"] == "F"
+    calendario = ponto_diario.montar_calendario(pessoas, escala, linhas, INICIO, 3)
+    dias = calendario[0]["dias"]
+    assert [d["cod"] for d in dias] == ["T", "F", ""]
+    futura = {"chapa": "10", "data": INICIO + timedelta(days=2), "batidas": [], "previsto": [H(7), 0, 0, H(16)], "hbase": 540, "htrab": None}
+    depois = ponto_diario.montar_calendario(pessoas, escala, linhas + [futura], INICIO, 3)[0]["dias"]
+    assert depois[2]["alertas"] == []  # linha sem batida depois do último ponto não é falta
+    assert dias[0]["batidas"] == [H(15), H(23)] and dias[1]["batidas"] == []
+    assert ponto_diario.inicio_do_ciclo(date(2026, 12, 16)) == date(2026, 12, 16)
+    assert ponto_diario.inicio_do_ciclo(date(2027, 1, 15)) == date(2026, 12, 16)

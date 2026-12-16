@@ -157,7 +157,7 @@ tr[data-ch]:hover{background:var(--soft)}
 .fopt{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 10px;border-radius:8px;cursor:pointer;font-size:13px;white-space:nowrap}
 .fopt:hover{background:var(--soft)}
 .fopt.sel{background:color-mix(in srgb,var(--acc) 10%,var(--card));font-weight:700;color:var(--marca-texto)}
-.fopt.sel::after{content:"✕";font-size:11px;opacity:.7}
+.fopt.sel::after{content:"✓";font-size:11px;opacity:.7}
 .fclear{height:36px;border-radius:999px;font-weight:700;white-space:nowrap}
 .fchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
 .fchips:empty{display:none}
@@ -508,8 +508,8 @@ body{background-image:linear-gradient(135deg,transparent 0 60%,color-mix(in srgb
       </div>
       <div class="fchips" id="fchips"></div>
       <div hidden>
-        <select id="f_coord"></select><select id="f_sup"></select><select id="f_base"></select><select id="f_setor"></select>
-        <select id="f_eq"></select><select id="f_teq"></select><select id="f_tf"></select>
+        <select multiple id="f_coord"></select><select multiple id="f_sup"></select><select multiple id="f_base"></select><select multiple id="f_setor"></select>
+        <select multiple id="f_eq"></select><select multiple id="f_teq"></select><select multiple id="f_tf"></select>
       </div>
       <div class="note" id="fonte"></div>
     </div>
@@ -749,7 +749,8 @@ function popularFiltros(){
   const chapas=COLABS.map(c=>c[0]);
   for(const [id,campo] of FIL){
     const vals=[...new Set(chapas.map(c=>info(c)[campo]))].sort((a,b)=>a.localeCompare(b,'pt-BR'));
-    $('#'+id).innerHTML='<option value="">Todos</option>'+vals.map(v=>`<option>${esc(v)}</option>`).join('');
+    const antes=FV(id);
+    $('#'+id).innerHTML=vals.map(v=>`<option${antes.includes(v)?' selected':''}>${esc(v)}</option>`).join('');
   }
   fDesenhar();
 }
@@ -757,18 +758,26 @@ function popularFiltros(){
 
 /* ===== Filtros modernos: lista própria, escolher de novo tira o filtro, chips e Limpar filtros ===== */
 const FNOME={f_coord:'Coordenador',f_sup:'Supervisor / responsável',f_base:'Base',f_setor:'Setor',f_eq:'Equipe',f_teq:'Tipo de equipe',f_tf:'Direto / Indireto'};
-function fSet(id,valor){const s=$('#'+id);s.value=s.value===valor?'':valor;s.dispatchEvent(new Event('input',{bubbles:true}))}
+/* cada filtro aceita vários valores: dentro do mesmo filtro vale qualquer um; entre filtros, todos */
+const FV=id=>[...$('#'+id).selectedOptions].map(o=>o.value);
+const marc=(sel,k)=>Array.isArray(sel)?sel.includes(k):sel===k;
+const fAtivos=()=>FIL.map(([id,campo])=>[campo,FV(id)]).filter(x=>x[1].length);
+const passa=(ci,fsel)=>fsel.every(([campo,v])=>v.includes(ci[campo]));
+function fDefinir(id,valores){for(const o of $('#'+id).options)o.selected=valores.includes(o.value)}
+function fSet(id,valor){const a=FV(id);fDefinir(id,a.includes(valor)?a.filter(v=>v!==valor):[...a,valor]);$('#'+id).dispatchEvent(new Event('input',{bubbles:true}))}
 function fLimparTudo(){
-  FIL.forEach(([id])=>{$('#'+id).value=''});$('#q').value='';SEL=null;SELB=null;sortK='total';sortDir=-1;
+  FIL.forEach(([id])=>fDefinir(id,[]));$('#q').value='';SEL=null;SELB=null;sortK='total';sortDir=-1;
   fDesenhar();if(ANALISE_PRONTA)atualizar()}
 function fDesenhar(){
   const g=$('#fgrid');
   if(!g.children.length)g.innerHTML=FIL.map(([id])=>`<div class="fdd" data-f="${id}"><span class="fl">${FNOME[id]}</span><button type="button" class="fbtn"><span class="fv"></span></button><div class="fmenu hidden"></div></div>`).join('');
   let ativos=0;const chips=[];
   for(const [id] of FIL){
-    const v=$('#'+id).value,dd=g.querySelector(`[data-f="${id}"]`);
-    dd.classList.toggle('on',!!v);dd.querySelector('.fv').textContent=v||'Todos';
-    if(v){ativos++;chips.push(`<button type="button" class="fchip" data-chip="${id}" title="Tirar este filtro">${esc(FNOME[id])}: ${esc(v)} <b>✕</b></button>`)}
+    const v=FV(id),dd=g.querySelector(`[data-f="${id}"]`);
+    dd.classList.toggle('on',!!v.length);dd.querySelector('.fv').textContent=v.length>1?`${v.length} marcados`:v[0]||'Todos';
+    dd.querySelectorAll('.fopt').forEach(o=>o.classList.toggle('sel',v.includes(o.dataset.v)));
+    ativos+=v.length;
+    for(const x of v)chips.push(`<button type="button" class="fchip" data-chip="${id}" data-val="${esc(x)}" title="Tirar este filtro">${esc(FNOME[id])}: ${esc(x)} <b>✕</b></button>`);
   }
   const q=$('#q').value.trim();
   if(q){ativos++;chips.push(`<button type="button" class="fchip" data-chip="q" title="Tirar este filtro">Busca: ${esc(q)} <b>✕</b></button>`)}
@@ -780,16 +789,16 @@ function fFecharMenus(){$$('.fmenu').forEach(m=>m.classList.add('hidden'))}
 function fAbrir(dd){
   const id=dd.dataset.f,m=dd.querySelector('.fmenu'),abrir=m.classList.contains('hidden');
   fFecharMenus();if(!abrir)return;
-  const atual=$('#'+id).value,vals=[...$('#'+id).options].map(o=>o.value).filter(Boolean);
+  const atual=FV(id),vals=[...$('#'+id).options].map(o=>o.value).filter(Boolean);
   m.innerHTML=(vals.length>10?'<input type="search" placeholder="Buscar" autocomplete="off">':'')+
-    vals.map(v=>`<div class="fopt${v===atual?' sel':''}" data-v="${esc(v)}">${esc(v)}</div>`).join('');
+    vals.map(v=>`<div class="fopt${atual.includes(v)?' sel':''}" data-v="${esc(v)}">${esc(v)}</div>`).join('');
   m.classList.remove('hidden');
   const b=m.querySelector('input');if(b){b.focus();b.addEventListener('input',()=>{const t=norm(b.value);m.querySelectorAll('.fopt').forEach(o=>o.classList.toggle('hidden',!!t&&!norm(o.dataset.v).includes(t)))})}
 }
 $('#fgrid').addEventListener('click',e=>{
   const dd=e.target.closest('.fdd');if(!dd)return;
   const o=e.target.closest('.fopt');
-  if(o){fSet(dd.dataset.f,o.dataset.v);fFecharMenus();return}
+  if(o){fSet(dd.dataset.f,o.dataset.v);return}   // o menu fica aberto para marcar outros
   if(e.target.closest('.fbtn'))fAbrir(dd);
 });
 document.addEventListener('click',e=>{if(!e.target.closest('.fdd'))fFecharMenus()});
@@ -800,7 +809,7 @@ $('#fchips').addEventListener('click',e=>{
   const k=c.dataset.chip;
   if(k==='q'){$('#q').value='';$('#q').dispatchEvent(new Event('input',{bubbles:true}))}
   else if(k==='sel'){SEL=null;SELB=null;sortK='total';sortDir=-1;render()}
-  else fSet(k,$('#'+k).value);
+  else fSet(k,c.dataset.val);
 });
 ['q',...FIL.map(f=>f[0])].forEach(id=>$('#'+id).addEventListener('input',fDesenhar));
 
@@ -816,23 +825,41 @@ function aplicarSel(V){
   return {...V,colabs,T,sem,dow,bases};
 }
 const segunda=d=>{const x=dtD(d);x.setDate(x.getDate()-(x.getDay()+6)%7);return x.toISOString().slice(0,10)};
-/* O cálculo roda no servidor (api/he-analise.js, em SQL): aqui só se pedem os totais prontos e se monta a visão. */
+/* O cálculo roda no servidor (SQL), uma vez por período: vem tudo por pessoa (totais, semanas e dias da semana).
+   Filtrar é só escolher as pessoas e somar aqui, sem voltar ao servidor. */
+const BASES=new Map();   // período -> resposta do servidor (promessa)
+function carga(d1,d2){
+  const k=d1+'|'+d2;let p=BASES.get(k);
+  if(!p){
+    p=api('/api/he-analise','POST',{acao:'resumo',de:d1||null,ate:d2||null,tol:LIM.tol,chapas:null});
+    BASES.set(k,p);p.catch(()=>BASES.delete(k));
+    if(BASES.size>4)BASES.delete(BASES.keys().next().value);   // guarda os últimos períodos consultados
+  }
+  return p;
+}
+function recorte(r,conjunto){
+  const dentro=l=>conjunto?l.filter(x=>conjunto.has(x[0])):l;
+  const somar=linhas=>{const M=new Map();for(const [,w,ent,alm,sai,tot,pos] of linhas){let g=M.get(w);if(!g)M.set(w,g={w,ent:0,alm:0,sai:0,tot:0,pess:0});g.ent+=ent;g.alm+=alm;g.sai+=sai;g.tot+=tot;g.pess+=pos}
+    return [...M.values()].sort((a,b)=>a.w<b.w?-1:a.w>b.w?1:0)};
+  const sem=dentro(r.sem),dow=dentro(r.dow),porPessoa=l=>l.filter(x=>x[5]!==0).map(x=>[x[0],x[1],x[5]]);
+  return {colabs:conjunto?r.colabs.filter(x=>conjunto.has(x.chapa)):r.colabs,sem:somar(sem),dow:somar(dow),cdow:porPessoa(dow),csem:porPessoa(sem)};
+}
 let BUSCA=0,TMR=null;
 async function buscar(){
   const qs=$('#q').value.trim(),q=norm(qs),d1=$('#d1').value,d2=$('#d2').value;
-  const fsel=FIL.map(([id,campo])=>[campo,$('#'+id).value]).filter(x=>x[1]);
+  const fsel=fAtivos();
   let chapas=null;   // filiação e busca por nome são resolvidas aqui (o cadastro é pequeno); o servidor recebe só a lista de chapas
-  if(q||fsel.length)chapas=COLABS.filter(c=>(!q||norm(c[1]).includes(q)||c[0].includes(qs))&&!fsel.some(([campo,v])=>info(c[0])[campo]!==v)).map(c=>c[0]);
+  if(q||fsel.length)chapas=COLABS.filter(c=>(!q||norm(c[1]).includes(q)||c[0].includes(qs))&&passa(info(c[0]),fsel)).map(c=>c[0]);
   const id=++BUSCA;
-  const r=await api('/api/he-analise','POST',{acao:'resumo',de:d1||null,ate:d2||null,tol:LIM.tol,chapas});
+  const tudo=await carga(d1,d2);
   if(id!==BUSCA)return false;   // chegou uma busca mais nova
+  const r=recorte(tudo,chapas&&new Set(chapas));
   const rosca={};
   for(const [filtro,campo] of [['f_teq','teq'],['f_tf','tf']]){
-    if(!$('#'+filtro).value)continue;
+    if(!FV(filtro).length)continue;
     const semEle=fsel.filter(([c])=>c!==campo);
-    const lista=(q||semEle.length)?COLABS.filter(c=>(!q||norm(c[1]).includes(q)||c[0].includes(qs))&&!semEle.some(([c2,v])=>info(c[0])[c2]!==v)).map(c=>c[0]):null;
-    const r2=await api('/api/he-analise','POST',{acao:'resumo',de:d1||null,ate:d2||null,tol:LIM.tol,chapas:lista});
-    if(id!==BUSCA)return false;
+    const lista=(q||semEle.length)?COLABS.filter(c=>(!q||norm(c[1]).includes(q)||c[0].includes(qs))&&passa(info(c[0]),semEle)).map(c=>c[0]):null;
+    const r2=recorte(tudo,lista&&new Set(lista));
     const M=new Map();
     for(const x of r2.colabs){const k=info(x.chapa)[campo]||'—';let g=M.get(k);if(!g)M.set(k,g={nome:k,ent:0,alm:0,sai:0,total:0});g.ent+=x.ent;g.alm+=x.alm;g.sai+=x.sai;g.total+=x.tot}
     rosca[filtro]=[...M.values()];
@@ -861,7 +888,7 @@ async function atualizar(){
   catch(e){$('#aviso').classList.remove('hidden');$('#aviso').textContent='Não foi possível atualizar a análise: '+e.message}
   finally{document.body.style.cursor=''}
 }
-const atualizarAtraso=()=>{clearTimeout(TMR);TMR=setTimeout(atualizar,250)};
+const atualizarAtraso=()=>{clearTimeout(TMR);TMR=setTimeout(atualizar,120)};
 
 /* ===== Diagnóstico: onde está a geração de horas ===== */
 const DIMS=[['base','Base','f_base'],['setor','Setor','f_setor'],['teq','Tipo de equipe','f_teq'],['eq','Equipe','f_eq'],['sup','Supervisor','f_sup'],['coord','Coordenador','f_coord'],['funcao','Função',null]];
@@ -987,8 +1014,8 @@ const NOMES={ent:'Entrada',alm:'Almoço',sai:'Saída'};
 $('#origem').addEventListener('click',e=>{
   const b=e.target.closest('[data-selb]');
   SELB=null;
-  if(b){const k=b.dataset.sel,nb=b.dataset.selb,fb=$('#f_base'),igual=SEL===k&&fb.value===nb;   // trecho de base: período + filtro de base, na tela toda
-    SEL=igual?null:k;fb.value=igual?'':nb;sortK=SEL||'total';sortDir=-1;fDesenhar();atualizar();return}
+  if(b){const k=b.dataset.sel,nb=b.dataset.selb,igual=SEL===k&&FV('f_base').join('|')===nb;   // trecho de base: período + filtro de base, na tela toda
+    SEL=igual?null:k;fDefinir('f_base',igual?[]:[nb]);sortK=SEL||'total';sortDir=-1;fDesenhar();atualizar();return}
   const k=e.target.closest('[data-sel]');if(!k)return;SEL=SEL===k.dataset.sel?null:k.dataset.sel;   // card de período: a tela toda
   sortK=SEL||'total';sortDir=-1;render();fDesenhar()});
 const COLS=[['_rank','#'],['chapa','Chapa'],['nome','Colaborador'],['funcao','Função'],['_base','Base'],['_setor','Setor'],['_sup','Supervisor / responsável'],['_coord','Coordenador'],['_eq','Equipe'],
@@ -1066,14 +1093,14 @@ function donut(el,itens,attr,selecionado){
   const arcos=pos.map(i=>{
     const a=i.v/soma*Math.PI*2,a0=ang,a1=ang+Math.min(a,Math.PI*2-0.01);ang+=a;
     const P=(rad,t)=>`${(cx+rad*Math.cos(t)).toFixed(2)},${(cy+rad*Math.sin(t)).toFixed(2)}`,gr=a1-a0>Math.PI?1:0;
-    return `<path class="arc${selecionado===i.k?' sel':''}${pos.length===1?' so':''}" ${attr}="${esc(i.k)}" fill="${i.cor}" d="M${P(R,a0)} A${R},${R} 0 ${gr} 1 ${P(R,a1)} L${P(r,a1)} A${r},${r} 0 ${gr} 0 ${P(r,a0)} Z"><title>${esc(i.nome)}: ${fmt(i.v)} · ${pc(i.v,soma)}</title></path>`}).join('');
-  const tem=pos.some(i=>i.k===selecionado);
+    return `<path class="arc${marc(selecionado,i.k)?' sel':''}${pos.length===1?' so':''}" ${attr}="${esc(i.k)}" fill="${i.cor}" d="M${P(R,a0)} A${R},${R} 0 ${gr} 1 ${P(R,a1)} L${P(r,a1)} A${r},${r} 0 ${gr} 0 ${P(r,a0)} Z"><title>${esc(i.nome)}: ${fmt(i.v)} · ${pc(i.v,soma)}</title></path>`}).join('');
+  const tem=pos.some(i=>marc(selecionado,i.k));
   el.innerHTML=`<div class="gdon${tem?' temsel':''}"><svg viewBox="0 0 150 150" role="img"><circle cx="${cx}" cy="${cy}" r="${(R+r)/2}" fill="none" stroke="var(--line)" stroke-width="${R-r}" opacity=".4"/>${arcos}<text x="${cx}" y="${cy-2}" text-anchor="middle" style="fill:var(--ink);font-weight:700;font-size:15px">${horas(soma)}</text><text x="${cx}" y="${cy+13}" text-anchor="middle" style="fill:var(--mut);font-size:10px">positiva</text></svg>`+
-    `<div class="gleg">${pos.map(i=>`<div class="it${selecionado===i.k?' sel':''}" ${attr}="${esc(i.k)}" style="--cc:${i.cor}"><i style="background:${i.cor}"></i><span class="n">${esc(i.nome)}</span><span class="v">${pc(i.v,soma)}</span></div>`).join('')}</div></div>`;
+    `<div class="gleg">${pos.map(i=>`<div class="it${marc(selecionado,i.k)?' sel':''}" ${attr}="${esc(i.k)}" style="--cc:${i.cor}"><i style="background:${i.cor}"></i><span class="n">${esc(i.nome)}</span><span class="v">${pc(i.v,soma)}</span></div>`).join('')}</div></div>`;
 }
 function barras(el,itens,attr,selecionado,fmtV){
   const mx=Math.max(1,...itens.map(i=>Math.abs(i.v)));
-  el.innerHTML=itens.length?itens.map(i=>`<div class="ghb${selecionado===i.k?' sel':''}" ${attr}="${esc(i.k)}" style="--cc:${i.cor}" title="${esc(i.nome)}: ${fmtV(i.v)}"><span class="nm">${esc(i.nome)}</span><div class="tr"><i style="width:${Math.abs(i.v)/mx*100}%;min-width:${i.v?8:0}px;background:${i.cor}"></i></div><span class="vv">${fmtV(i.v)}</span></div>`).join(''):'<div class="note">Sem dados no recorte.</div>';
+  el.innerHTML=itens.length?itens.map(i=>`<div class="ghb${marc(selecionado,i.k)?' sel':''}" ${attr}="${esc(i.k)}" style="--cc:${i.cor}" title="${esc(i.nome)}: ${fmtV(i.v)}"><span class="nm">${esc(i.nome)}</span><div class="tr"><i style="width:${Math.abs(i.v)/mx*100}%;min-width:${i.v?8:0}px;background:${i.cor}"></i></div><span class="vv">${fmtV(i.v)}</span></div>`).join(''):'<div class="note">Sem dados no recorte.</div>';
 }
 /* muitas categorias: mapa de blocos (a área é o peso de cada uma). Sem filtro, as muito
    pequenas viram "Demais categorias"; com filtro (ou clicando nelas) aparecem todas. */
@@ -1094,10 +1121,10 @@ function quadrados(vals,W,H){   // squarified: blocos o mais perto possível de 
 function mapaTipos(el,itens,attr,selecionado){
   const pos=itens.filter(i=>i.v>0),soma=pos.reduce((a,i)=>a+i.v,0);
   if(!soma){el.innerHTML='<div class="note">Sem HE positiva no recorte.</div>';return}
-  const filtrado=!!$('#q').value.trim()||FIL.some(([id])=>$('#'+id).value);
+  const filtrado=!!$('#q').value.trim()||FIL.some(([id])=>FV(id).length);
   let acum=0;const pequenas=[...pos].reverse().filter(i=>(acum+=i.v)<=soma*DEMAIS_MAX),junta=!filtrado&&!TMAP_TUDO&&pequenas.length>1;
   const blocos=junta?[...pos.filter(i=>!pequenas.includes(i)),{demais:true,nome:`Demais categorias (${pequenas.length})`,v:pequenas.reduce((a,i)=>a+i.v,0)}]:pos;
-  const tem=pos.some(i=>i.k===selecionado),semNome=[];
+  const tem=pos.some(i=>marc(selecionado,i.k)),semNome=[];
   const alvo=b=>b.demais?'data-demais="1"':`${attr}="${esc(b.k)}"`,dica=b=>`${esc(b.nome)}: ${fmt(b.v)} · ${pc(b.v,soma)}`;
   el.innerHTML=`<div class="note" style="margin-bottom:8px"><b>${horas(soma)}</b> positivas · ${pos.length} categorias${junta?' (as menores agrupadas; clique no bloco para abrir)':''}${TMAP_TUDO&&!filtrado?' · <button type="button" data-demais="0">Agrupar as pequenas</button>':''}</div>`+
     `<div class="tmap${tem?' temsel':''}"></div>`;
@@ -1106,7 +1133,7 @@ function mapaTipos(el,itens,attr,selecionado){
   const tiles=blocos.map((b,n)=>{
     const [x,y,w,h]=R[n],cabe=w>=64&&h>=34;
     if(!cabe)semNome.push(b);
-    return `<div class="tm${b.demais?' dm':''}${selecionado===b.k&&!b.demais?' sel':''}" ${alvo(b)} title="${dica(b)}" style="left:${x/W*100}%;top:${y/H*100}%;width:${w/W*100}%;height:${h/H*100}%;${b.demais?'':`--c:${b.cor}`}">${cabe?`<b>${esc(b.nome)}</b><span>${horas(b.v)} · ${pc(b.v,soma)}</span>`:''}</div>`}).join('');
+    return `<div class="tm${b.demais?' dm':''}${!b.demais&&marc(selecionado,b.k)?' sel':''}" ${alvo(b)} title="${dica(b)}" style="left:${x/W*100}%;top:${y/H*100}%;width:${w/W*100}%;height:${h/H*100}%;${b.demais?'':`--c:${b.cor}`}">${cabe?`<b>${esc(b.nome)}</b><span>${horas(b.v)} · ${pc(b.v,soma)}</span>`:''}</div>`}).join('');
   mapa.innerHTML=tiles;
   if(semNome.length)el.insertAdjacentHTML('beforeend',`<div class="tmleg">${semNome.map(b=>`<button type="button" ${alvo(b)} style="--c:${b.cor}">${esc(b.nome)} <span>${pc(b.v,soma)}</span></button>`).join('')}</div>`);
 }
@@ -1114,15 +1141,15 @@ function empilhadas(el,linhas,partes,attr,selecionado){
   el.innerHTML=`<div class="gleg2">${partes.map(p=>`<span><i style="background:${p.cor}"></i>${esc(p.nome)}</span>`).join('')}</div>`+
     (linhas.length?'<div class="grola g100">'+linhas.map(l=>{const tot=partes.reduce((a,p)=>a+Math.max(0,l[p.k]),0);
       const vis=partes.filter(p=>l[p.k]>0);
-      return `<div class="ghb${selecionado===l.chave?' sel':''}" ${attr}="${esc(l.chave)}" title="${esc(l.nome)}"><span class="nm">${esc(l.nome)}</span><div class="tr">${vis.map(p=>{const q=l[p.k]/tot*100;return `<i style="width:${q}%;background:${p.cor}" title="${esc(p.nome)}: ${fmt(l[p.k])} · ${pc(l[p.k],tot)}">${q>=15?Math.round(q)+'%':''}</i>`}).join('')}</div><span class="vv">${horas(tot)}</span></div>`}).join('')+'</div>':'<div class="note">Sem dados no recorte.</div>');
+      return `<div class="ghb${marc(selecionado,l.chave)?' sel':''}" ${attr}="${esc(l.chave)}" title="${esc(l.nome)}"><span class="nm">${esc(l.nome)}</span><div class="tr">${vis.map(p=>{const q=l[p.k]/tot*100;return `<i style="width:${q}%;background:${p.cor}" title="${esc(p.nome)}: ${fmt(l[p.k])} · ${pc(l[p.k],tot)}">${q>=15?Math.round(q)+'%':''}</i>`}).join('')}</div><span class="vv">${horas(tot)}</span></div>`}).join('')+'</div>':'<div class="note">Sem dados no recorte.</div>');
 }
 function mapaBases(el){
-  const L=agrupar(c=>c.ci.base).filter(g=>g.pess>0).sort((a,b)=>b.media-a.media),sel=$('#f_base').value;
+  const L=agrupar(c=>c.ci.base).filter(g=>g.pess>0).sort((a,b)=>b.media-a.media),sel=FV('f_base');
   if(!L.length){el.innerHTML='<div class="note">Sem dados no recorte.</div>';return}
   const mx=Math.max(1,...L.map(g=>g.media)),soma=L.reduce((a,g)=>a+Math.max(0,g.total),0);
   el.innerHTML='<div class="mapa">'+L.map(g=>{
     const p=g.media>0?Math.round(6+g.media/mx*(document.querySelector('[data-tema="escuro"]')?24:44)):0;
-    return `<div class="mt${sel===g.nome?' sel':''}" data-gb="${esc(g.nome)}" style="${p?`background:color-mix(in srgb,var(--acc) ${p}%,var(--card))`:''}" title="${esc(g.nome)}\nEntrada ${fmt(g.ent)} · Almoço ${fmt(g.alm)} · Saída ${fmt(g.sai)}">
+    return `<div class="mt${sel.includes(g.nome)?' sel':''}" data-gb="${esc(g.nome)}" style="${p?`background:color-mix(in srgb,var(--acc) ${p}%,var(--card))`:''}" title="${esc(g.nome)}\nEntrada ${fmt(g.ent)} · Almoço ${fmt(g.alm)} · Saída ${fmt(g.sai)}">
       <div class="mn">${esc(g.nome)}</div><div class="mv">${fmt(Math.round(g.media))}</div><div class="ml">de HE por colaborador</div>
       <div class="ml">${horas(g.total)} no total · ${pc(Math.max(0,g.total),soma)} do geral</div>
       <div class="ml">${N(g.pess)} colaboradores · ${N(g.comHE)} com HE</div></div>`}).join('')+'</div>';
@@ -1132,7 +1159,7 @@ function roscaDe(el,campo,filtro,doRecorte,desenha=donut){
   const todos=VIEW0.rosca?.[filtro];
   const L=todos?todos.map(g=>({nome:g.nome,total:SEL?g[SEL]:g.total})).sort((a,b)=>b.total-a.total):doRecorte;
   const nomes=L.map(g=>g.nome);
-  desenha(el,L.map(g=>({k:g.nome,nome:g.nome,v:g.total,cor:corDe(nomes,g.nome)})),`data-gf="${filtro}" data-gv`,$('#'+filtro).value);
+  desenha(el,L.map(g=>({k:g.nome,nome:g.nome,v:g.total,cor:corDe(nomes,g.nome)})),`data-gf="${filtro}" data-gv`,FV(filtro));
 }
 function graficos(){
   if(!VIEW)return;
@@ -1140,7 +1167,7 @@ function graficos(){
   donut($('#gOrigem'),[['ent','Entrada','var(--ent)'],['alm','Almoço','var(--alm)'],['sai','Saída','var(--sai)']].map(([k,n,c])=>({k,nome:n,v:VIEW0.T[k],cor:c})),'data-go',SEL);
   const tf=agrupar(c=>c.ci.tf).sort((a,b)=>b.total-a.total),nTf=tf.map(g=>g.nome);
   roscaDe($('#gTf'),'tf','f_tf',tf);
-  const teq=agrupar(c=>c.ci.teq).filter(g=>!/^[—(]/.test(g.nome)||g.total!==0).sort((a,b)=>b.total-a.total),nT=teq.map(g=>g.nome),selT=$('#f_teq').value;
+  const teq=agrupar(c=>c.ci.teq).filter(g=>!/^[—(]/.test(g.nome)||g.total!==0).sort((a,b)=>b.total-a.total),nT=teq.map(g=>g.nome),selT=FV('f_teq');
   roscaDe($('#gTeqPart'),'teq','f_teq',teq,mapaTipos);
   barras($('#gTeqMedia'),[...teq].sort((a,b)=>b.media-a.media).map(g=>({k:g.nome,nome:g.nome,v:Math.round(g.media),cor:corDe(nT,g.nome)})),'data-gf="f_teq" data-gv',selT,v=>fmt(v));
   empilhadas($('#gTeqOrigem'),teq.map(g=>({...g,chave:g.nome})),[{k:'ent',nome:'Entrada',cor:'var(--ent)'},{k:'alm',nome:'Almoço',cor:'var(--alm)'},{k:'sai',nome:'Saída',cor:'var(--sai)'}],'data-gf="f_teq" data-gv',selT);
@@ -1178,9 +1205,9 @@ function alertaBanco(){
   if(!BANCO||!ANALISE_PRONTA)return;
   const dia=+$('#bDia').value||0,du=+$('#bDu').value||0,lim=dia*du*60;
   $('#bAceitas').textContent=`HE aceitas no período: ${fmt(lim)} · saldo positivo do período atual contra o do período anterior da mesma posição do banco`;
-  const qs=$('#q').value.trim(),q=norm(qs),fsel=FIL.map(([id,campo])=>[campo,$('#'+id).value]).filter(x=>x[1]);
+  const qs=$('#q').value.trim(),q=norm(qs),fsel=fAtivos();
   const L=BANCO.linhas.map(([chapa,nome,funcao,proc,base,at,an])=>{const ci=info(chapa),d=at-an;return {chapa,nome,funcao,proc:proc||'—',base:base||ci.base,ci,at,an,d,st:d>lim?'ALERTA':d>0?'HORA EXTRA':'COMPENSOU'}})
-    .filter(x=>(!q||norm(x.nome).includes(q)||x.chapa.includes(qs))&&!fsel.some(([c,v])=>x.ci[c]!==v));
+    .filter(x=>(!q||norm(x.nome).includes(q)||x.chapa.includes(qs))&&passa(x.ci,fsel));
   const n={ALERTA:0,'HORA EXTRA':0,COMPENSOU:0};L.forEach(x=>n[x.st]++);
   const cor={ALERTA:'--bad','HORA EXTRA':'--alm',COMPENSOU:'--sai'};
   $('#bCards').innerHTML=['ALERTA','HORA EXTRA','COMPENSOU'].map(s=>`<div class="kpi" style="--k:var(${cor[s]})"><div class="l"><b>${s}</b></div><div class="v">${N(n[s])}</div><div class="l">${pc(n[s],L.length)} dos ${N(L.length)} colaboradores</div></div>`).join('')+
@@ -1211,11 +1238,11 @@ function irParaBanco(ch){
 }
 function desenharDin(){
   if(!DIN||!ANALISE_PRONTA)return;
-  const qs=$('#q').value.trim(),q=norm(qs),fsel=FIL.map(([id,campo])=>[campo,$('#'+id).value]).filter(x=>x[1]);
+  const qs=$('#q').value.trim(),q=norm(qs),fsel=fAtivos();
   const L=DIN.linhas.map(([chapa,nome,funcao,ea,aa,ee,ae,heAte,heApos])=>{
     const ci=info(chapa),sA=Math.max(ea-aa,0),sT=Math.max(ee-ae,0),abertura=ea-aa+ee-ae,mov=heApos||0,saldo=abertura+mov,dif=heAte==null?null:heAte-(ee-ae);
     return {chapa,nome,funcao,ci,ea,aa,sA,ee,ae,sT,pos:Math.max(abertura,0),neg:Math.max(-abertura,0),abertura,mov,saldo,heAte,dif}})
-    .filter(x=>(!q||norm(x.nome).includes(q)||x.chapa.includes(qs))&&!fsel.some(([c,v])=>x.ci[c]!==v));
+    .filter(x=>(!q||norm(x.nome).includes(q)||x.chapa.includes(qs))&&passa(x.ci,fsel));
   const f=$('#dSt').value,V=L.filter(x=>!f||(f==='pos'&&x.saldo>0)||(f==='pend'&&x.saldo<0)||(f==='dif'&&x.dif!=null&&Math.abs(x.dif)>60)).sort((a,b)=>b.saldo-a.saldo);
   if(DFOCO){const i=V.findIndex(x=>x.chapa===DFOCO);if(i>=400){const [x]=V.splice(i,1);V.unshift(x)}}   // linha pedida fora das 400 primeiras sobe para o topo
   const sum=k=>L.reduce((a,x)=>a+x[k],0),pend=L.filter(x=>x.saldo<0),folga=L.filter(x=>x.saldo>0),comDif=L.filter(x=>x.dif!=null&&Math.abs(x.dif)>60).length,temVal=L.some(x=>x.heAte!=null);
@@ -1324,8 +1351,8 @@ async function abrirQuando(tipo,valor){
   const tit=tipo==='semana'?`Semana de ${dbr(valor).slice(0,5)}`:`Todos os ${DN[+valor]} do recorte`;
   $('#mt').textContent=tit;$('#dt').innerHTML='<tbody><tr><td>Carregando…</td></tr></tbody>';$('#modal').style.display='flex';
   try{
-    const qs=$('#q').value.trim(),q=norm(qs),fsel=FIL.map(([id,campo])=>[campo,$('#'+id).value]).filter(x=>x[1]);
-    const chapas=(q||fsel.length)?COLABS.filter(c=>(!q||norm(c[1]).includes(q)||c[0].includes(qs))&&!fsel.some(([campo,v])=>info(c[0])[campo]!==v)).map(c=>c[0]):null;
+    const qs=$('#q').value.trim(),q=norm(qs),fsel=fAtivos();
+    const chapas=(q||fsel.length)?COLABS.filter(c=>(!q||norm(c[1]).includes(q)||c[0].includes(qs))&&passa(info(c[0]),fsel)).map(c=>c[0]):null;
     const r=await api('/api/he-analise','POST',{acao:'quando',tipo,valor:String(valor),de:$('#d1').value||null,ate:$('#d2').value||null,tol:LIM.tol,chapas});
     const nm=new Map(COLABS.map(c=>[c[0],c[1]])),tot=r.linhas.reduce((a,x)=>a+x.tot,0);
     listaModal(`${tit} · ${N(r.linhas.length)} colaboradores · HE líquida ${fmt(tot)}`,['Chapa','Colaborador','Base','Entrada','Almoço','Saída','Total','Dias','Dias e horas'],
@@ -1357,6 +1384,7 @@ $('#copiar').onclick=()=>{
 /* ===== Carregar a análise do banco ===== */
 let ANALISE_PRONTA=false,CARREGANDO=false;
 async function carregarAnalise(){
+  BASES.clear();   // recarregar (ou depois de enviar planilha) busca tudo de novo
   if(CARREGANDO)return;CARREGANDO=true;
   const av=$('#aviso');av.classList.remove('hidden');av.textContent='Calculando a análise no servidor…';
   try{

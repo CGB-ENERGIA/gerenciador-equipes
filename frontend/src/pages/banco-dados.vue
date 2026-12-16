@@ -116,6 +116,7 @@
               <div class="col-12 col-md busca-topo">
                 <q-input
                   v-model="filtroEquipe"
+                  debounce="200"
                   outlined
                   dense
                   clearable
@@ -235,7 +236,7 @@
                   depois na mão (o que um :model-value fixo impediria).
                 -->
                 <q-expansion-item
-                  v-for="equipe in equipesFiltradas"
+                  v-for="equipe in equipesNaTela"
                   :key="`${equipe.id}-${textoBuscaEquipe}-${prefixoParaAbrir}`"
                   :default-opened="
                     buscaCasaComPessoa(equipe) ||
@@ -438,6 +439,9 @@
                   </q-card>
                 </q-expansion-item>
               </q-list>
+              <div v-if="equipesFiltradas.length > equipesNaTela.length" class="text-center q-pa-sm">
+                <q-btn flat no-caps color="primary" :label="`Mostrar mais (${equipesFiltradas.length - equipesNaTela.length} equipes)`" @click="limiteEquipes += PASSO" />
+              </div>
             </q-card>
           </div>
 
@@ -489,6 +493,7 @@
                   <div class="col">
                     <q-input
                       v-model="filtroColaborador"
+                      debounce="200"
                       outlined
                       dense
                       clearable
@@ -503,7 +508,7 @@
 
                 <q-list bordered separator class="rounded-borders">
                   <q-item
-                    v-for="colaborador in colaboradoresFiltrados"
+                    v-for="colaborador in colaboradoresNaTela"
                     :key="colaborador.chapa"
                     clickable
                     :disable="(colaborador.alocado && !souAdministrador) || somenteLeitura"
@@ -600,6 +605,9 @@
                     </q-item-section>
                   </q-item>
                 </q-list>
+                <div v-if="colaboradoresFiltrados.length > colaboradoresNaTela.length" class="text-center q-pa-sm">
+                  <q-btn flat no-caps color="primary" :label="`Mostrar mais (${colaboradoresFiltrados.length - colaboradoresNaTela.length} colaboradores)`" @click="limiteColaboradores += PASSO" />
+                </div>
               </q-card-section>
             </q-card>
           </div>
@@ -846,6 +854,10 @@ const situacaoAlocacao = ref('TODAS')
 const limpandoAlocacoes = ref(false)
 
 const filtroColaborador = ref('')
+// as duas listas são longas: desenha um pedaço de cada vez, para o filtro responder logo
+const PASSO = 100
+const limiteEquipes = ref(PASSO)
+const limiteColaboradores = ref(PASSO)
 const statusColaborador = ref('TODOS')
 // Switch Direto/Indireto da tabela de Colaboradores: só "DIRETO" entra no
 // conjunto disponível pra alocação (ver obter_colaboradores no backend), e
@@ -1322,6 +1334,14 @@ const colaboradoresFiltrados = computed(() => {
     posicaoDaPessoaNaBusca(colaborador, filtro, ['funcao'])
   )
 })
+
+const colaboradoresNaTela = computed(() => colaboradoresFiltrados.value.slice(0, limiteColaboradores.value))
+watch([filtroColaborador, statusColaborador], () => { limiteColaboradores.value = PASSO })
+// quando a tela vai abrir uma equipe pelo prefixo, ela precisa estar desenhada
+const equipesNaTela = computed(() =>
+  prefixoParaAbrir.value ? equipesFiltradas.value : equipesFiltradas.value.slice(0, limiteEquipes.value)
+)
+watch([filtroEquipe, situacaoAlocacao], () => { limiteEquipes.value = PASSO })
 
 // ============================================================
 // CONTADORES
