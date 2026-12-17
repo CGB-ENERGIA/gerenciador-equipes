@@ -13,7 +13,12 @@ he_prev as (
     case when e.c is not null then jsonb_build_array(e.s0, e.s1, e.s2, e.s3) else h.previsto end as previsto,
     h.htrab,
     case when e.c is not null then e.hb else h.hbase end as hbase,
-    h.x_ent, h.x_alm, h.x_sai, h.x_ent2, h.x_sai2
+    -- com o previsto da Escala, as extras de entrada e saída são refeitas contra ele (as da planilha são contra o previsto dela)
+    case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent end as x_ent,
+    case when e.c is not null then 0 else h.x_alm end as x_alm,
+    case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai end as x_sai,
+    case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent2 end as x_ent2,
+    case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai2 end as x_sai2
   from he_batidas h
   left join jsonb_to_recordset(coalesce($5::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
     on e.c = ltrim(h.chapa, '0') and e.d = h.data
@@ -103,7 +108,12 @@ he_prev as (
     case when e.c is not null then jsonb_build_array(e.s0, e.s1, e.s2, e.s3) else h.previsto end as previsto,
     h.htrab,
     case when e.c is not null then e.hb else h.hbase end as hbase,
-    h.x_ent, h.x_alm, h.x_sai, h.x_ent2, h.x_sai2
+    -- com o previsto da Escala, as extras de entrada e saída são refeitas contra ele (as da planilha são contra o previsto dela)
+    case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent end as x_ent,
+    case when e.c is not null then 0 else h.x_alm end as x_alm,
+    case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai end as x_sai,
+    case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent2 end as x_ent2,
+    case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai2 end as x_sai2
   from he_batidas h
   left join jsonb_to_recordset(coalesce($5::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
     on e.c = ltrim(h.chapa, '0') and e.d = h.data
@@ -174,7 +184,12 @@ he_prev as (
     case when e.c is not null then jsonb_build_array(e.s0, e.s1, e.s2, e.s3) else h.previsto end as previsto,
     h.htrab,
     case when e.c is not null then e.hb else h.hbase end as hbase,
-    h.x_ent, h.x_alm, h.x_sai, h.x_ent2, h.x_sai2
+    -- com o previsto da Escala, as extras de entrada e saída são refeitas contra ele (as da planilha são contra o previsto dela)
+    case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent end as x_ent,
+    case when e.c is not null then 0 else h.x_alm end as x_alm,
+    case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai end as x_sai,
+    case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent2 end as x_ent2,
+    case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai2 end as x_sai2
   from he_batidas h
   left join jsonb_to_recordset(coalesce($7::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
     on e.c = ltrim(h.chapa, '0') and e.d = h.data
@@ -247,7 +262,12 @@ he_prev as (
     case when e.c is not null then jsonb_build_array(e.s0, e.s1, e.s2, e.s3) else h.previsto end as previsto,
     h.htrab,
     case when e.c is not null then e.hb else h.hbase end as hbase,
-    h.x_ent, h.x_alm, h.x_sai, h.x_ent2, h.x_sai2
+    -- com o previsto da Escala, as extras de entrada e saída são refeitas contra ele (as da planilha são contra o previsto dela)
+    case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent end as x_ent,
+    case when e.c is not null then 0 else h.x_alm end as x_alm,
+    case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai end as x_sai,
+    case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent2 end as x_ent2,
+    case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai2 end as x_sai2
   from he_batidas h
   left join jsonb_to_recordset(coalesce($6::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
     on e.c = ltrim(h.chapa, '0') and e.d = h.data
