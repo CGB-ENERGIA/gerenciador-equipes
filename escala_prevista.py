@@ -20,6 +20,9 @@ da meia-noite soma 1440) e 'hb' as horas da jornada do dia, em minutos.
 import unicodedata
 from datetime import date, timedelta
 
+# a partir deste dia o previsto é o da Escala do mês; antes, o da planilha de batidas
+INICIO_PREVISTO_ESCALA = date(2026, 12, 16)
+
 ANCORA = date(2026, 12, 14)  # ANC da Escala: o dia 0 de todos os ciclos
 TRABALHO = {"T", "AR", "TF"}
 

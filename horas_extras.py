@@ -69,18 +69,16 @@ def _inativos(session):
                             where a.chapa = b.chapa and coalesce(a.desligamento, '') = '')""")}
 
 
-INICIO_PREVISTO_ESCALA = date(2026, 12, 16)
-
-
 def _previsto_da_jornada(session, de, ate, chapas):
     """Horário previsto da Escala do mês (jornada) de cada dia, em JSON:
     [{c: chapa sem zeros, d: dia, s0..s3: previsto, hb: horas da jornada}] (folga = zeros).
-    Vale a partir de INICIO_PREVISTO_ESCALA; antes disso o previsto é o da planilha de batidas.
+    Vale a partir de escala_prevista.INICIO_PREVISTO_ESCALA; antes disso o previsto é o da planilha de batidas.
     Só entra quem tem escala montada e só os dias já lançados: os demais ficam com o da planilha."""
+    import escala_prevista
     import ponto_diario  # tardio: ponto_diario importa este módulo
 
     faixa = consulta(session, "select min(data) as de, max(data) as ate from he_batidas")[0]
-    inicio = max(date.fromisoformat(str(de)[:10]) if de else faixa["de"], INICIO_PREVISTO_ESCALA)
+    inicio = max(date.fromisoformat(str(de)[:10]) if de else faixa["de"], escala_prevista.INICIO_PREVISTO_ESCALA)
     fim = date.fromisoformat(str(ate)[:10]) if ate else faixa["ate"]
     if not inicio or not fim or fim < inicio:
         return "[]"

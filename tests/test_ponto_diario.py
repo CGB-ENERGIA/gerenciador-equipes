@@ -146,26 +146,31 @@ def test_simulacao_so_liga_no_servidor_de_teste(monkeypatch):
 
 
 def test_previsto_e_turno_vem_da_escala_quando_ha_escala():
+    DIA_ESCALA = date(2026, 12, 16)  # a Escala vale a partir deste dia; antes, o previsto é o da planilha
     pessoas = [{"chapa": "0010", "nome": "ANA", "funcao": "ELETRICISTA", "base": "BACABAL", "setor": "",
                 "coordenador": "", "supervisor": "SUP", "equipe": "E1"}]
     # o arquivo de ponto diz 07:00-16:00, mas a Escala do mês põe a pessoa na tarde (15-23)
-    linhas = [{"chapa": "10", "data": INICIO, "batidas": [H(15), H(23)], "previsto": [H(7), 0, 0, H(16)], "hbase": 540, "htrab": None}]
+    linhas = [{"chapa": "10", "data": DIA_ESCALA, "batidas": [H(15), H(23)], "previsto": [H(7), 0, 0, H(16)], "hbase": 540, "htrab": None}]
     escala = {"10": {
-        INICIO: {"data": INICIO, "cod": "T", "trabalha": True, "turno": "B", "s": [H(15), 0, 0, H(23)], "hb": 480},
-        INICIO + timedelta(days=1): {"data": INICIO + timedelta(days=1), "cod": "F", "trabalha": False, "turno": None, "s": [0, 0, 0, 0], "hb": 0},
+        DIA_ESCALA: {"data": DIA_ESCALA, "cod": "T", "trabalha": True, "turno": "B", "s": [H(15), 0, 0, H(23)], "hb": 480},
+        DIA_ESCALA + timedelta(days=1): {"data": DIA_ESCALA + timedelta(days=1), "cod": "F", "trabalha": False, "turno": None, "s": [0, 0, 0, 0], "hb": 0},
     }}
-    saida, resumo = ponto_diario.montar(pessoas, linhas, INICIO, previstos=escala)
+    saida, resumo = ponto_diario.montar(pessoas, linhas, DIA_ESCALA, previstos=escala)
     ana = saida[0]
     assert ana["previsto"] == [H(15), 0, 0, H(23)] and ana["turno"] == "B" and ana["origem_previsto"] == "escala"
     assert "desvio" not in resumo  # bateu 15:00-23:00, como a escala previa
-    sem = ponto_diario.montar(pessoas, linhas, INICIO)[0][0]
+    sem = ponto_diario.montar(pessoas, linhas, DIA_ESCALA)[0][0]
     assert sem["origem_previsto"] == "ponto" and sem["previsto"] == [H(7), 0, 0, H(16)]
-    calendario = ponto_diario.montar_calendario(pessoas, escala, linhas, INICIO, 3)
+    calendario = ponto_diario.montar_calendario(pessoas, escala, linhas, DIA_ESCALA, 3)
     dias = calendario[0]["dias"]
     assert [d["cod"] for d in dias] == ["T", "F", ""]
-    futura = {"chapa": "10", "data": INICIO + timedelta(days=2), "batidas": [], "previsto": [H(7), 0, 0, H(16)], "hbase": 540, "htrab": None}
-    depois = ponto_diario.montar_calendario(pessoas, escala, linhas + [futura], INICIO, 3)[0]["dias"]
+    futura = {"chapa": "10", "data": DIA_ESCALA + timedelta(days=2), "batidas": [], "previsto": [H(7), 0, 0, H(16)], "hbase": 540, "htrab": None}
+    depois = ponto_diario.montar_calendario(pessoas, escala, linhas + [futura], DIA_ESCALA, 3)[0]["dias"]
     assert depois[2]["alertas"] == []  # linha sem batida depois do último ponto não é falta
     assert dias[0]["batidas"] == [H(15), H(23)] and dias[1]["batidas"] == []
+    antes = [{"chapa": "10", "data": date(2026, 12, 15), "batidas": [H(7), H(16)], "previsto": [H(7), 0, 0, H(16)], "hbase": 540, "htrab": None}]
+    previa = {"10": {date(2026, 12, 15): {"data": date(2026, 12, 15), "cod": "F", "trabalha": False, "turno": None, "s": [0, 0, 0, 0], "hb": 0}}}
+    anterior = ponto_diario.montar(pessoas, antes, date(2026, 12, 15), previstos=previa)[0][0]
+    assert anterior["origem_previsto"] == "ponto" and anterior["previsto"] == [H(7), 0, 0, H(16)]
     assert ponto_diario.inicio_do_ciclo(date(2026, 12, 16)) == date(2026, 12, 16)
     assert ponto_diario.inicio_do_ciclo(date(2027, 1, 15)) == date(2026, 12, 16)

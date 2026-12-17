@@ -50,6 +50,12 @@ def _ler(session, de, ate, chapas):
     )
 
 
+def _da_escala(escala_da_pessoa, data):
+    """O dia da Escala só vale a partir de INICIO_PREVISTO_ESCALA; antes, o previsto é o da planilha de batidas."""
+    dia = escala_da_pessoa.get(data) if data >= escala.INICIO_PREVISTO_ESCALA else None
+    return None if dia and dia["cod"] == "BR" else dia  # dia em branco na Escala: fica o da planilha
+
+
 def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previstos=None):
     """Junta quem é a pessoa, o que bateu e o que a CLT diz, no dia pedido.
     'ausentes' é {chapa normalizada: tipo} de quem está de férias ou afastado
@@ -62,7 +68,7 @@ def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previsto
     por_chapa = {}
     for r in linhas:
         chave = escopos.chp(r["chapa"])
-        da_escala = previstos.get(chave, {}).get(r["data"])
+        da_escala = _da_escala(previstos.get(chave, {}), r["data"])
         por_chapa.setdefault(chave, []).append({
             "data": r["data"], "p": list(r["batidas"] or []),
             "s": list(da_escala["s"]) if da_escala else list(r["previsto"] or [0, 0, 0, 0]),
@@ -98,7 +104,7 @@ def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previsto
             "alertas": alertas, "ausencia": ausencia,
             "sugestoes": regras.sugestoes(
                 [x for x in lista if x["data"] <= dia], limites,
-                ajustados.get(dia + timedelta(days=1)) or escala_da_pessoa.get(dia + timedelta(days=1)),
+                ajustados.get(dia + timedelta(days=1)) or _da_escala(escala_da_pessoa, dia + timedelta(days=1)),
             ),
             "historico": [
                 {"data": x["data"].isoformat(), "batidas": x["p"], "previsto": x["s"],
@@ -107,8 +113,8 @@ def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previsto
             ],
             "amanha": amanha["s"] if (amanha := escala_da_pessoa.get(dia + timedelta(days=1))
                                        or ajustados.get(dia + timedelta(days=1))) else None,
-            "origem_previsto": "escala" if escala_da_pessoa.get(dia) else "ponto",
-            "turno": (escala_da_pessoa.get(dia) or {}).get("turno"),
+            "origem_previsto": "escala" if _da_escala(escala_da_pessoa, dia) else "ponto",
+            "turno": (_da_escala(escala_da_pessoa, dia) or {}).get("turno"),
             "codigo_escala": (escala_da_pessoa.get(dia) or {}).get("cod"),
         })
     return saida, resumo
@@ -159,7 +165,7 @@ def montar_calendario(pessoas, previstos, linhas, inicio, quantos, limites=regra
             continue
         batidos = []
         for data in sorted(ponto):
-            r, da_escala = ponto[data], escala_da_pessoa.get(data)
+            r, da_escala = ponto[data], _da_escala(escala_da_pessoa, data)
             batidos.append({
                 "data": data, "p": list(r["batidas"] or []),
                 "s": list(da_escala["s"]) if da_escala else list(r["previsto"] or [0, 0, 0, 0]),
