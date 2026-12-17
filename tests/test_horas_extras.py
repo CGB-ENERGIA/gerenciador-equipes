@@ -63,6 +63,8 @@ def consultas(banco, monkeypatch):  # noqa: F811
         return []
 
     monkeypatch.setattr(horas_extras, "consulta", falso)
+    # o previsto da Escala tem teste próprio; aqui as rotas recebem "nenhum dia"
+    monkeypatch.setattr(horas_extras, "_previsto_da_jornada", lambda *a, **k: "[]")
     return feitas, respostas
 
 
@@ -89,7 +91,7 @@ def test_supervisor_nao_grava(consultas, rota):
 
 def test_resumo_do_supervisor_vai_com_a_lista_dele(consultas):
     feitas, respostas = consultas
-    respostas["with b as"] = [{"colabs": [], "sem": [], "dow": []}]
+    respostas["he_prev as"] = [{"colabs": [], "sem": [], "dow": []}]
     resposta = cliente(SUP_BACABAL).post("/api/he-analise", json={"acao": "resumo", "chapas": ["999999"]})
     assert resposta.status_code == 200
     assert feitas[-1][1][3] == []  # nada de fora entra na conta
@@ -97,16 +99,16 @@ def test_resumo_do_supervisor_vai_com_a_lista_dele(consultas):
 
 def test_admin_resume_a_base_toda(consultas):
     feitas, respostas = consultas
-    respostas["with b as"] = [{"colabs": [], "sem": [], "dow": []}]
+    respostas["he_prev as"] = [{"colabs": [], "sem": [], "dow": []}]
     assert cliente(ADMIN).post("/api/he-analise", json={"acao": "resumo"}).status_code == 200
-    assert feitas[-1][1] == [None, None, 10, None]
+    assert feitas[-1][1] == [None, None, 10, None, "[]"]
 
 
 def test_sem_cadastro_ou_desligado_fica_fora_do_indicador(consultas):
     feitas, respostas = consultas
     respostas["not exists (select 1 from he_base a"] = [{"chapa": "200"}]
     respostas["select distinct chapa from he_batidas"] = [{"chapa": "100"}, {"chapa": "200"}]
-    respostas["with b as"] = [{"colabs": [], "sem": [], "dow": []}]
+    respostas["he_prev as"] = [{"colabs": [], "sem": [], "dow": []}]
     # a consulta dos inativos também casa com o segundo trecho: a ordem acima decide
     assert cliente(ADMIN).post("/api/he-analise", json={"acao": "resumo"}).status_code == 200
     assert feitas[-1][1][3] == ["100"]

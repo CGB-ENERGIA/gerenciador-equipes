@@ -81,3 +81,13 @@ def test_alertas_da_escala_planejada():
 
     sete = [{"data": SEG + timedelta(days=n), "s": [420, 660, 720, 960], "hb": 480} for n in range(7)]
     assert [a["codigo"] for a in regras.analisar_escala(sete)[SEG + timedelta(days=6)]] == ["dias_seguidos"]
+
+
+def test_folguista_com_horario_do_quadro_escolhido_no_dia():
+    e = emp(ciclo="PL16-4x2")
+    seg = {SEG.isoformat(): {"c": "T", "hq": "gstc_8h", "h": ["08:00", "12:00", "14:00", "18:00"]}}
+    d = prever(e, SEG, ajustes=seg)
+    assert d["s"] == [480, 720, 840, 1080] and d["hb"] == 480
+    tarde = {SEG.isoformat(): {"c": "T", "hq": "gstc_16h", "tu": "B", "h": ["15:00", "23:00"]}}
+    d = prever(e, SEG, ajustes=tarde)
+    assert d["s"] == [900, 0, 0, 1380] and d["turno"] == "B"

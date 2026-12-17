@@ -11,6 +11,7 @@ tem gerenciar_horas_extras, que vale para a base toda.
 """
 
 import json
+from datetime import date, timedelta
 
 from flask import Blueprint, request
 
@@ -66,6 +67,32 @@ def _inativos(session):
          where exists (select 1 from he_base)
            and not exists (select 1 from he_base a
                             where a.chapa = b.chapa and coalesce(a.desligamento, '') = '')""")}
+
+
+INICIO_PREVISTO_ESCALA = date(2026, 12, 16)
+
+
+def _previsto_da_jornada(session, de, ate, chapas):
+    """Horário previsto da Escala do mês (jornada) de cada dia, em JSON:
+    [{c: chapa sem zeros, d: dia, s0..s3: previsto, hb: horas da jornada}] (folga = zeros).
+    Vale a partir de INICIO_PREVISTO_ESCALA; antes disso o previsto é o da planilha de batidas.
+    Só entra quem tem escala montada e só os dias já lançados: os demais ficam com o da planilha."""
+    import ponto_diario  # tardio: ponto_diario importa este módulo
+
+    faixa = consulta(session, "select min(data) as de, max(data) as ate from he_batidas")[0]
+    inicio = max(date.fromisoformat(str(de)[:10]) if de else faixa["de"], INICIO_PREVISTO_ESCALA)
+    fim = date.fromisoformat(str(ate)[:10]) if ate else faixa["ate"]
+    if not inicio or not fim or fim < inicio:
+        return "[]"
+    if chapas is None:
+        chapas = [r["chapa"] for r in consulta(session, "select distinct chapa from he_batidas where data between $1::date and $2::date", [inicio, fim])]
+    previstos = ponto_diario.carregar_escala(session, [{"chapa": x} for x in chapas], inicio, fim + timedelta(days=1))
+    linhas = [
+        {"c": chave, "d": dia["data"].isoformat(), "s0": dia["s"][0], "s1": dia["s"][1], "s2": dia["s"][2], "s3": dia["s"][3], "hb": dia["hb"]}
+        for chave, dias in previstos.items() for dia in dias.values()
+        if inicio <= dia["data"] <= fim and dia["cod"] != "BR"  # dia em branco na Escala (ainda não lançado): fica o da planilha
+    ]
+    return json.dumps(linhas)
 
 
 def _lendo(funcao):
@@ -127,14 +154,14 @@ def analise():
                 return erro("Informe a chapa.", 400)
             if not escopos.no_escopo(escopo, chapa):
                 return erro(f"{nucleo.FORA_DO_ESCOPO}.", 403)
-            return responder({"dias": consulta(session, SQL.SQL_DIAS, [de, ate, tol, [chapa]])})
+            return responder({"dias": consulta(session, SQL.SQL_DIAS, [de, ate, tol, [chapa], _previsto_da_jornada(session, de, ate, [chapa])])})
 
         if acao == "banco":
             ref = regras.data_real(c.get("ref"))
             if not ref:
                 return erro("Informe a data de referência (AAAA-MM-DD).", 400)
             inicio = _inicio_do_periodo(ref)
-            linhas = consulta(session, SQL.SQL_BANCO_DIN, [inicio, None, tol, None, ref])
+            linhas = consulta(session, SQL.SQL_BANCO_DIN, [inicio, None, tol, None, ref, _previsto_da_jornada(session, inicio, None, None)])
             ultimo = consulta(session, "select max(data)::text as ate from he_batidas where data > $1::date", [ref])
             colunas = ("chapa", "nome", "funcao", "ea", "aa", "ee", "ae", "he_ate", "he_apos")
             return responder({
@@ -165,9 +192,9 @@ def analise():
             valido = regras.data_real(valor) if tipo == "semana" else valor in "0123456" and len(valor) == 1
             if not valido:
                 return erro("Valor inválido.", 400)
-            return responder({"linhas": consulta(session, SQL.SQL_QUANDO, [de, ate, tol, chapas, valor, tipo])})
+            return responder({"linhas": consulta(session, SQL.SQL_QUANDO, [de, ate, tol, chapas, valor, tipo, _previsto_da_jornada(session, de, ate, chapas)])})
 
-        r = consulta(session, SQL.SQL_RESUMO, [de, ate, tol, chapas])[0]
+        r = consulta(session, SQL.SQL_RESUMO, [de, ate, tol, chapas, _previsto_da_jornada(session, de, ate, chapas)])[0]
         return responder({k: r[k] for k in ("colabs", "sem", "dow") if k in r})
 
     return _lendo(executar)

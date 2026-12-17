@@ -431,7 +431,7 @@ const COD={BR:'Em branco (sem escala lançada)',T:'Trabalho',F:'Repouso',SA:'Sob
 const WORK=new Set(['T','AR','TF']),REST=new Set(['F','SA','FC','FO']),AUS=new Set(['FER','AF','FJ','FI','SB']);
 const DEFC=[{id:'12x36',nome:'12x36: 12h de trabalho e 36h de descanso (Cl. 9ª)',p:'TF',reg12:true},{id:'5x2-SD',nome:'Seg a sex, repouso sáb e dom',p:'TTTTTFF'.repeat(4)},{id:'DS-SEG',nome:'Ter a sáb, repouso dom e seg',p:'FTTTTTF'.repeat(4)},{id:'SS-ROD',nome:'Cobre domingo, domingo livre 1 vez a cada 4 semanas',p:'TTTTFFT'.repeat(3)+'TTTTTFF'},{id:'SS-QZ',nome:'Cobre domingo, domingo livre quinzenal',p:'TTTTFFTTTTTTFF'.repeat(2)},{id:'PL16-4x2',nome:'Plantão 16h: 2 manhãs (07–15), 2 tardes (15–23), 2 folgas',p:'AABBFF',tA:['07:00','15:00'],tB:['15:00','23:00'],ferT:true},{id:'PL16-6S',nome:'Plantão 16h, 6 semanas: domingo livre a cada 3 semanas, sem passar da tarde para a manhã',p:'BBBFAAFFFFBBBBBFAAAFFFBBBFAAAAAAFFAAAFFBBB',tA:['07:00','15:00'],tB:['15:00','23:00'],ferT:true},{id:'PL8-2x1',nome:'Plantão 8h: 2 dias de trabalho, 1 folga (horário do cadastro)',p:'TTF',ferT:true},{id:'PL8-4x2',nome:'Plantão 8h: 4 dias de trabalho, 2 folgas (horário do cadastro)',p:'TTTTFF',ferT:true}];
 const S={emps:[],cic:[],fer:[],aus:{},aj:{},pt:{},bh:{},tp:{}};
-let db=null,dl=null,mes='',view='tipos',editEmp=null,ptUnsub=null,ptYms='';
+let db=null,dl=null,EMPS_BD=null,TP_OK=false,CIC_OK=false,faltantesGravados=false,mes='',view='tipos',editEmp=null,ptUnsub=null,ptYms='';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const p2=n=>String(n).padStart(2,'0');
@@ -491,24 +491,35 @@ const hqDe=e=>HQL().find(x=>x.id===e.hq)||null;
 const hor=e=>{const h=[e.h1||'07:00',e.h2||'12:00',e.h3||'14:00',e.h4||'17:24'].map(mins);return{ent:h[0],sai:h[3],pm:(h[1]-h[0])+(h[3]-h[2]),int:h[2]-h[1]}};
 const offOf=e=>e.off!=null&&e.off!==''?+e.off:7*(+e.desloc||0);
 /* Turno do dia nos plantões (ciclo com manhã A e tarde B): o dia de trabalho mostra a hora de entrada do turno (07, 15...) */
-function turDia(e,n,c){if(!WORK.has(c))return null;const a=S.aj[e.mat]?.[ds(n)],k=(a&&a.c&&a.tu)||slot(e,n);if(k!=='A'&&k!=='B')return null;const cy=cicOf(e),t=e['t'+k]||(cy&&cy['t'+k]);if(!t||!t[0])return null;return{ab:t[0].slice(0,2),txt:t[0]+'–'+t[t.length-1],m:k==='A'?'manhã':'tarde'}}
+function turDia(e,n,c){if(!WORK.has(c))return null;const a=S.aj[e.mat]?.[ds(n)],hd=hqDia(a,n);if(hd){const t=hd.arr;return{ab:t[0].slice(0,2),txt:t[0]+'–'+t[t.length-1],m:a.tu==='B'?'tarde':'manhã',nome:hd.q.nome}}const k=(a&&a.c&&a.tu)||slot(e,n);if(k!=='A'&&k!=='B')return null;const cy=cicOf(e),t=e['t'+k]||(cy&&cy['t'+k]);if(!t||!t[0])return null;return{ab:t[0].slice(0,2),txt:t[0]+'–'+t[t.length-1],m:k==='A'?'manhã':'tarde'}}
 /* ciclo com turnos (ex.: plantão 16h): o dia de trabalho sempre carrega o turno, 07 ou 15 */
 const turObrig=e=>{const cy=cicOf(e);return!!(cy&&/[AB]/.test(cy.p||'')&&(e.tA||cy.tA))};
 /* quem escolhe o turno ao marcar T: ciclos com turnos (plantão 16h) e vigias 12x36 (dia 07–19 ou noite 19–07) */
 const turAsk=e=>turObrig(e)||(e.ciclo==='12x36'&&!!turHs(e).A&&!!turHs(e).B);
+/* folguista atende várias equipes (plantão 16h, 8h, corte...): ao marcar T escolhe o horário do quadro naquele dia */
+const horAsk=e=>ehFolg(e.equipe);
+function escolheHorario(P,titulo,L,ok,volta){const f=(a,b)=>a+' – '+b,B=[];
+  const pri=['gstc_16h','gstc_8h','campo'],ord=q=>(i=>i<0?9:i)(pri.indexOf(q.id));for(const q of [...HQL()].sort((a,b)=>ord(a)-ord(b))){if(q.tu){B.push([q.id+'@A',q.nome,'manhã '+f(q.h[0],q.h[1])]);B.push([q.id+'@B',q.nome,'tarde '+f(q.h[2],q.h[3])])}else B.push([q.id,q.nome,f(q.h[0],q.h[3])])}
+  P.innerHTML=`<div style="display:flex;justify-content:space-between;gap:8px"><div><b>Qual horário?</b><br><span class="note">${titulo}</span></div><button class="lnk" id="pX">Fechar</button></div>
+  <div style="margin-top:12px;display:grid;gap:6px;max-height:55vh;overflow:auto">${B.map(([t,n,h])=>`<button type="button" data-hq="${esc(t)}" class="c-T" style="width:auto!important;height:auto!important;min-height:44px!important;padding:6px 14px!important;text-align:left;line-height:1.3!important;white-space:normal">${esc(n)}<br><span class="note">${esc(h)}</span></button>`).join('')}</div>
+  <div><button id="pVolta">Voltar</button></div>`;
+  $('pX').onclick=()=>P.classList.add('hide');$('pVolta').onclick=volta;
+  P.querySelectorAll('[data-hq]').forEach(b=>b.onclick=()=>ok(b.dataset.hq))}
 const turCic=e=>{const cy=cicOf(e);return!!(e.tA||e.tB||(cy&&(cy.tA||cy.tB)))};
 const turHs=e=>{const cy=cicOf(e)||S.cic.find(x=>x.tA)||{};return{A:e.tA||cy.tA,B:e.tB||cy.tB}};
 /* botões de turno (Manhã/Tarde) ao lado dos códigos; o código vira 'T@A' ou 'T@B' */
 function turBtns(e,attr){const h=turHs(e);if(!h.A&&!h.B)return'';return['A','B'].filter(k=>h[k]).map(k=>`<button type="button" ${attr}="T@${k}" class="c-T" title="Trabalho no turno da ${k==='A'?'manhã':'tarde'} (${h[k][0]}–${h[k][h[k].length-1]})" style="width:auto;padding:0 10px">${k==='A'?'Manhã':'Tarde'} ${h[k][0].slice(0,2)}–${h[k][h[k].length-1].slice(0,2)}</button>`).join('')}
 /* valor do ajuste para o código escolhido; com turno, guarda tu. Igual à escala do ciclo = sem ajuste */
-function ajVal(e,n,k,a){const[c,tu]=String(k).split('@'),em=!!(a&&a.em);if(c==='BR')return{c:'BR',em};const t=tu&&turCic(e)?tu:(c==='T'&&turObrig(e)?(['A','B'].includes(slot(e,n))?slot(e,n):'A'):null);
+function ajVal(e,n,k,a){const em=!!(a&&a.em);if(String(k).includes('#')){const[c,r]=String(k).split('#'),[hq,tu]=r.split('@'),q=HQL().find(x=>x.id===hq);if(!q)return null;const v={c,hq,hn:q.nome,h:q.tu?(tu==='B'?[q.h[2],q.h[3]]:[q.h[0],q.h[1]]):q.h.slice(),t:Date.now(),em};if(tu)v.tu=tu;if(!q.tu&&q.sx)v.sx=q.sx;return v}   // as horas ficam no próprio dia: o Ponto Diário lê o mesmo   // folguista: horário do quadro escolhido no dia
+  const[c,tu]=String(k).split('@');if(c==='BR')return{c:'BR',em};const t=tu&&turCic(e)?tu:(c==='T'&&turObrig(e)?(['A','B'].includes(slot(e,n))?slot(e,n):'A'):null);
   if(c===base(e,n)&&(!t||slot(e,n)===t))return em?{em:true}:null;return t?{c,tu:t,t:Date.now(),em}:{c,t:Date.now(),em}}
 function slot(e,n){const c=cicOf(e);if(!c)return null;const L=c.p.length;return c.p[(((n-dn(ANC))+offOf(e))%L+L)%L]}
 const ausDe=(e,n)=>{const L=S.aus[chp(e.mat)];if(!L)return null;const d=ds(n),a=L.find(a=>d>=a.inicio&&d<=a.fim);return a?a.tipo:null};
 function base(e,n){if(e.saida&&n>dn(e.saida))return'DES';const au=ausDe(e,n);if(au)return au;const c=cicOf(e),k=slot(e,n);if(k==null)return'?';if(k==='F')return'F';if(c.reg12)return'T';   // 12x36: o feriado já está compensado na remuneração (Cl. 9ª §3)
   if(isFer(n,e.base))return c.ferT?'TF':'FE';return'T'}
 const turnoH=a=>{const h=a.map(mins);return h.length>=4?{ent:h[0],sai:h[3],pm:(h[1]-h[0])+(h[3]-h[2]),int:h[2]-h[1]}:{ent:h[0],sai:h[1],pm:((h[1]-h[0])+1440)%1440||1440,int:0}};
-function horDia(e,n){const a0=S.aj[e.mat]?.[ds(n)],k=(a0&&a0.c&&a0.tu)||slot(e,n),c=cicOf(e);if(c&&(k==='A'||k==='B')&&(e['t'+k]||c['t'+k]))return turnoH(e['t'+k]||c['t'+k]);if(wd(n)===4&&e.hsx)return hor({...e,h4:e.hsx});return hor(e)}   // sexta com saída mais cedo (quadro de horários)
+function hqDia(a0,n){if(!(a0&&a0.hq&&Array.isArray(a0.h)&&a0.h.length>=2))return null;const h=a0.h;return{q:{nome:a0.hn||'Horário escolhido'},arr:h.length>=4&&wd(n)===4&&a0.sx?[h[0],h[1],h[2],a0.sx]:h}}   // horário do quadro escolhido para este dia
+function horDia(e,n){const a0=S.aj[e.mat]?.[ds(n)],hd=hqDia(a0,n);if(hd)return turnoH(hd.arr);const k=(a0&&a0.c&&a0.tu)||slot(e,n),c=cicOf(e);if(c&&(k==='A'||k==='B')&&(e['t'+k]||c['t'+k]))return turnoH(e['t'+k]||c['t'+k]);if(wd(n)===4&&e.hsx)return hor({...e,h4:e.hsx});return hor(e)}   // sexta com saída mais cedo (quadro de horários)
 function cicCheck(c){const p=c.p,L=p.length,isF=i=>p[((i%L)+L)%L]==='F';let mx=0,run=0;for(let i=0;i<2*L;i++){run=isF(i)?0:run+1;mx=Math.max(mx,Math.min(run,L))}
   let minw=7;for(let i=0;i<L;i++){let f=0;for(let j=0;j<7;j++)if(isF(i+j))f++;minw=Math.min(minw,f)}const med=[...p].filter(x=>x==='F').length/L*7;
   const g=(a,b)=>b?g(b,a%b):a,W=L/g(L,7);let dom=0;for(let o=0;o<L;o+=(L%7===0?7:1)){let r=0,best=0;for(let k=0;k<2*W;k++){r=isF(6+7*k+o)?0:r+1;best=Math.max(best,r)}dom=Math.max(dom,Math.min(best,W))}
@@ -648,7 +659,7 @@ function cfGrupos(){if(!CFS){CFS=new Map();for(const e of S.emps){const g=gk(e);
 const cfMembros=k=>{const G=cfGrupos().get(k);return G?[...new Set(G.L.map(e=>chp(e.mat)))].sort():[]};
 function cfSig(k,ch){const G=cfGrupos().get(k);if(!G)return'';const ck=ch?ch.join(','):'';if(G.s.has(ck))return G.s.get(ck);
   const RC=rng(mes),d1=ds(RC.ma),d2=ds(RC.mb),cs=ch&&new Set(ch),L=G.L.filter(e=>!cs||cs.has(chp(e.mat))).sort((a,b)=>a.mat<b.mat?-1:a.mat>b.mat?1:0);let r='';
-  if(L.length){let t='';for(const e of L){const aj=S.aj[e.mat]||{};const au=(S.aus[chp(e.mat)]||[]).filter(a=>a.inicio<=d2&&a.fim>=d1);t+=(au.length?JSON.stringify(au)+'~':'')+[e.mat,e.off,e.ciclo,e.h1,e.h2,e.h3,e.h4,Object.keys(aj).filter(d=>d>=d1&&d<=d2&&aj[d]).sort().map(d=>d+aj[d].c+(aj[d].tu||'')).join(',')].join('~')+'|'}
+  if(L.length){let t='';for(const e of L){const aj=S.aj[e.mat]||{};const au=(S.aus[chp(e.mat)]||[]).filter(a=>a.inicio<=d2&&a.fim>=d1);t+=(au.length?JSON.stringify(au)+'~':'')+[e.mat,e.off,e.ciclo,e.h1,e.h2,e.h3,e.h4,Object.keys(aj).filter(d=>d>=d1&&d<=d2&&aj[d]).sort().map(d=>d+aj[d].c+(aj[d].tu||'')+(aj[d].hq||'')).join(',')].join('~')+'|'}
     const gi=grupoEmp(L[0]);t+=JSON.stringify(cfgTipo(L[0].tpe))+(S.tp['ini|'+gi]?.ini||'');let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;r=(h>>>0).toString(36)+L.length}
   G.s.set(ck,r);return r}
 const cfNovo=k=>({em:HOJE,sig:cfSig(k),ch:cfMembros(k)});
@@ -732,7 +743,7 @@ function dBarView(){let b=$('dBar');
 function dToggle(btn,on){const k=btn.dataset.m+'|'+btn.dataset.d;if(btn.classList.contains('pre'))return;on?cSel.add(k):cSel.delete(k);btn.classList.toggle('sel',on)}
 function dAplica(c,tu){const por=new Map();for(const k of cSel){const[m,n]=k.split('|');(por.get(m)||por.set(m,[]).get(m)).push(+n)}
   for(const[mat,L]of por){const e=empOf(mat);if(!e)continue;const m={};for(const n of L){const s=ds(n),a=S.aj[mat]?.[s];let v;
-      if(c==='_ciclo')v=a&&a.em?{em:true}:null;else v=ajVal(e,n,c==='T'&&tu&&turAsk(e)?'T@'+tu:c,a);
+      if(c==='_ciclo')v=a&&a.em?{em:true}:null;else v=ajVal(e,n,c==='T'&&String(tu||'').startsWith('H:')?(horAsk(e)?'T#'+tu.slice(2):'T'):c==='T'&&tu&&turAsk(e)?'T@'+tu:c,a);
       (S.aj[mat]=S.aj[mat]||{})[s]=v;m[s]=v}
     ajFila(mat)}cSel.clear();render()}
 const cellOf=t=>t.closest&&t.closest('#grid .cell');
@@ -762,7 +773,9 @@ $('grid').addEventListener('click',ev=>{if(!dMode)return;const th=ev.target.clos
   if(cellOf(ev.target)){ev.stopPropagation();ev.preventDefault()}},true);
 document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.closest('[data-dk]');if(!b||!$('dBar')||!$('dBar').contains(b))return;const k=b.dataset.dk;
   if(k==='_limpa'){cSel.clear();render();return}
-  if(k==='T'&&cSel.size){const M=[...new Set([...cSel].map(x=>x.split('|')[0]))].map(empOf).filter(Boolean),L=M.filter(turAsk);
+  if(k==='T'&&cSel.size){const M=[...new Set([...cSel].map(x=>x.split('|')[0]))].map(empOf).filter(Boolean),L=M.filter(turAsk),F=M.filter(horAsk);
+    if(F.length){const P=$('pop');P.classList.remove('hide');
+      escolheHorario(P,cSel.size+' dia(s) · '+M.length+' pessoa(s)'+(F.length<M.length?' · só os folguistas recebem o horário escolhido':''),F,hq=>{P.classList.add('hide');dAplica('T','H:'+hq)},()=>P.classList.add('hide'));return}
     if(L.length){const P=$('pop');P.classList.remove('hide');   // equipe de turno na seleção: pergunta o horário antes de marcar o trabalho
       escolheTurno(P,cSel.size+' dia(s) · '+M.length+' pessoa(s)'+(L.length<M.length?' · quem não é de turno recebe T comum':''),L,tu=>{P.classList.add('hide');dAplica('T',tu)},()=>P.classList.add('hide'));return}}
   if(cSel.size)dAplica(k)});
@@ -788,7 +801,7 @@ function grade(R,ev){
 
     h+=`<tr><td class="nm"><input type="checkbox" class="psk" data-ps="${esc(e.mat)}" title="Selecionar para mudar horário/regime de várias pessoas"${pSel.has(e.mat)?' checked':''}><b data-nm="${esc(e.mat)}" title="${esc(e.nome)} · Equipe ${esc(e.equipe)} · ${esc(e.ciclo)}${e.regime==='EQ'?' · Equatorial':''} · clique para opções (Definir folga, regime 12x36)" style="cursor:pointer"><span class="mt">${esc(e.mat)}</span> ${esc(e.nome)}${e.ex?' *':''}</b><small>${esc(e.funcao||'')}</small></td><td class="hrc">${horPdf(e)}</td>`;
     for(const n of days){const c=o.codes[n],d=o.D[n],out=n<R.a||n>R.b;
-      const sb=sobHas(e.mat,ds(n)),tu=turDia(e,n,c),tip=brs(n)+' · '+(COD[c]||c)+(tu?' · turno da '+tu.m+' '+tu.txt:(WORK.has(c)&&turObrig(e)?' · sem turno: clique e escolha Manhã ou Tarde':''))+(sb?' · Sobreaviso previsto':'')+(d&&d.P.length?' · batidas '+d.P.map(tt).join(' '):'')+(d&&d.de!=null?' · compensa '+brs(d.de):'')+(d&&d.folga!=null?' · folga em '+brs(d.folga):'');
+      const sb=sobHas(e.mat,ds(n)),tu=turDia(e,n,c),tip=brs(n)+' · '+(COD[c]||c)+(tu?(tu.nome?' · '+tu.nome+' '+tu.txt:' · turno da '+tu.m+' '+tu.txt):(WORK.has(c)&&turObrig(e)?' · sem turno: clique e escolha Manhã ou Tarde':''))+(sb?' · Sobreaviso previsto':'')+(d&&d.P.length?' · batidas '+d.P.map(tt).join(' '):'')+(d&&d.de!=null?' · compensa '+brs(d.de):'')+(d&&d.folga!=null?' · folga em '+brs(d.folga):'');
       h+=`<td><button class="cell c-${esc(c)}${d&&d.aj&&d.aj.c?' aj':''}${d&&d.wk?' pt':''}${o.bad.has(n)?' bad':''}${sb?' sob':''}${out?' pre':''}${!tu&&WORK.has(c)&&turObrig(e)?' semtu':''}${cSel.has(e.mat+'|'+n)?' sel':''}" data-m="${esc(e.mat)}" data-d="${n}" title="${esc(tip)}">${tu?'<i class="hh">'+esc(tu.txt.split('–')[0])+'<b>'+esc(tu.txt.split('–')[1])+'</b></i>':esc(c)}</button></td>`}
     const ns=o.al.filter(x=>x.sev==='v').length,na=o.al.filter(x=>x.sev==='a').length;
     h+=`<td class="sum n">${o.trab}</td><td class="sum n" style="${o.rep<(R.full?o.min:(o.minP||0))?'color:var(--pink);font-weight:800':''}">${o.rep}/${R.full?o.min:(o.minP??'–')}</td><td class="sum n">${o.dom}</td><td class="sum n" style="${o.seq>6?'color:var(--pink);font-weight:800':''}">${o.seq}</td><td style="padding:0 8px;white-space:nowrap">${ns||na?`<button type="button" class="st ${o.sev}" data-sit="${esc(e.mat)}" title="Ver a inconformidade" style="cursor:pointer;background:none;border:0;padding:0;font:inherit;text-decoration:underline">${ns?ns+(ns>1?' violações':' violação'):na+' atenção'}</button>`:'<span class="st o">Conforme</span>'}<br><button type="button" class="lnk" data-lim="${esc(e.mat)}" title="Deixa a escala do mês desta pessoa em branco" style="font-size:12px">Limpar escala</button></td></tr>`}
@@ -913,10 +926,10 @@ async function connect(){
   if(!db){banner('Não foi possível conectar ao banco: os lançamentos não serão salvos.');return}
   const tm=setTimeout(()=>banner('Ainda conectando à base de dados; os números podem estar incompletos.'),10000);
   let n=0;const done=()=>{if(++n>=6){clearTimeout(tm);if($('conn').textContent.startsWith('Ainda'))banner('')}};
-  const sub=(col,fn)=>{let f=0;db.collection(col).onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,v:d.data()})));if(!s.metadata.fromCache&&!f++)done();opts();render()},err=>{done();banner('Falha ao ler '+col+': '+(err&&(err.code||err.message)||'')+(err&&!err.code&&err.stack?' · '+String(err.stack).split('\n').slice(0,2).join(' ').trim().slice(-120):''))})};
-  sub('emps',L=>{S.emps=L.map(x=>x.v).filter(v=>v&&v.mat).map(v=>({...v,regime:'CC',equipe:String(v.equipe||'').toUpperCase()}))});
-  sub('tp',L=>{S.tp=L.find(x=>x.id==='cfg')?.v?.t||{}});
-  sub('cic',L=>{const v=L.map(x=>x.v).filter(v=>v&&v.id&&v.p&&v.p.length>=1&&v.p.length<=56),dos=new Set(v.map(c=>c.id)),ex=new Set(L.map(x=>x.v).filter(c=>c&&c.excl).map(c=>c.id));S.cic=DEFC.filter(c=>!dos.has(c.id)&&!ex.has(c.id)).map(c=>({...c})).concat(v.filter(c=>!c.excl))});
+  const sub=(col,fn)=>{let f=0;db.collection(col).onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,v:d.data()})),s.metadata.fromCache);if(!s.metadata.fromCache&&!f++)done();opts();render()},err=>{done();banner('Falha ao ler '+col+': '+(err&&(err.code||err.message)||'')+(err&&!err.code&&err.stack?' · '+String(err.stack).split('\n').slice(0,2).join(' ').trim().slice(-120):''))})};
+  sub('emps',(L,cache)=>{if(!cache)EMPS_BD=new Set(L.map(x=>chp(x.v&&x.v.mat||x.id)));S.emps=L.map(x=>x.v).filter(v=>v&&v.mat).map(v=>({...v,regime:'CC',equipe:String(v.equipe||'').toUpperCase()}))});
+  sub('tp',(L,cache)=>{S.tp=L.find(x=>x.id==='cfg')?.v?.t||{};if(!cache)TP_OK=true});
+  sub('cic',(L,cache)=>{if(!cache)CIC_OK=true;const v=L.map(x=>x.v).filter(v=>v&&v.id&&v.p&&v.p.length>=1&&v.p.length<=56),dos=new Set(v.map(c=>c.id)),ex=new Set(L.map(x=>x.v).filter(c=>c&&c.excl).map(c=>c.id));S.cic=DEFC.filter(c=>!dos.has(c.id)&&!ex.has(c.id)).map(c=>({...c})).concat(v.filter(c=>!c.excl))});
   sub('fer',L=>{S.fer=L.map(x=>x.v).filter(v=>v&&v.data).map(f=>({...f,base:f.base==='Todas'?f.base:baseDe({base_nome:f.base})}))});
   sub('aus',L=>{const o={};for(const x of L){const v=x.v;if(v&&v.chapa)(o[chp(v.chapa)]||(o[chp(v.chapa)]=[])).push(v)}S.aus=o});
   sub('aj',L=>{S.aj={};for(const x of L){const m={};for(const[k,v]of Object.entries(x.v?.m||{}))if(v)m[k]=v;S.aj[x.id]=m}});
@@ -983,6 +996,7 @@ function pop(mat,n){const e=empOf(mat);if(!e)return;const o=EV.find(x=>x.e.mat==
   $('pX').onclick=close;
   if($('pRm'))$('pRm').onclick=()=>{saveAj(mat,s,aj&&aj.em?{em:true}:null);close()};
   P.querySelectorAll('[data-k]').forEach(btn=>btn.onclick=()=>{
+    if(btn.dataset.k==='T'&&horAsk(e)){escolheHorario(P,esc(e.nome)+' · '+WDN[wd(n)]+' '+br(s),[e],hq=>{saveAj(mat,s,ajVal(e,n,'T#'+hq,aj));close()},()=>pop(mat,n));return}
     if(btn.dataset.k==='T'&&turAsk(e)){escolheTurno(P,esc(e.nome)+' · '+WDN[wd(n)]+' '+br(s),[e],tu=>{saveAj(mat,s,ajVal(e,n,'T@'+tu,aj));close()},()=>pop(mat,n));return}
     saveAj(mat,s,ajVal(e,n,btn.dataset.k,aj));close()})}
 /* janela de turno: aparece ao marcar T em equipe de turno (plantão 16h) */
@@ -1002,6 +1016,7 @@ function popGrupo(k,n){const M=EV.filter(o=>gk(o.e)===k).map(o=>o.e);if(!M.lengt
   const close=()=>P.classList.add('hide');$('pX').onclick=close;
   $('pRm').onclick=()=>{ajLote(M.map(e=>e.mat),s,m=>{const a=S.aj[m]?.[s];return a&&a.em?{em:true}:null});close()};
   P.querySelectorAll('[data-k]').forEach(btn=>btn.onclick=()=>{const c=btn.dataset.k;
+    if(c==='T'&&M.some(horAsk)){escolheHorario(P,esc(k)+' · '+WDN[wd(n)]+' '+br(s)+' · '+M.length+' pessoa(s)'+(M.some(e=>!horAsk(e))?' · só os folguistas recebem o horário escolhido':''),M,hq=>{ajLote(M.map(e=>e.mat),s,m=>{const e=empOf(m);return ajVal(e,n,horAsk(e)?'T#'+hq:'T',S.aj[m]?.[s])});close()},()=>popGrupo(k,n));return}
     if(c==='T'&&M.some(turAsk)){escolheTurno(P,esc(k)+' · '+WDN[wd(n)]+' '+br(s)+' · '+M.length+' pessoa(s)',M,tu=>{ajLote(M.map(e=>e.mat),s,m=>{const e=empOf(m);return ajVal(e,n,turAsk(e)?'T@'+tu:'T',S.aj[m]?.[s])});close()},()=>popGrupo(k,n));return}
     ajLote(M.map(e=>e.mat),s,m=>ajVal(empOf(m),n,c,S.aj[m]?.[s]));close()})}
 function empForm(e){editEmp=e?e.mat:null;$('empTit').textContent=e?'Editar empregado':'Escolha uma linha da lista';$('eMat').value=e?.mat||'';$('eMat').disabled=!!e;$('eNome').value=e?.nome||'';$('eSexo').value=e?.sexo||'M';$('eBase').value=e?.base||BASES[0];$('eEq').value=e?.equipe||'';$('eDes').value=String(e?offOf(e)+1:1);$('eCic').value=e?.ciclo||S.cic[0]?.id||'';$('eH1').value=e?.h1||'07:00';$('eH2').value=e?.h2||'12:00';$('eH3').value=e?.h3||'14:00';$('eH4').value=e?.h4||'17:24';calcH()}
@@ -1044,11 +1059,15 @@ function gIdx(){const fk=foraChaves();if(GCAD!==CAD||GFORA!==fk){GCAD=CAD;GFORA=
 /* A escala acompanha o cadastro: só está nela quem tem equipe no Gerenciador. De quem foi editado à mão (man) ficam os dados de escala; o vínculo é sempre o do cadastro */
 const DADOS_ESCALA=['ciclo','off','h1','h2','h3','h4','tA','tB','dest'];
 function comAjuste(n,e){if(e.man){for(const k of DADOS_ESCALA)if(e[k]!==undefined)n[k]=e[k];n.man=true}return n}
+/* A escala de quem ainda não tem registro é montada aqui, a partir do cadastro. Sem gravar, as outras telas (Ponto Diário, Horas Extras) não a enxergam: grava uma vez, depois de carregar tudo */
+function gravaFaltantes(){if(faltantesGravados||!db||!CAD||!EMPS_BD||!TP_OK||!CIC_OK)return;faltantesGravados=true;
+  const L=S.emps.filter(e=>e.ciclo&&!e.ex&&!e.man&&!EMPS_BD.has(chp(e.mat)));if(!L.length)return;
+  (async()=>{for(let i=0;i<L.length;i+=150)await gravaLote(L.slice(i,i+150))})()}
 function syncCad(){if(!CAD)return;const seen=new Set(),L=[];
   for(const e of S.emps){const k=chp(e.mat),c=CAD.get(k),ok=!!(c&&c.ativo!==false&&tipoDe(c));seen.add(k);if(ehFora(e.mat))continue;
     if(e.ex)L.push(e);else if(ok)L.push(comAjuste(montaEmp(c,e),e))}  // saiu do cadastro ou ficou sem equipe: não aparece
   for(const c of CAD.values())if(c.ativo!==false&&tipoDe(c)&&!seen.has(chp(c.chapa))&&!ehFora(c.chapa))L.push(montaEmp(c));
-  S.emps=L}
+  S.emps=L;gravaFaltantes()}
 function montaEmp(c,old){const t=tipoDe(c),f=cfgTipo(t),offs=OFFS[f.ciclo]||[0],L0=(S.cic.find(x=>x.id===f.ciclo)||{p:[0]}).p.length,oi=offIni(f.ciclo,iniEq(c));
   const gkey=t+'|'+grupoDe(c),g=gIdx().get(gkey)||[],i=OFFS[f.ciclo]?posDe(c,gkey,g,'i'):0;
   const o={...(old||{}),saida:c.saida||null,mat:old?.mat||c.chapa,nome:c.nome,sexo:c.sexo||old?.sexo||'M',base:baseDe(c),equipe:String(c.equipe||'Sem equipe').toUpperCase(),tpe:t,funcao:c.funcao||'',setor:c.setor||'',ger:c.gerente||'',sup:c.supervisor||'',coord:c.coordenador||'',regime:'CC',ciclo:f.ciclo,off:(offs[i%offs.length]+oi)%L0,h1:f.h1,h2:f.h2,h3:f.h3,h4:f.h4,tA:f.tA||null,tB:f.tB||null,ex:false},r=S.tp['rg|'+chp(c.chapa)];

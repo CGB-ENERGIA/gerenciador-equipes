@@ -8,7 +8,7 @@ ponto_diario.py. Se a regra mudar na Escala, muda aqui também; os testes
 
     emp   documento emps/<chapa>: ciclo, off, h1..h4, tA, tB, hsx, saida, base
     ciclos  {id: {"p": "TTTTTFF", "tA": [...], "tB": [...], "reg12": bool, "ferT": bool}}
-    ajustes {"AAAA-MM-DD": {"c": código, "tu": "A"|"B"}}   aj/<chapa>.m
+    ajustes {"AAAA-MM-DD": {"c": código, "tu": "A"|"B", "hq": id, "h": [horas], "sx": sexta}}   aj/<chapa>.m
     ausencias [{"inicio", "fim", "tipo"}]
     feriados  {(AAAA-MM-DD, base)}  com a base "Todas" valendo para todas
 
@@ -128,6 +128,13 @@ def _turno_h(lista):
 
 def horas_do_dia(emp, ciclo, dia, ajuste=None):
     """(entrada, saída p/ intervalo, volta, saída, turno A/B/None) do dia de trabalho."""
+    if ajuste and ajuste.get("c") and ajuste.get("hq") and len(ajuste.get("h") or []) >= 2:
+        # horário do quadro escolhido no dia (folguista que atende várias equipes)
+        h = list(ajuste["h"])
+        if len(h) >= 4 and dia.weekday() == 4 and ajuste.get("sx"):
+            h[3] = ajuste["sx"]
+        e, si, vo, sa = _turno_h(h)
+        return e, si, vo, sa, ajuste.get("tu")
     k = (ajuste or {}).get("tu") if (ajuste or {}).get("c") else None
     k = k or posicao(emp, ciclo, dia)
     if ciclo and k in ("A", "B") and (emp.get("t" + k) or ciclo.get("t" + k)):

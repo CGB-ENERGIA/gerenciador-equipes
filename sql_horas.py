@@ -7,12 +7,23 @@ filtros é feito no navegador (recorte(), em horas-extras.html).
 
 SQL_RESUMO = r"""
 with 
+he_prev as (
+  -- a partir de 16/12/2026 o previsto é o da jornada (Escala do mês), enviado em $5; antes, o da planilha de batidas
+  select h.chapa, h.data, h.batidas,
+    case when e.c is not null then jsonb_build_array(e.s0, e.s1, e.s2, e.s3) else h.previsto end as previsto,
+    h.htrab,
+    case when e.c is not null then e.hb else h.hbase end as hbase,
+    h.x_ent, h.x_alm, h.x_sai, h.x_ent2, h.x_sai2
+  from he_batidas h
+  left join jsonb_to_recordset(coalesce($5::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
+    on e.c = ltrim(h.chapa, '0') and e.d = h.data
+), 
 b as (
   select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2,
     jsonb_array_length(batidas) as n,
     (batidas->>0)::int as p0, (batidas->>1)::int as p1, (batidas->>2)::int as p2,
     (previsto->>0)::int as s0, (previsto->>1)::int as s1, (previsto->>2)::int as s2, (previsto->>3)::int as s3
-  from he_batidas
+  from he_prev
   where ($1::date is null or data >= $1::date) and ($2::date is null or data <= $2::date) and ($4::text[] is null or chapa = any($4::text[]))
 ), c1 as (
   select b.*, (n in (2, 4)) as par,
@@ -86,12 +97,23 @@ select (select coalesce(json_agg(col), '[]'::json) from col) as colabs,
 
 SQL_DIAS = r"""
 with 
+he_prev as (
+  -- a partir de 16/12/2026 o previsto é o da jornada (Escala do mês), enviado em $5; antes, o da planilha de batidas
+  select h.chapa, h.data, h.batidas,
+    case when e.c is not null then jsonb_build_array(e.s0, e.s1, e.s2, e.s3) else h.previsto end as previsto,
+    h.htrab,
+    case when e.c is not null then e.hb else h.hbase end as hbase,
+    h.x_ent, h.x_alm, h.x_sai, h.x_ent2, h.x_sai2
+  from he_batidas h
+  left join jsonb_to_recordset(coalesce($5::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
+    on e.c = ltrim(h.chapa, '0') and e.d = h.data
+), 
 b as (
   select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2,
     jsonb_array_length(batidas) as n,
     (batidas->>0)::int as p0, (batidas->>1)::int as p1, (batidas->>2)::int as p2,
     (previsto->>0)::int as s0, (previsto->>1)::int as s1, (previsto->>2)::int as s2, (previsto->>3)::int as s3
-  from he_batidas
+  from he_prev
   where ($1::date is null or data >= $1::date) and ($2::date is null or data <= $2::date) and ($4::text[] is null or chapa = any($4::text[]))
 ), c1 as (
   select b.*, (n in (2, 4)) as par,
@@ -146,12 +168,23 @@ from dd order by data"""
 
 SQL_QUANDO = r"""
 with 
+he_prev as (
+  -- a partir de 16/12/2026 o previsto é o da jornada (Escala do mês), enviado em $7; antes, o da planilha de batidas
+  select h.chapa, h.data, h.batidas,
+    case when e.c is not null then jsonb_build_array(e.s0, e.s1, e.s2, e.s3) else h.previsto end as previsto,
+    h.htrab,
+    case when e.c is not null then e.hb else h.hbase end as hbase,
+    h.x_ent, h.x_alm, h.x_sai, h.x_ent2, h.x_sai2
+  from he_batidas h
+  left join jsonb_to_recordset(coalesce($7::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
+    on e.c = ltrim(h.chapa, '0') and e.d = h.data
+), 
 b as (
   select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2,
     jsonb_array_length(batidas) as n,
     (batidas->>0)::int as p0, (batidas->>1)::int as p1, (batidas->>2)::int as p2,
     (previsto->>0)::int as s0, (previsto->>1)::int as s1, (previsto->>2)::int as s2, (previsto->>3)::int as s3
-  from he_batidas
+  from he_prev
   where ($1::date is null or data >= $1::date) and ($2::date is null or data <= $2::date) and ($4::text[] is null or chapa = any($4::text[]))
 ), c1 as (
   select b.*, (n in (2, 4)) as par,
@@ -208,12 +241,23 @@ group by chapa having sum(tot) <> 0 order by sum(tot) desc"""
 
 SQL_BANCO_DIN = r"""
 with 
+he_prev as (
+  -- a partir de 16/12/2026 o previsto é o da jornada (Escala do mês), enviado em $6; antes, o da planilha de batidas
+  select h.chapa, h.data, h.batidas,
+    case when e.c is not null then jsonb_build_array(e.s0, e.s1, e.s2, e.s3) else h.previsto end as previsto,
+    h.htrab,
+    case when e.c is not null then e.hb else h.hbase end as hbase,
+    h.x_ent, h.x_alm, h.x_sai, h.x_ent2, h.x_sai2
+  from he_batidas h
+  left join jsonb_to_recordset(coalesce($6::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
+    on e.c = ltrim(h.chapa, '0') and e.d = h.data
+), 
 b as (
   select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2,
     jsonb_array_length(batidas) as n,
     (batidas->>0)::int as p0, (batidas->>1)::int as p1, (batidas->>2)::int as p2,
     (previsto->>0)::int as s0, (previsto->>1)::int as s1, (previsto->>2)::int as s2, (previsto->>3)::int as s3
-  from he_batidas
+  from he_prev
   where ($1::date is null or data >= $1::date) and ($2::date is null or data <= $2::date) and ($4::text[] is null or chapa = any($4::text[]))
 ), c1 as (
   select b.*, (n in (2, 4)) as par,
