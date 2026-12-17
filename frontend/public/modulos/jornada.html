@@ -927,7 +927,7 @@ async function connect(){
   const tm=setTimeout(()=>banner('Ainda conectando à base de dados; os números podem estar incompletos.'),10000);
   let n=0;const done=()=>{if(++n>=6){clearTimeout(tm);if($('conn').textContent.startsWith('Ainda'))banner('')}};
   const sub=(col,fn)=>{let f=0;db.collection(col).onSnapshot(s=>{fn(s.docs.map(d=>({id:d.id,v:d.data()})),s.metadata.fromCache);if(!s.metadata.fromCache&&!f++)done();opts();render()},err=>{done();banner('Falha ao ler '+col+': '+(err&&(err.code||err.message)||'')+(err&&!err.code&&err.stack?' · '+String(err.stack).split('\n').slice(0,2).join(' ').trim().slice(-120):''))})};
-  sub('emps',(L,cache)=>{if(!cache)EMPS_BD=new Set(L.map(x=>chp(x.v&&x.v.mat||x.id)));S.emps=L.map(x=>x.v).filter(v=>v&&v.mat).map(v=>({...v,regime:'CC',equipe:String(v.equipe||'').toUpperCase()}))});
+  sub('emps',(L,cache)=>{if(!cache)EMPS_BD=new Map(L.map(x=>[chp(x.v&&x.v.mat||x.id),sigHor(x.v)]));S.emps=L.map(x=>x.v).filter(v=>v&&v.mat).map(v=>({...v,regime:'CC',equipe:String(v.equipe||'').toUpperCase()}))});
   sub('tp',(L,cache)=>{S.tp=L.find(x=>x.id==='cfg')?.v?.t||{};if(!cache)TP_OK=true});
   sub('cic',(L,cache)=>{if(!cache)CIC_OK=true;const v=L.map(x=>x.v).filter(v=>v&&v.id&&v.p&&v.p.length>=1&&v.p.length<=56),dos=new Set(v.map(c=>c.id)),ex=new Set(L.map(x=>x.v).filter(c=>c&&c.excl).map(c=>c.id));S.cic=DEFC.filter(c=>!dos.has(c.id)&&!ex.has(c.id)).map(c=>({...c})).concat(v.filter(c=>!c.excl))});
   sub('fer',L=>{S.fer=L.map(x=>x.v).filter(v=>v&&v.data).map(f=>({...f,base:f.base==='Todas'?f.base:baseDe({base_nome:f.base})}))});
@@ -1060,8 +1060,9 @@ function gIdx(){const fk=foraChaves();if(GCAD!==CAD||GFORA!==fk){GCAD=CAD;GFORA=
 const DADOS_ESCALA=['ciclo','off','h1','h2','h3','h4','tA','tB','dest'];
 function comAjuste(n,e){if(e.man){for(const k of DADOS_ESCALA)if(e[k]!==undefined)n[k]=e[k];n.man=true}return n}
 /* A escala de quem ainda não tem registro é montada aqui, a partir do cadastro. Sem gravar, as outras telas (Ponto Diário, Horas Extras) não a enxergam: grava uma vez, depois de carregar tudo */
+const sigHor=e=>JSON.stringify([e&&e.hq||null,e&&e.h1||'',e&&e.h2||'',e&&e.h3||'',e&&e.h4||'',e&&e.hsx||null]);
 function gravaFaltantes(){if(faltantesGravados||!db||!CAD||!EMPS_BD||!TP_OK||!CIC_OK)return;faltantesGravados=true;
-  const L=S.emps.filter(e=>e.ciclo&&!e.ex&&!e.man&&!EMPS_BD.has(chp(e.mat)));if(!L.length)return;
+  const L=S.emps.filter(e=>e.ciclo&&!e.ex&&!e.man&&(!EMPS_BD.has(chp(e.mat))||EMPS_BD.get(chp(e.mat))!==sigHor(e)));if(!L.length)return;
   (async()=>{for(let i=0;i<L.length;i+=150)await gravaLote(L.slice(i,i+150))})()}
 function syncCad(){if(!CAD)return;const seen=new Set(),L=[];
   for(const e of S.emps){const k=chp(e.mat),c=CAD.get(k),ok=!!(c&&c.ativo!==false&&tipoDe(c));seen.add(k);if(ehFora(e.mat))continue;
