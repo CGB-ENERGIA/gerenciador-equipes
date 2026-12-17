@@ -456,6 +456,7 @@ const colunasDaLista = computed(() => {
 const FILTROS = [
   { campo: 'base', rotulo: 'Base' },
   { campo: 'setor', rotulo: 'Setor' },
+  { campo: 'gerente', rotulo: 'Gerente' },
   { campo: 'coordenador', rotulo: 'Coordenador' },
   { campo: 'supervisor', rotulo: 'Supervisor' },
   { campo: 'funcao', rotulo: 'Função' },

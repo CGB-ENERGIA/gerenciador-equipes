@@ -23,6 +23,7 @@ import auth
 import jornada_escopo as escopos
 import vinculo
 from database.database import SessionLocal
+from nucleo.gerentes import gerentes_por_chapa
 
 bp = Blueprint("jornada_he", __name__)
 
@@ -238,6 +239,9 @@ def _conferir(session, usuario):
             "grupo": x.get("grupo"), "situacao": "Desligado",
         })
     _completar_nomes(colab)
+    gerentes = gerentes_por_chapa(session)
+    for registro in colab:
+        registro["gerente"] = gerentes.get(registro["chapa"], "")
     semv = consulta(session, SQL_SEM_VINCULO)
 
     escopo = escopos.chapas_no_escopo(session, usuario, False, saidas=saidas)

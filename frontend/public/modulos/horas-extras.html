@@ -508,7 +508,7 @@ body{background-image:linear-gradient(135deg,transparent 0 60%,color-mix(in srgb
       </div>
       <div class="fchips" id="fchips"></div>
       <div hidden>
-        <select multiple id="f_coord"></select><select multiple id="f_sup"></select><select multiple id="f_base"></select><select multiple id="f_setor"></select>
+        <select multiple id="f_ger"></select><select multiple id="f_coord"></select><select multiple id="f_sup"></select><select multiple id="f_base"></select><select multiple id="f_setor"></select>
         <select multiple id="f_eq"></select><select multiple id="f_teq"></select><select multiple id="f_tf"></select>
       </div>
       <div class="note" id="fonte"></div>
@@ -684,7 +684,7 @@ async function api(url,metodo='GET',corpo){
 }
 
 /* ===== Cadastro / filiação ===== */
-const SEM={grupo:'Sem cadastro',base:'(sem cadastro)',setor:'(sem cadastro)',coord:'(sem cadastro)',sup:'(sem cadastro)',eq:'(sem cadastro)',teq:'(sem cadastro)',tf:'(sem cadastro)'};
+const SEM={grupo:'Sem cadastro',ger:'(sem cadastro)',base:'(sem cadastro)',setor:'(sem cadastro)',coord:'(sem cadastro)',sup:'(sem cadastro)',eq:'(sem cadastro)',teq:'(sem cadastro)',tf:'(sem cadastro)'};
 let CAD=new Map(),COLABS=[];
 /* Nome padronizado da base (o mesmo das Premissas da planilha de controle). O base-resumo escreve a mesma base de formas diferentes. */
 const BASE_ALIAS={'BCB':'BACABAL','PDT':'PRESIDENTE DUTRA','PDS':'PEDREIRAS','PRES DUTRA':'PRESIDENTE DUTRA','STI':'SANTA INES','ITM':'ITAPECURU','BDC':'BARRA DO CORDA'};
@@ -744,7 +744,7 @@ function lerBatidas(wb){
 
 
 /* ===== Filtros de filiação ===== */
-const FIL=[['f_coord','coord'],['f_sup','sup'],['f_base','base'],['f_setor','setor'],['f_eq','eq'],['f_teq','teq'],['f_tf','tf']];
+const FIL=[['f_ger','ger'],['f_coord','coord'],['f_sup','sup'],['f_base','base'],['f_setor','setor'],['f_eq','eq'],['f_teq','teq'],['f_tf','tf']];
 function popularFiltros(){
   const chapas=COLABS.map(c=>c[0]);
   for(const [id,campo] of FIL){
@@ -757,7 +757,7 @@ function popularFiltros(){
 
 
 /* ===== Filtros modernos: lista própria, escolher de novo tira o filtro, chips e Limpar filtros ===== */
-const FNOME={f_coord:'Coordenador',f_sup:'Supervisor / responsável',f_base:'Base',f_setor:'Setor',f_eq:'Equipe',f_teq:'Tipo de equipe',f_tf:'Direto / Indireto'};
+const FNOME={f_ger:'Gerente',f_coord:'Coordenador',f_sup:'Supervisor / responsável',f_base:'Base',f_setor:'Setor',f_eq:'Equipe',f_teq:'Tipo de equipe',f_tf:'Direto / Indireto'};
 /* cada filtro aceita vários valores: dentro do mesmo filtro vale qualquer um; entre filtros, todos */
 const FV=id=>[...$('#'+id).selectedOptions].map(o=>o.value);
 const marc=(sel,k)=>Array.isArray(sel)?sel.includes(k):sel===k;
@@ -1391,7 +1391,7 @@ async function carregarAnalise(){
     const res=await api('/api/he-dados?tipo=resumo');
     if(!res.linhas){av.innerHTML='O banco ainda não tem batidas. '+(NIVEL==='gestor'?'Use a aba <b>Carga da base</b> para enviar a primeira planilha.':'Peça a quem alimenta a base para enviar a primeira planilha.');$('#vAnalise').classList.add('hidden');return}
     const [cb,cd]=await Promise.all([api('/api/he-dados?tipo=colabs'),api('/api/he-dados?tipo=cadastro')]);
-    CAD=new Map(cd.cadastro.map(r=>[r.chapa,{grupo:r.grupo||'—',baseOrig:V(r.base),base:baseOk(V(r.base)),setor:V(r.setor),coord:nome2(V(r.coord)),sup:nome2(V(r.sup)),eq:V(r.eq),teq:V(r.teq),tf:V(r.tf)}]));
+    CAD=new Map(cd.cadastro.map(r=>[r.chapa,{grupo:r.grupo||'—',baseOrig:V(r.base),base:baseOk(V(r.base)),setor:V(r.setor),ger:nome2(V(r.ger)),coord:nome2(V(r.coord)),sup:nome2(V(r.sup)),eq:V(r.eq),teq:V(r.teq),tf:V(r.tf)}]));
     COLABS=cb.colabs;
     const fora=cb.fora?` ${N(cb.fora)} sem cadastro ou desligados ficam fora da análise.`:'';
     popularFiltros();

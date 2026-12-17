@@ -41,6 +41,7 @@ import jornada_he as nucleo
 from database.database import SessionLocal
 from database.models import Colaborador
 from integracao import montar_linhas
+from nucleo.gerentes import gerentes_por_chapa
 import programar_ferias as programacao
 
 bp = Blueprint("folgas", __name__)
@@ -247,7 +248,7 @@ def ler_um(session, col, identificador):
 
 
 def gravar_varios(session, col, documentos, autor):
-    """{id: data} numa ida só ao banco (no Neon, cada ida custa caro)."""
+    """{id: data} numa ida só ao banco (o banco é remoto: cada ida custa caro)."""
     if not documentos:
         return
     session.execute(text(
@@ -284,6 +285,7 @@ def roster(session, com_livres=False):
         for chapa, dia in session.query(Colaborador.CHAPA, Colaborador.DATA_DESLIGAMENTO)
         if dia
     }
+    gerentes = gerentes_por_chapa(session)
     pessoas, vistas = [], set()
     for x in montar_linhas(session):
         alocado = x.get("grupo") in ("Alocado", "Indireto")
@@ -300,6 +302,7 @@ def roster(session, com_livres=False):
             "base": regras.padronizar_base(x.get("base")),
             "base_origem": x.get("base") or "",  # a Jornada agrupa por este
             "setor": x.get("setor") or "",
+            "gerente": gerentes.get(x["chapa"], ""),
             # indireto não tem coordenador: o responsável ocupa o lugar (igual à Escala), senão o card "por coordenador" fica vazio
             "coordenador": (x.get("coordenador") or x.get("responsavel") if indireto else x.get("coordenador")) or sem_gestor,
             "supervisor": (x.get("responsavel") if indireto else x.get("supervisor")) or sem_gestor,

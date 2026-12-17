@@ -448,6 +448,7 @@ const GRAVES = new Set(['jornada_longa', 'extra_acima', 'sem_intervalo', 'interj
 const FILTROS = [
   { campo: 'base', rotulo: 'Base' },
   { campo: 'setor', rotulo: 'Setor' },
+  { campo: 'gerente', rotulo: 'Gerente' },
   { campo: 'coordenador', rotulo: 'Coordenador' },
   { campo: 'supervisor', rotulo: 'Supervisor' },
   { campo: 'funcao', rotulo: 'Função' },

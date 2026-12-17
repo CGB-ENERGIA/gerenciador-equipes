@@ -21,6 +21,7 @@ import jornada_he as nucleo
 import sql_horas as SQL
 import vinculo
 from database.database import SessionLocal
+from nucleo.gerentes import gerentes_por_chapa
 
 bp = Blueprint("horas_extras", __name__)
 
@@ -235,7 +236,8 @@ def dados():
                               "fora": sum(1 for x in vistas if x["chapa"] in fora)})
 
         if tipo == "cadastro":
-            linhas = consulta(session, SQL_CADASTRO)
+            gerentes = gerentes_por_chapa(session)
+            linhas = [{**x, "ger": gerentes.get(x["chapa"], "")} for x in consulta(session, SQL_CADASTRO)]
             return responder({"cadastro": visiveis(linhas)})
 
         if tipo == "batidas":

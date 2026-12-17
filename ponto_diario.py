@@ -89,7 +89,8 @@ def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previsto
             resumo[a["codigo"]] += 1
         saida.append({
             "chapa": pessoa["chapa"], "nome": pessoa["nome"], "funcao": pessoa["funcao"],
-            "base": pessoa["base"], "setor": pessoa["setor"], "coordenador": pessoa["coordenador"],
+            "base": pessoa["base"], "setor": pessoa["setor"], "gerente": pessoa.get("gerente", ""),
+            "coordenador": pessoa["coordenador"],
             "supervisor": pessoa["supervisor"], "equipe": pessoa["equipe"],
             "batidas": d["p"], "previsto": d["s"], "base_do_dia": d["hb"],
             "trabalhado": ht if d["p"] else None,
@@ -188,7 +189,7 @@ def montar_calendario(pessoas, previstos, linhas, inicio, quantos, limites=regra
                 "alertas": [{"codigo": a["codigo"], "nivel": a["nivel"], "detalhe": a["detalhe"]} for a in alertas],
             })
         saida.append({
-            **{k: pessoa.get(k, "") for k in ("chapa", "nome", "funcao", "base", "setor", "coordenador", "supervisor", "equipe")},
+            **{k: pessoa.get(k, "") for k in ("chapa", "nome", "funcao", "base", "setor", "gerente", "coordenador", "supervisor", "equipe")},
             "dias": dias,
         })
     saida.sort(key=lambda x: (x["base"] or "", x["equipe"] or "", x["nome"]))
