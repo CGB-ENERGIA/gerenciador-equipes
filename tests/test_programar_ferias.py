@@ -81,3 +81,12 @@ def test_a_curva_fica_suave_mesmo_com_todos_vencendo_juntos():
     propostas, _ = pf.programar([pessoa(n, "2027-09-30") for n in range(21)], HOJE)
     contagem = por_mes(propostas).values()
     assert max(contagem) - min(contagem) <= 1
+
+
+def test_ferias_marcadas_a_mao_sao_respeitadas_mesmo_depois_da_data_limite():
+    # marcada para depois do limite (situação "no_prazo" não vale): a marcação existente continua valendo
+    manual = pessoa(1, "2027-01-31", situacao="critico", lancamentos=[["2027-03-01", "2027-03-31"]])
+    atual = pessoa(2, "2027-06-30", situacao="critico", lancamentos=[["2026-12-01", "2026-12-31"]])
+    livre = pessoa(3, "2027-06-30")
+    propostas, _ = pf.programar([manual, atual, livre], HOJE)
+    assert {p["chapa"] for p in propostas} == {"3"}

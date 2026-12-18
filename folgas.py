@@ -378,6 +378,7 @@ def dados():
             "grupos_de_funcao": GRUPOS_DE_FUNCAO,
             "pode": {
                 "editar": auth.EDITAR_ESCALA in permissoes,
+                "automatica": _e_administrador(usuario),
                 "importar": auth.CONFIGURAR_JORNADA in permissoes,
             },
         })
@@ -668,24 +669,35 @@ def importar():
     return responder({**resumo, "recusadas": recusadas[:100], "total_recusadas": len(recusadas)})
 
 
+def _e_administrador(usuario):
+    return usuario.get("nivel") == auth.NIVEL_ADMINISTRADOR
+
+
 @bp.route("/api/folgas/programar-ferias", methods=["POST"])
 @auth.exige_permissao(auth.EDITAR_ESCALA)
 def programar_ferias():
     """Distribui as férias de quem ainda não tem, dentro da cota de cada mês.
-    Sem 'aplicar' só mostra a proposta; com 'aplicar' recalcula na hora e grava."""
+    Sem 'aplicar' só mostra a proposta; com 'aplicar' recalcula na hora e grava.
+    Só o Administrador usa. Férias já marcadas à mão nunca são trocadas."""
     usuario = auth.usuario_logado()
+    if not _e_administrador(usuario):
+        return erro("A programação automática de férias é só do Administrador.", 403)
     aplicar = bool((request.get_json(silent=True) or {}).get("aplicar"))
     session = SessionLocal()
     try:
         hoje = _hoje()
         propostas, sem_limite = programacao.programar(_pessoas_com_ferias(session, usuario, hoje), hoje)
         if aplicar and propostas:
-            gravar_varios(session, "ausencia", {
-                f"{p['chapa']}|{p['inicio']}|FER": {
-                    "chapa": p["chapa"], "tipo": "FER", "inicio": p["inicio"], "fim": p["fim"], "origem": "automatica"}
-                for p in propostas
-            }, usuario["nome"])
-            session.commit()
+            existentes = ler_colecao(session, "ausencia")
+            novas = {}
+            for p in propostas:
+                chave = f"{p['chapa']}|{p['inicio']}|FER"
+                if chave in existentes and existentes[chave].get("origem") != "automatica":
+                    continue  # marcação manual no mesmo dia: fica como está
+                novas[chave] = {"chapa": p["chapa"], "tipo": "FER", "inicio": p["inicio"], "fim": p["fim"], "origem": "automatica"}
+            if novas:
+                gravar_varios(session, "ausencia", novas, usuario["nome"])
+                session.commit()
     finally:
         session.close()
     por_mes = {}

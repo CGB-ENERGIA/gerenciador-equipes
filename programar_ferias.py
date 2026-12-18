@@ -7,6 +7,8 @@ que precisa folgar 1 motorista por mês não pode ficar com 4 no mesmo mês.
 
 Regras:
 - só entra quem tem data limite e ainda não tem férias marcadas dentro do prazo;
+- férias já marcadas (à mão ou por uma rodada anterior), em curso ou futuras, são respeitadas:
+  quem tem uma não recebe outra, mesmo que ela caia depois da data limite;
 - o início é sempre uma segunda-feira (art. 134, §3º da CLT veda começar nos 2 dias
   que antecedem o repouso semanal) e com pelo menos 30 dias de aviso (art. 135);
 - o último dia para sair é 30 dias antes da data limite; o primeiro, quando o período
@@ -90,6 +92,8 @@ def programar(pessoas, hoje):
             ferias = p.get("ferias") or {}
             if ferias.get("situacao") in ("programada", "em_ferias"):
                 continue
+            if any(saida >= hoje.isoformat() or volta > hoje.isoformat() for saida, volta in p.get("lancamentos") or []):
+                continue  # já tem férias marcadas: a marcação existente vale
             if not ferias.get("limite"):
                 sem_limite.append(p["chapa"])
                 continue

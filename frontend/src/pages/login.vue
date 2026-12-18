@@ -159,6 +159,18 @@
                 />
 
                 <q-input
+                  v-model="cadastro.chapa"
+                  outlined
+                  dense
+                  class="q-mb-md"
+                  label="Matrícula (chapa)"
+                  hint="A mesma do seu cadastro de colaborador; liga o acesso às suas equipes"
+                  inputmode="numeric"
+                  maxlength="20"
+                  :disable="enviandoCadastro"
+                />
+
+                <q-input
                   v-model="cadastro.usuario"
                   outlined
                   dense
@@ -363,7 +375,7 @@ const enviandoCadastro = ref(false)
 const cadastroEnviado = ref(false)
 // login que recebeu "aguarda aprovação": mostra o aviso fixo no cartão
 const aguardandoAprovacao = ref(false)
-const cadastro = reactive({ nome: '', usuario: '', senha: '', confirmacao: '' })
+const cadastro = reactive({ nome: '', chapa: '', usuario: '', senha: '', confirmacao: '' })
 
 const tituloCartao = computed(() => {
   if (modoCadastro.value) return 'Criar meu acesso'
@@ -380,6 +392,7 @@ const subtituloCartao = computed(() => {
 const cadastroValido = computed(
   () =>
     cadastro.nome.trim() &&
+    cadastro.chapa.trim() &&
     cadastro.usuario.trim() &&
     cadastro.senha.length >= SENHA_MINIMA &&
     cadastro.senha === cadastro.confirmacao
@@ -401,6 +414,7 @@ async function enviarCadastro() {
   try {
     await solicitarCadastro({
       nome: cadastro.nome.trim(),
+      chapa: cadastro.chapa.trim(),
       usuario: cadastro.usuario.trim(),
       senha: cadastro.senha
     })
@@ -408,7 +422,7 @@ async function enviarCadastro() {
     // leva o login digitado de volta para a tela de entrar
     login.value = cadastro.usuario.trim()
     senha.value = ''
-    Object.assign(cadastro, { nome: '', usuario: '', senha: '', confirmacao: '' })
+    Object.assign(cadastro, { nome: '', chapa: '', usuario: '', senha: '', confirmacao: '' })
     modoCadastro.value = false
     cadastroEnviado.value = true
   } catch (e) {

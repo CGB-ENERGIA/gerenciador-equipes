@@ -299,7 +299,7 @@ def test_visualizador_ve_e_exporta_sem_gravar(base):
     base.query(Colaborador).filter_by(CHAPA="0010").one().DATA_DESLIGAMENTO = date(2027, 6, 10)
     base.commit()
     r = ler(90).get_json()
-    assert "0010" in chapas(ler(90)) and r["pode"] == {"editar": False, "importar": False}
+    assert "0010" in chapas(ler(90)) and r["pode"] == {"editar": False, "importar": False, "automatica": False}
     assert all("saida" not in p for p in r["pessoas"])
     assert pedir(90, "baixada", chapas=["0010"], retorno="2027-02-01").status_code == 403
     assert importar(90, planilha()).status_code == 403
@@ -352,4 +352,6 @@ def test_programar_ferias_automatico_mostra_e_grava_sem_passar_da_cota(base):
     # rodar de novo não programa quem já está programado
     de_novo = cliente(ADMIN).post("/api/folgas/programar-ferias", json={}).get_json()
     assert "0010" not in {p["chapa"] for p in de_novo["propostas"]}
-    assert cliente(SUP_BACABAL).post("/api/folgas/programar-ferias", json={}).status_code in (200, 403)
+    # só o Administrador programa automaticamente; o supervisor nem vê o botão
+    assert cliente(SUP_BACABAL).post("/api/folgas/programar-ferias", json={}).status_code == 403
+    assert ler(ADMIN).get_json()["pode"]["automatica"] is True and ler(SUP_BACABAL).get_json()["pode"]["automatica"] is False

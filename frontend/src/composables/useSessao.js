@@ -80,11 +80,11 @@ async function entrar(login, senha) {
 }
 
 /** Autocadastro: cria a conta como pendente; um administrador aprova depois. */
-async function solicitarCadastro({ nome, usuario: login, senha }) {
+async function solicitarCadastro({ nome, usuario: login, senha, chapa }) {
   const resposta = await fetch('/api/cadastro', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nome, usuario: login, senha })
+    body: JSON.stringify({ nome, usuario: login, senha, chapa })
   })
 
   const dados = await resposta.json().catch(() => ({}))

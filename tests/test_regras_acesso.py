@@ -1014,9 +1014,12 @@ def test_supervisor_pode_responder_direto_ao_gerente_e_herda_o_escopo(Sessao):
 # Autocadastro: a pessoa pede o acesso, o administrador aprova
 # ------------------------------------------------------------
 
-def pedir_cadastro(usuario="novo", senha="senha-boa", nome="Novo Fulano"):
+def pedir_cadastro(usuario="novo", senha="senha-boa", nome="Novo Fulano", chapa="40"):
     c = modulo_app.app.test_client()  # sem login
-    return c, c.post("/api/cadastro", json={"usuario": usuario, "nome": nome, "senha": senha})
+    corpo = {"usuario": usuario, "nome": nome, "senha": senha}
+    if chapa is not None:
+        corpo["chapa"] = chapa
+    return c, c.post("/api/cadastro", json=corpo)
 
 
 def conta(Sessao, login):
@@ -1029,6 +1032,7 @@ def test_cadastro_cria_conta_pendente_sem_acesso(Sessao):
     nova = conta(Sessao, "novo")
     assert nova.PENDENTE and not nova.ATIVO
     assert nova.NIVEL == "SUPERVISOR" and nova.SENHA_HASH != "senha-boa"
+    assert nova.CHAPA == "40"  # a matrícula liga a conta ao cadastro
 
     # com a senha certa ainda nao entra, e a tela recebe o aviso proprio
     r = c.post("/api/login", json={"usuario": "novo", "senha": "senha-boa"})
@@ -1042,13 +1046,25 @@ def test_cadastro_valida_dados_e_login_repetido(Sessao):
     assert pedir_cadastro(usuario="ADMIN")[1].status_code == 400
     assert conta(Sessao, "ADMIN") is None
     assert pedir_cadastro()[1].status_code == 200
-    assert pedir_cadastro(usuario="NOVO")[1].status_code == 400
+    assert pedir_cadastro(usuario="NOVO", chapa="30")[1].status_code == 400
+
+
+def test_cadastro_exige_matricula_do_cadastro_de_colaboradores(Sessao):
+    r = pedir_cadastro(chapa=None)[1]
+    assert r.status_code == 400 and "matrícula" in r.get_json()["erro"]
+    assert pedir_cadastro(chapa="   ")[1].status_code == 400
+    r = pedir_cadastro(chapa="999999")[1]
+    assert r.status_code == 400 and "não está no cadastro" in r.get_json()["erro"]
+    assert conta(Sessao, "novo") is None
+    assert pedir_cadastro(chapa="40.0")[1].status_code == 200  # número que veio do Excel
+    outra = pedir_cadastro(usuario="outro", chapa="40")[1]
+    assert outra.status_code == 400 and "já está na conta" in outra.get_json()["erro"]
 
 
 def test_cadastro_nao_deixa_escolher_nivel(Sessao):
     c = modulo_app.app.test_client()
     r = c.post("/api/cadastro", json={
-        "usuario": "esperto", "nome": "E", "senha": "senha-boa",
+        "usuario": "esperto", "nome": "E", "senha": "senha-boa", "chapa": "40",
         "nivel": "ADMINISTRADOR", "ativo": True, "pendente": False,
     })
     assert r.status_code == 200
@@ -1057,9 +1073,13 @@ def test_cadastro_nao_deixa_escolher_nivel(Sessao):
 
 
 def test_cadastro_tem_limite_por_ip(Sessao):
+    s = Sessao()
+    s.add_all([Colaborador(CHAPA=f"9{i}", NOME=f"EXTRA {i}", TIPO_FUNÇÃO="DIRETO", AFASTADO=False) for i in range(MAX_CADASTROS_POR_IP + 1)])
+    s.commit()
+    s.close()
     for i in range(MAX_CADASTROS_POR_IP):
-        assert pedir_cadastro(usuario=f"u{i}")[1].status_code == 200
-    assert pedir_cadastro(usuario="u-extra")[1].status_code == 429
+        assert pedir_cadastro(usuario=f"u{i}", chapa=f"9{i}")[1].status_code == 200
+    assert pedir_cadastro(usuario="u-extra", chapa=f"9{MAX_CADASTROS_POR_IP}")[1].status_code == 429
 
 
 def test_admin_aprova_e_a_pessoa_entra(Sessao):

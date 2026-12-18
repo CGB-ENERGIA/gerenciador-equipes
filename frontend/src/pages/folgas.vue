@@ -40,7 +40,7 @@
             <q-btn v-else color="primary" no-caps icon="beach_access" label="Marcar férias" @click="abrirFerias()" />
           </template>
           <q-btn
-            v-if="painel === 'ferias' && dados.pode.editar"
+            v-if="painel === 'ferias' && dados.pode.automatica"
             outline
             no-caps
             icon="auto_fix_high"

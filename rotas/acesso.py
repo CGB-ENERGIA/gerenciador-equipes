@@ -274,10 +274,15 @@ def solicitar_cadastro():
     nome_usuario = str(dados.get("usuario", "")).strip()
     nome = str(dados.get("nome", "")).strip()
     senha = str(dados.get("senha", ""))
+    chapa = str(dados.get("chapa") or "").strip()
+    if chapa.endswith(".0"):
+        chapa = chapa[:-2]
 
     if not nome_usuario:
         return jsonify({"erro": "Informe o usuário."}), 400
-    if len(nome_usuario) > 60 or len(nome) > 120:
+    if not chapa:
+        return jsonify({"erro": "Informe a matrícula."}), 400
+    if len(nome_usuario) > 60 or len(nome) > 120 or len(chapa) > 20:
         return jsonify({"erro": "Usuário ou nome grande demais."}), 400
     if not nome:
         return jsonify({"erro": "Informe o nome completo."}), 400
@@ -313,9 +318,17 @@ def solicitar_cadastro():
         if existente:
             return jsonify({"erro": "Já existe um usuário com esse login."}), 400
 
+        # a matrícula liga a conta ao cadastro de colaboradores e aos vínculos dela
+        from rotas.usuarios import validar_chapa_usuario  # tardio: usuarios importa este módulo
+
+        problema_chapa = validar_chapa_usuario(session, chapa)
+        if problema_chapa:
+            return jsonify({"erro": problema_chapa}), 400
+
         session.add(Usuario(
             USUARIO=nome_usuario,
             NOME=nome,
+            CHAPA=chapa,
             NIVEL=NIVEL_PADRAO_CADASTRO,
             ATIVO=False,
             PENDENTE=True,
