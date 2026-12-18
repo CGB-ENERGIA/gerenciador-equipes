@@ -490,6 +490,13 @@ const cascataDaVisaoGeral = computed(() => {
       ]
     })
   )
+  // Quem lidera uma equipe do setor e já está na Gerência é a mesma pessoa: a equipe
+  // fica abaixo do nome dele (num quadro só), e não repetida no cartão do setor.
+  const proprios = []
+  for (const r of repartidos) {
+    for (const chapa of r.resto.filter(c => nos.has(c))) proprios.push({ grupo: r.grupo, chapa })
+    r.resto = r.resto.filter(c => !nos.has(c))
+  }
   let raizes = []
   for (const no of nos.values()) {
     const chefe = no.responsavel !== no.id ? nos.get(no.responsavel) : null
@@ -508,6 +515,9 @@ const cascataDaVisaoGeral = computed(() => {
   for (const no of nos.values()) no.filhos.push(...setoresDasBases(no.bases, no.id))
   const pendurar = (chapa, apoio, cartao) => {
     if (cartao) (apoio ? nos.get(chapa).apoios : nos.get(chapa).filhos).push(cartao)
+  }
+  for (const { grupo, chapa } of proprios) {
+    pendurar(chapa, false, noDoSetor(grupo, null, `proprio-${grupo.nome}-${chapa}`, [chapa], [chapa]))
   }
   for (const { grupo, inteiro, partes, resto } of repartidos) {
     if (inteiro) {
