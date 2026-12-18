@@ -818,7 +818,24 @@ const proximos = computed(() =>
 )
 function abrirPessoa(chapa) {
   const pessoa = dados.value.pessoas.find(p => p.chapa === chapa)
-  if (pessoa) aberta.value = pessoa
+  if (pessoa) {
+    aberta.value = pessoa
+    return
+  }
+  // sem linha no dia escolhido (ponto daquele dia incompleto ou pessoa sem batida): o diálogo abre
+  // com o que o calendário já sabe — os últimos dias, os próximos e os alertas de cada um
+  const cal = calendarioPorChapa.value[chapa]
+  if (!cal) return
+  const ate = dados.value.dia
+  aberta.value = {
+    ...cal,
+    batidas: [], previsto: [0, 0, 0, 0], base_do_dia: null, trabalhado: null, saldo: null,
+    alertas: [], ausencia: null, sugestoes: [], amanha: null, turno: null, codigo_escala: '',
+    origem_previsto: 'escala',
+    historico: (cal.dias || [])
+      .filter(d => d.data <= ate && (d.batidas?.length || d.hb))
+      .map(d => ({ data: d.data, batidas: d.batidas || [], previsto: d.s || [0, 0, 0, 0], ht: d.ht || 0, hb: d.hb, alertas: (d.alertas || []).map(a => a.codigo) }))
+  }
 }
 // célula de um dia com ponto carregado: o diálogo abre já naquele dia
 async function abrirCelula(chapa, data) {
