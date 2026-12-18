@@ -21,10 +21,25 @@ def test_dia_normal_sem_alerta():
     assert codigos([dia(0, [H(7), H(11), H(12), H(16)], (H(7), H(11), H(12), H(16)))]) == []
 
 
-def test_tolerancia_de_cinco_minutos_nao_alerta_mas_dez_alerta():
+def test_fora_do_horario_previsto_tolera_dez_minutos_para_mais_e_para_menos():
     previsto = (H(7), H(11), H(12), H(16))
-    assert codigos([dia(0, [H(7, 5), H(11), H(12), H(16)], previsto)]) == []
-    assert codigos([dia(0, [H(7, 12), H(11), H(12), H(16)], previsto)]) == ["desvio"]
+    for entrada in (H(6, 50), H(7, 10), H(7)):  # 10 min cedo, 10 min tarde, no horário
+        assert codigos([dia(0, [entrada, H(11), H(12), H(16)], previsto)]) == []
+    for entrada in (H(6, 49), H(7, 11)):  # 11 min: já alerta
+        assert codigos([dia(0, [entrada, H(11), H(12), H(16)], previsto)]) == ["desvio"]
+    assert codigos([dia(0, [H(7), H(11), H(12), H(16, 10)], previsto)]) == []  # a saída também
+    assert codigos([dia(0, [H(7), H(11), H(12), H(16, 11)], previsto)]) == ["desvio"]
+    # cada batida tem os seus 10 minutos: 8 + 8 não somam um alerta
+    assert codigos([dia(0, [H(7, 8), H(11), H(12), H(16, 8)], previsto)]) == []
+
+
+def test_almoco_de_duas_horas_tolera_dez_minutos():
+    previsto = (H(7), H(12), H(14), H(17))
+    assert codigos([dia(0, [H(7), H(12), H(13, 50), H(17)], previsto)]) == []
+    assert codigos([dia(0, [H(7), H(12), H(13, 49), H(17)], previsto)]) == ["almoco_curto"]
+    # quem tem 1h de almoço previsto não entra nesta regra
+    um = (H(7), H(11), H(12), H(16))
+    assert codigos([dia(0, [H(7), H(11), H(12), H(16)], um)]) == []
 
 
 def test_batida_impar_e_dia_previsto_sem_batida():

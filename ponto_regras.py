@@ -22,8 +22,9 @@ LIMITES = {
     "intervalo_curto": 15,     # art. 71 §1: entre 4h e 6h
     "interjornada_min": 660,   # art. 66: 11h entre uma jornada e a outra
     "dias_seguidos_max": 6,    # art. 67: descanso semanal
-    "tolerancia_marcacao": 5,  # art. 58 §1: minutos por batida
-    "tolerancia_dia": 10,      # art. 58 §1: minutos no dia
+    "tolerancia_marcacao": 10,  # "Fora do horário previsto": minutos de folga na entrada e na saída, para mais e para menos
+    "almoco_previsto": 120,    # quem tem 2h de almoço previstas na Escala
+    "tolerancia_almoco": 10,   # 1h50 não alerta, 1h49 alerta
     "madrugada": 360,          # batida antes das 06:00 sem par vem da jornada da véspera
 }
 
@@ -37,6 +38,7 @@ ARTIGOS = {
     "interjornada": "Art. 66: menos de 11h entre jornadas",
     "dias_seguidos": "Art. 67: mais de 6 dias seguidos",
     "desvio": "Fora do horário previsto",
+    "almoco_curto": "Almoço menor que o previsto de 2h",
 }
 GRAVES = {"jornada_longa", "extra_acima", "sem_intervalo", "interjornada", "dias_seguidos"}
 
@@ -131,13 +133,17 @@ def analisar(dias, limites=LIMITES):
                 if descanso < limites["interjornada_min"]:
                     lista.append(_alerta("interjornada", f"{duracao(descanso)} entre as jornadas (mínimo {duracao(limites['interjornada_min'])})."))
 
+            if len(p) >= 4 and s[2] - s[1] >= limites["almoco_previsto"]:
+                almoco = p[2] - p[1]
+                if almoco < limites["almoco_previsto"] - limites["tolerancia_almoco"]:
+                    lista.append(_alerta("almoco_curto", f"Almoço de {duracao(almoco)}; o previsto é {duracao(s[2] - s[1])}."))
+
             desvios = []
             if s[0] > 0:
                 desvios.append(p[0] - s[0])
             if s[3] > 0 and len(p) % 2 == 0 and len(p) >= 2:
                 desvios.append(p[-1] - s[3])
-            if desvios and (max(abs(x) for x in desvios) > limites["tolerancia_marcacao"]
-                            or sum(abs(x) for x in desvios) > limites["tolerancia_dia"]):
+            if desvios and max(abs(x) for x in desvios) > limites["tolerancia_marcacao"]:
                 partes = []
                 if s[0] > 0:
                     partes.append(f"entrada {hora(p[0])} (previsto {hora(s[0])})")

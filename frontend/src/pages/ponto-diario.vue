@@ -338,7 +338,8 @@
     </q-page-container>
 
     <q-dialog :model-value="aberta !== null" @update:model-value="aberta = null">
-      <q-card v-if="aberta" style="width: 1080px; max-width: 96vw">
+      <!-- a caixa cresce até caber o texto dos alertas; passando de 1500px (ou da tela) a tabela ganha barra de rolagem -->
+      <q-card v-if="aberta" style="width: max-content; min-width: min(1080px, 96vw); max-width: min(1500px, 96vw)">
         <q-card-section class="row items-center q-pb-sm">
           <div>
             <div class="text-h6">{{ aberta.nome }}</div>
@@ -394,6 +395,7 @@
         </q-card-section>
         <q-card-section class="q-pt-none">
           <div class="text-subtitle2">Últimos dias</div>
+          <div class="historico-rolavel">
           <q-markup-table flat dense>
             <thead>
               <tr><th class="text-left">Dia</th><th class="text-left">Turno previsto</th><th class="text-left">Batidas</th><th class="text-right">Previsto</th><th class="text-right">Trabalhado</th><th class="text-left">Alertas</th></tr>
@@ -408,7 +410,7 @@
                 <td>{{ batidas(h.batidas) }}</td>
                 <td class="text-right">{{ h.hb ? duracao(h.hb) : '—' }}</td>
                 <td class="text-right">{{ h.batidas?.length ? duracao(h.ht) : '—' }}</td>
-                <td>{{ h.alertas.map(c => dados.artigos?.[c] || c).join('; ') || '—' }}</td>
+                <td class="alertas-completos">{{ h.alertas.map(c => dados.artigos?.[c] || c).join('; ') || '—' }}</td>
               </tr>
             </tbody>
             <tfoot>
@@ -424,6 +426,7 @@
               </tr>
             </tfoot>
           </q-markup-table>
+          </div>
         </q-card-section>
       </q-card>
     </q-dialog>
@@ -680,7 +683,7 @@ const nSugestoes = animado(computed(() => comSugestao.value.length))
 const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
 const semana = iso => SEMANA[new Date(`${iso}T12:00:00Z`).getUTCDay()]
 const diaSemana = iso => new Date(`${iso}T12:00:00Z`).getUTCDay()
-const CODIGOS = { T: 'Trabalho', F: 'Folga', FER: 'Férias', FE: 'Feriado', AF: 'Afast.', FJ: 'Falta just.', FI: 'Falta', FC: 'Comp.', FO: 'Folga', SA: 'Sobreaviso', DES: 'Deslig.', BR: '—', '?': '—' }
+const CODIGOS = { T: 'Trabalho', F: 'Folga', FER: 'Férias', FE: 'Feriado', AF: 'Afast.', FJ: 'Falta just.', FI: 'Falta', FC: 'Comp.', FB: 'Folga baixada', FO: 'Folga', SA: 'Sobreaviso', DES: 'Deslig.', BR: '—', '?': '—' }
 const LEGENDA = { T: 'Trabalho', F: 'Folga', FE: 'Feriado', FER: 'Férias', AF: 'Afastado', FC: 'Compensação' }
 const hora = m => {
   const v = m % 1440
@@ -831,6 +834,13 @@ function limparFiltros() {
 </script>
 
 <style scoped>
+.historico-rolavel {
+  overflow-x: auto;
+  max-width: 100%;
+}
+.alertas-completos {
+  white-space: nowrap;
+}
 .abas-pill {
   padding: 3px;
   background: rgba(128, 128, 128, 0.14);
@@ -1267,6 +1277,11 @@ function limparFiltros() {
 .cel.c-FE {
   color: #4b3a99;
   background: #e9e3fb;
+  border-color: transparent;
+}
+.cel.c-FB {
+  color: #0b4f6c;
+  background: #d5ecf7;
   border-color: transparent;
 }
 .cel.c-FC {

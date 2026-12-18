@@ -40,6 +40,11 @@ def test_plantao_16h_manha_tarde_e_folga():
     assert seis[0]["hb"] == 480
 
 
+def test_folga_baixada_vale_como_folga():
+    d = prever(emp(ciclo="PL16-4x2"), SEG, ajustes={SEG.isoformat(): {"c": "FB"}})
+    assert d["cod"] == "FB" and d["trabalha"] is False and d["hb"] == 0 and d["s"] == [0, 0, 0, 0]
+
+
 def test_ajuste_de_dia_troca_o_codigo_e_o_turno():
     e = emp(ciclo="PL16-4x2")
     folga = prever(e, SEG, ajustes={SEG.isoformat(): {"c": "F"}})

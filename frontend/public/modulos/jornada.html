@@ -80,6 +80,7 @@ td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .c-SA{background:repeating-linear-gradient(135deg,var(--r) 0 4px,var(--line) 4px 6px);color:var(--ink)}
 .c-AR{background:var(--pink);color:#fff;border-color:var(--pink)}
 .c-FC{background:var(--sky);color:#0a2540;border-color:var(--sky)}
+.c-FB{background:light-dark(#d5ecf7,#1f3b4d);color:light-dark(#0b4f6c,#bfe3f2);border-color:transparent}
 .c-FE{background:light-dark(#e9e3fb,#2c2754);color:light-dark(#4b3a99,#c9bdfd);border-color:transparent}
 .c-TF{background:var(--w);color:var(--pink);border:2px solid var(--pink)}
 .cell.sel{outline:3px solid #1e6fd9;outline-offset:-2px;box-shadow:0 0 0 2px #fff inset}.sel-mode .cell{cursor:cell}.sel-mode{user-select:none}.c-BR{background:transparent!important;color:transparent!important;border:1px dashed var(--line)!important}.c-DES{background:repeating-linear-gradient(135deg,#eee 0 4px,#e2e2e2 4px 8px)!important;color:#888!important;border:1px solid #ddd!important}
@@ -427,8 +428,8 @@ const claude = (() => {
 {
 const BASES=['Bacabal','Santa Inês','Itapecuru','Pedreiras','Presidente Dutra','SPOT Santa Inês','SPOT Barra do Corda'];
 const VIG='2026-12-16',FIM='2028-01-15',ANC='2026-12-14',TOL=0;
-const COD={BR:'Em branco (sem escala lançada)',T:'Trabalho',F:'Repouso',SA:'Sobreaviso no repouso',AR:'Trabalho em repouso',FO:'Folga obrigatória agendada',FC:'Folga compensatória',FE:'Feriado',TF:'Trabalho em feriado',SB:'Sem batida',FER:'Férias',AF:'Afastamento / atestado',FJ:'Falta justificada',FI:'Falta injustificada',DES:'Desligado (após a saída)'};
-const WORK=new Set(['T','AR','TF']),REST=new Set(['F','SA','FC','FO']),AUS=new Set(['FER','AF','FJ','FI','SB']);
+const COD={BR:'Em branco (sem escala lançada)',T:'Trabalho',F:'Repouso',SA:'Sobreaviso no repouso',AR:'Trabalho em repouso',FO:'Folga obrigatória agendada',FC:'Folga compensatória',FB:'Folga baixada',FE:'Feriado',TF:'Trabalho em feriado',SB:'Sem batida',FER:'Férias',AF:'Afastamento / atestado',FJ:'Falta justificada',FI:'Falta injustificada',DES:'Desligado (após a saída)'};
+const WORK=new Set(['T','AR','TF']),REST=new Set(['F','SA','FC','FB','FO']),AUS=new Set(['FER','AF','FJ','FI','SB']);
 const DEFC=[{id:'12x36',nome:'12x36: 12h de trabalho e 36h de descanso (Cl. 9ª)',p:'TF',reg12:true},{id:'5x2-SD',nome:'Seg a sex, repouso sáb e dom',p:'TTTTTFF'.repeat(4)},{id:'DS-SEG',nome:'Ter a sáb, repouso dom e seg',p:'FTTTTTF'.repeat(4)},{id:'SS-ROD',nome:'Cobre domingo, domingo livre 1 vez a cada 4 semanas',p:'TTTTFFT'.repeat(3)+'TTTTTFF'},{id:'SS-QZ',nome:'Cobre domingo, domingo livre quinzenal',p:'TTTTFFTTTTTTFF'.repeat(2)},{id:'PL16-4x2',nome:'Plantão 16h: 2 manhãs (07–15), 2 tardes (15–23), 2 folgas',p:'AABBFF',tA:['07:00','15:00'],tB:['15:00','23:00'],ferT:true},{id:'PL16-6S',nome:'Plantão 16h, 6 semanas: domingo livre a cada 3 semanas, sem passar da tarde para a manhã',p:'BBBFAAFFFFBBBBBFAAAFFFBBBFAAAAAAFFAAAFFBBB',tA:['07:00','15:00'],tB:['15:00','23:00'],ferT:true},{id:'PL8-2x1',nome:'Plantão 8h: 2 dias de trabalho, 1 folga (horário do cadastro)',p:'TTF',ferT:true},{id:'PL8-4x2',nome:'Plantão 8h: 4 dias de trabalho, 2 folgas (horário do cadastro)',p:'TTTTFF',ferT:true}];
 const S={emps:[],cic:[],fer:[],aus:{},aj:{},pt:{},bh:{},tp:{}};
 let db=null,dl=null,EMPS_BD=null,TP_OK=false,CIC_OK=false,faltantesGravados=false,mes='',view='tipos',editEmp=null,ptUnsub=null,ptYms='';
@@ -952,7 +953,7 @@ function setView(){const h=(location.hash||'#grade').slice(1);view=SO_CADASTRO?(
   for(const v of VIEWS)$('v-'+v).classList.toggle('hide',v!==view);
   document.querySelector('.bar').style.display=['tipos','cadastro','regras'].includes(view)?'none':'';$('kpis').style.display=['tipos','cadastro','regras','conf','sobreaviso'].includes(view)?'none':'';$('fMes').closest('label').style.display=view==='conf'?'none':'';$('fHoje').closest('label').style.display=view==='conf'||!PONTO?'none':'';
   for(const a of $('tabs').querySelectorAll('a'))a.classList.toggle('on',a.getAttribute('href')==='#'+view);render()}
-const CODS=['T','F','SA','FC','FE','FER','AF','FJ','FI'];
+const CODS=['T','F','SA','FC','FB','FE','FER','AF','FJ','FI'];
 function ajLote(mats,s,fn){for(const m of mats){const v=fn(m);(S.aj[m]=S.aj[m]||{})[s]=v;ajFila(m)}render()}
 /* Alerta clicável: mostra a regra infringida (texto da aba Regras aplicadas) e como corrigir */
 const REGRAS=[
@@ -1374,7 +1375,7 @@ document.addEventListener('click',ev=>{const t=ev.target;if(!t||!t.dataset)retur
   if(t.dataset.cydel){const id=t.dataset.cydel;if(S.emps.some(e=>e.ciclo===id)){banner('O ciclo '+id+' está em uso; troque o ciclo desses empregados antes de excluir.');return}const pad=DEFC.some(c=>c.id===id);S.cic=S.cic.filter(c=>c.id!==id);opts();render();if(db)w('cic/'+id,()=>pad?db.doc('cic/'+id).set({id,excl:true}):db.doc('cic/'+id).delete())}});
 $('cAdd').onclick=()=>{const id=sid($('cNovo').value.trim());if(!$('cNovo').value.trim()||S.cic.some(c=>c.id===id))return;const L=Math.min(56,Math.max(2,+$('cTam').value||28));saveCic({id,nome:'Novo ciclo',p:L%7===0?'TTTTTFF'.repeat(L/7):'T'.repeat(L-Math.ceil(L*2/7))+'F'.repeat(Math.ceil(L*2/7))});$('cNovo').value=''};
 /* ---------- Exportação: Excel (.xlsx) e relatório em PDF por supervisor e equipe ---------- */
-const CORES={BR:['FFFFFF','FFFFFF'],T:['CFEEDB','0F5132'],F:['FFD84D','4A3A00'],SA:['FFE98A','4A3A00'],AR:['D6246E','FFFFFF'],FO:['FFF0E0','B45309'],FC:['1E6FD9','FFFFFF'],FE:['6D3FC0','FFFFFF'],TF:['E6DCFA','4B2A96'],SB:['FFFFFF','000000'],FER:['0B8F9C','FFFFFF'],AF:['55555C','FFFFFF'],FJ:['E8710A','FFFFFF'],FI:['C00000','FFFFFF'],DES:['E5E5E5','6B6B6B']};
+const CORES={BR:['FFFFFF','FFFFFF'],T:['CFEEDB','0F5132'],F:['FFD84D','4A3A00'],SA:['FFE98A','4A3A00'],AR:['D6246E','FFFFFF'],FO:['FFF0E0','B45309'],FC:['1E6FD9','FFFFFF'],FB:['BFE3F2','0B4F6C'],FE:['6D3FC0','FFFFFF'],TF:['E6DCFA','4B2A96'],SB:['FFFFFF','000000'],FER:['0B8F9C','FFFFFF'],AF:['55555C','FFFFFF'],FJ:['E8710A','FFFFFF'],FI:['C00000','FFFFFF'],DES:['E5E5E5','6B6B6B']};
 const crcT=(()=>{const t=[];for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
 const crc32=b=>{let c=0xFFFFFFFF;for(let i=0;i<b.length;i++)c=crcT[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
 function zipar(arqs){const enc=new TextEncoder(),P=[],C=[];let off=0;
