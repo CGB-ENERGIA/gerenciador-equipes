@@ -189,3 +189,17 @@ def test_previsto_e_turno_vem_da_escala_quando_ha_escala():
     assert anterior["origem_previsto"] == "ponto" and anterior["previsto"] == [H(7), 0, 0, H(16)]
     assert ponto_diario.inicio_do_ciclo(date(2026, 12, 16)) == date(2026, 12, 16)
     assert ponto_diario.inicio_do_ciclo(date(2027, 1, 15)) == date(2026, 12, 16)
+
+
+def test_quem_nao_tem_ponto_no_dia_abre_a_caixa_com_o_historico_anterior():
+    pessoa = {"chapa": "0010", "nome": "ANA", "funcao": "ELETRICISTA", "base": "BACABAL", "setor": "",
+              "coordenador": "", "supervisor": "SUP", "equipe": "E1"}
+    anterior = {"chapa": "10", "data": INICIO - timedelta(days=2), "batidas": [H(7), H(11), H(12), H(16)],
+                "previsto": [H(7), 0, 0, H(16)], "hbase": 480, "htrab": 0}
+    sem_linha = []
+    saida, resumo = ponto_diario.montar([pessoa], [anterior], INICIO, sem_linha=sem_linha)
+    assert saida == [] and not resumo  # não entra na tabela do dia nem nos alertas
+    assert [h["data"] for h in sem_linha[0]["historico"]] == [(INICIO - timedelta(days=2)).isoformat()]
+    assert sem_linha[0]["historico"][0]["batidas"] == [H(7), H(11), H(12), H(16)]
+    assert ponto_diario.montar([pessoa], [anterior], INICIO)[0] == []  # sem a lista, como antes
+

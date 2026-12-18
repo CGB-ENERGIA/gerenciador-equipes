@@ -817,7 +817,7 @@ const proximos = computed(() =>
   (calendarioPorChapa.value[aberta.value?.chapa]?.dias || []).filter(d => d.data > dados.value.dia).slice(0, 10)
 )
 function abrirPessoa(chapa) {
-  const pessoa = dados.value.pessoas.find(p => p.chapa === chapa)
+  const pessoa = dados.value.pessoas.find(p => p.chapa === chapa) || (dados.value.pessoas_sem_dia || []).find(p => p.chapa === chapa)
   if (pessoa) {
     aberta.value = pessoa
     return

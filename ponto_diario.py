@@ -56,13 +56,16 @@ def _da_escala(escala_da_pessoa, data):
     return None if dia and dia["cod"] == "BR" else dia  # dia em branco na Escala: fica o da planilha
 
 
-def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previstos=None):
+def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previstos=None, sem_linha=None):
     """Junta quem é a pessoa, o que bateu e o que a CLT diz, no dia pedido.
     'ausentes' é {chapa normalizada: tipo} de quem está de férias ou afastado
     no dia: não bater o ponto, nesse caso, não é falta.
     'previstos' é {chapa normalizada: {data: dia da Escala do mês}} (escala_prevista.py):
     quando a pessoa tem escala montada, o previsto, o turno e a base do dia vêm dela e
-    não do arquivo de ponto."""
+    não do arquivo de ponto.
+    'sem_linha', quando é uma lista, recebe quem tem ponto nos dias anteriores mas nenhum
+    no dia pedido: não entra na tabela do dia (nem nos alertas), mas a caixa da pessoa
+    abre com o histórico de batidas que ela tem."""
     ausentes = ausentes or {}
     previstos = previstos or {}
     por_chapa = {}
@@ -84,16 +87,22 @@ def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previsto
         lista = regras.ajustar_viradas(dias, limites)
         ajustados = {d["data"]: d for d in lista}
         d = ajustados.get(dia)
-        if d is None:
-            continue
-        ht = regras.horas(d)
         chave = escopos.chp(pessoa["chapa"])
         escala_da_pessoa = previstos.get(chave, {})
+        fora_do_dia = d is None
+        if fora_do_dia:
+            if sem_linha is None:
+                continue
+            prevista = _da_escala(escala_da_pessoa, dia)
+            d = {"data": dia, "p": [], "ht": None, "s": list(prevista["s"]) if prevista else [0, 0, 0, 0],
+                 "hb": prevista["hb"] if prevista else None}
+        ht = regras.horas(d)
         ausencia = ausentes.get(chave)
         alertas = [a for a in achados.get(dia, []) if not (ausencia and a["codigo"] == "sem_batida")]
-        for a in alertas:
-            resumo[a["codigo"]] += 1
-        saida.append({
+        if not fora_do_dia:
+            for a in alertas:
+                resumo[a["codigo"]] += 1
+        (sem_linha if fora_do_dia else saida).append({
             "chapa": pessoa["chapa"], "nome": pessoa["nome"], "funcao": pessoa["funcao"],
             "base": pessoa["base"], "setor": pessoa["setor"], "gerente": pessoa.get("gerente", ""),
             "coordenador": pessoa["coordenador"],
@@ -291,9 +300,10 @@ def dados():
                 for a in ler_colecao(session, "ausencia").values()
                 if _dia(a["inicio"]) <= dia <= _dia(a["fim"])
             }
-            saida, resumo = montar(pessoas, linhas, dia, ausentes=ausentes, previstos=previstos)
+            sem_linha = []
+            saida, resumo = montar(pessoas, linhas, dia, ausentes=ausentes, previstos=previstos, sem_linha=sem_linha)
             saida.sort(key=lambda x: (-sum(a["nivel"] == "grave" for a in x["alertas"]), -len(x["alertas"]), x["nome"]))
-            corpo.update(pessoas=saida, resumo=dict(resumo))
+            corpo.update(pessoas=saida, resumo=dict(resumo), pessoas_sem_dia=sem_linha)
         return responder(corpo)
     finally:
         session.close()
