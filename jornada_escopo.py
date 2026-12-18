@@ -47,11 +47,12 @@ def no_escopo(escopo, chapa):
     return escopo is None or chp(chapa) in escopo
 
 
-def chapas_no_escopo(session, usuario, para_gravar, saidas=()):
+def chapas_no_escopo(session, usuario, para_gravar, saidas=(), sem_gerencia=False):
     """As chapas que a conta vê (ou grava). None quer dizer todas.
 
     'usuario' é o da sessão (auth.usuario_logado). 'saidas' são os registros de
-    tp/sai (desligados), cada um com a filiação que a pessoa tinha.
+    tp/sai (desligados), cada um com a filiação que a pessoa tinha. 'sem_gerencia'
+    (a Escala) esconde o setor Gerência de quem não lê tudo.
     """
     if not usuario:
         return set()
@@ -72,6 +73,10 @@ def chapas_no_escopo(session, usuario, para_gravar, saidas=()):
         if not ve_indiretos:
             return False
         if not para_gravar:
+            # na Escala, a Gerência só aparece para quem lê tudo (Administrador e
+            # Visualizador, que já saíram acima); as demais contas não a veem
+            if sem_gerencia and str(setor or "").strip().upper() == indiretos.SETOR_GERENCIA:
+                return False
             return auth.indireto_no_escopo(
                 usuario, setor, base, indiretos.SETOR_GERENCIA, operacao
             )

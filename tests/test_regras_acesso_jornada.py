@@ -80,7 +80,8 @@ def logado(s, id):
 
 
 def ve(s, id, **kw):
-    return escopo.chapas_no_escopo(s, logado(s, id), False, **kw)
+    # a Escala é quem esconde a Gerência; Horas Extras e o resto seguem a regra geral
+    return escopo.chapas_no_escopo(s, logado(s, id), False, sem_gerencia=True, **kw)
 
 
 def grava(s, id, **kw):
@@ -103,13 +104,26 @@ def test_administrador_ve_e_grava_todos(sessao):
 
 
 def test_supervisor_so_a_propria_equipe_e_os_indiretos_do_setor(sessao):
-    # indiretos: o setor GOMAN da base dele (60) e a gerência, que todos veem
-    assert ve(sessao, SUP_BACABAL) == {"10", "60", "80"}
+    # indiretos: só o setor GOMAN da base dele (60); a Gerência (80) não aparece
+    assert ve(sessao, SUP_BACABAL) == {"10", "60"}
     assert grava(sessao, SUP_BACABAL) == {"10", "60"}
 
 
 def test_supervisor_de_setor_nao_alcanca_o_outro_setor_da_mesma_equipe(sessao):
     assert ve(sessao, SUP_GSTC) - INDIRETOS == {"30"}
+
+
+def test_gerencia_so_aparece_para_administrador_e_visualizador(sessao):
+    s = sessao
+    s.add(conta(96, "VISUALIZADOR"))
+    s.commit()
+    assert ve(s, ADMIN) is None
+    assert ve(s, 96) is None  # Visualizador sem vínculo lê tudo, a Gerência incluída
+    for quem in (GERENTE, COORDENADOR, SUP_BACABAL, SUP_PEDREIRAS, INDIRETO, SUP_GSTC):
+        assert "80" not in (ve(s, quem) or set())
+        assert "80" not in (grava(s, quem) or set())
+    # fora da Escala (Horas Extras) a Gerência continua visível como antes
+    assert "80" in escopo.chapas_no_escopo(s, logado(s, SUP_BACABAL), False)
 
 
 def test_coordenador_e_gerente_herdam_pela_arvore(sessao):
@@ -120,7 +134,7 @@ def test_coordenador_e_gerente_herdam_pela_arvore(sessao):
 
 def test_conta_so_de_indiretos_ve_e_grava_apenas_o_setor_dela(sessao):
     # sem vínculo de base, vale qualquer base daquele setor; sem operação
-    assert ve(sessao, INDIRETO) == {"70", "80"}
+    assert ve(sessao, INDIRETO) == {"70"}
     assert grava(sessao, INDIRETO) == {"70"}
 
 

@@ -135,10 +135,12 @@ def _saidas(session):
     return [x for x in registros.values() if x]
 
 
-def _escopo(session, usuario, para_gravar):
+def _escopo(session, usuario, para_gravar, escala=False):
     if usuario.get("ignora_vinculos"):
         return None
-    return escopos.chapas_no_escopo(session, usuario, para_gravar, saidas=_saidas(session))
+    return escopos.chapas_no_escopo(
+        session, usuario, para_gravar, saidas=_saidas(session), sem_gerencia=escala
+    )
 
 
 # ------------------------------------------------------------
@@ -244,7 +246,7 @@ def _conferir(session, usuario):
         registro["gerente"] = gerentes.get(registro["chapa"], "")
     semv = consulta(session, SQL_SEM_VINCULO)
 
-    escopo = escopos.chapas_no_escopo(session, usuario, False, saidas=saidas)
+    escopo = escopos.chapas_no_escopo(session, usuario, False, saidas=saidas, sem_gerencia=True)
     return {
         "colab": [r for r in colab if escopos.no_escopo(escopo, r["chapa"])],
         "semv": [r for r in semv if escopos.no_escopo(escopo, r["chapa"])],
@@ -265,7 +267,7 @@ def _batidas(session, usuario, mes):
         mes=mes,
     )
     ultimo = consulta(session, "select to_char(max(data), 'YYYY-MM-DD') as d from he_batidas")
-    escopo = _escopo(session, usuario, False)
+    escopo = _escopo(session, usuario, False, escala=True)
     return {
         "linhas": [
             [r["chapa"], r["d"], r["batidas"]]
@@ -354,7 +356,7 @@ def ler():
             **parametros,
         )
         ultima = max((r["m"] for r in linhas if r["m"]), default="")
-        escopo = None if col in ("cic", "fer") else _escopo(session, usuario, False)
+        escopo = None if col in ("cic", "fer") else _escopo(session, usuario, False, escala=True)
         return responder({
             "docs": _filtrar_documentos(col, linhas, escopo),
             "v": f"{len(linhas)}|{ultima}",
