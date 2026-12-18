@@ -720,7 +720,15 @@ function abrirSaida(pessoa) {
   abrir('saiu', { chapas: [pessoa.chapa], saida: dados.value.hoje })
 }
 function abrirFerias(pessoa) {
-  abrir('ferias', { chapas: pessoa ? [pessoa.chapa] : [], inicio: '', volta: '' })
+  // quem já tem a saída marcada para a frente: o diálogo traz essa data e a nova substitui a antiga
+  const f = pessoa?.ferias
+  const marcada = f && f.situacao === 'programada' && f.inicio > dados.value.hoje
+  abrir('ferias', {
+    chapas: pessoa ? [pessoa.chapa] : [],
+    inicio: marcada ? f.inicio : '',
+    volta: marcada ? f.volta : '',
+    substitui: marcada ? `${pessoa.chapa}|${f.inicio}|FER` : ''
+  })
 }
 function abrirLimite(pessoa) {
   abrir('limite', { chapas: [pessoa.chapa], limite: pessoa.ferias.limite || '' })
@@ -766,7 +774,8 @@ async function gravarDoDialogo() {
       chapa: [chapas].flat()[0],
       tipo: 'FER',
       inicio: dialogo.inicio,
-      fim: vespera(dialogo.volta)
+      fim: vespera(dialogo.volta),
+      substitui: dialogo.substitui || ''
     })
   } else {
     gravou = await gravar('/api/folgas', { acao: 'limite', chapa: [chapas].flat()[0], limite: dialogo.limite || '' })

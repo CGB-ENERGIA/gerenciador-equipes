@@ -355,3 +355,15 @@ def test_programar_ferias_automatico_mostra_e_grava_sem_passar_da_cota(base):
     # só o Administrador programa automaticamente; o supervisor nem vê o botão
     assert cliente(SUP_BACABAL).post("/api/folgas/programar-ferias", json={}).status_code == 403
     assert ler(ADMIN).get_json()["pode"]["automatica"] is True and ler(SUP_BACABAL).get_json()["pode"]["automatica"] is False
+
+
+def test_reprogramar_ferias_troca_a_marcacao_em_vez_de_somar(base):
+    assert cadastrar(SUP_BACABAL, "ausencia", chapa="0010", tipo="FER", inicio="2027-09-06", fim="2027-10-05").status_code == 200
+    r = cadastrar(SUP_BACABAL, "ausencia", chapa="0010", tipo="FER", inicio="2027-09-23", fim="2027-10-22",
+                  substitui="0010|2027-09-06|FER")
+    assert r.status_code == 200
+    ferias = [a for a in cliente(SUP_BACABAL).get("/api/cadastros").get_json()["ausencias"] if a["chapa"] == "0010"]
+    assert [a["inicio"] for a in ferias] == ["2027-09-23"]  # a antiga saiu
+    # sem 'substitui' continua somando (outro período)
+    assert cadastrar(SUP_BACABAL, "ausencia", chapa="0010", tipo="FER", inicio="2028-09-04", fim="2028-10-03").status_code == 200
+    assert len([a for a in cliente(SUP_BACABAL).get("/api/cadastros").get_json()["ausencias"] if a["chapa"] == "0010"]) == 2

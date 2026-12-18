@@ -89,7 +89,15 @@ def ausencia(session, c, usuario):
     doc = {"chapa": chapa, "tipo": tipo, "inicio": inicio, "fim": fim}
     antes = folgas.ler_um(session, "ausencia", identificador)
     folgas.gravar(session, "ausencia", identificador, doc, usuario["nome"])
-    return [folgas._registrar(usuario, "ausencia", identificador, antes, doc)]
+    registros = [folgas._registrar(usuario, "ausencia", identificador, antes, doc)]
+    # reprogramação: as férias que estavam marcadas saem, para não ficarem duas na pessoa
+    anterior = regras.texto(c.get("substitui"), 80)
+    if anterior and anterior != identificador:
+        velho = folgas.ler_um(session, "ausencia", anterior)
+        if velho and velho.get("chapa") == chapa and velho.get("tipo") == tipo == "FER":
+            folgas.apagar(session, "ausencia", anterior)
+            registros.append(folgas._registrar(usuario, "excluir_ausencia", anterior, velho))
+    return registros
 
 
 def excluir_ausencia(session, c, usuario):
