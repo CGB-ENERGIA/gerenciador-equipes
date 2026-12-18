@@ -838,6 +838,10 @@ function limparFiltros() {
   overflow-x: auto;
   max-width: 100%;
 }
+/* o estilo global das tabelas corta o que passa da borda (overflow: hidden); aqui a rolagem horizontal volta */
+.historico-rolavel :deep(.q-markup-table) {
+  overflow-x: auto;
+}
 .alertas-completos {
   white-space: nowrap;
 }

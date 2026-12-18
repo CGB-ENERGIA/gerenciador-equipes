@@ -568,6 +568,7 @@ body.body--dark .filtros-campos .q-field--outlined.q-field--focused .q-field__co
   font-size: 0.78rem;
   letter-spacing: 0.07em;
   text-transform: uppercase;
+  text-align: center !important; // cabeçalhos centralizados em todas as tabelas (vale mais que text-left/right da coluna)
 }
 
 .q-table tbody td {
