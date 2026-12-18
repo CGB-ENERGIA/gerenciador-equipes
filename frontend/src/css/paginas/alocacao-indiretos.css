@@ -932,3 +932,15 @@ body.body--dark .org-legenda__cor {
     transform: none;
   }
 }
+
+.org-zoom-barra {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  margin-right: 12px;
+}
+
+.org-zoom-valor {
+  min-width: 52px;
+  font-variant-numeric: tabular-nums;
+}

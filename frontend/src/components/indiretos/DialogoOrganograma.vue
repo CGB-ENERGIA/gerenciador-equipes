@@ -23,6 +23,20 @@
           </div>
         </div>
         <q-space />
+        <div class="org-zoom-barra" role="group" aria-label="Zoom do organograma">
+          <q-btn flat dense round icon="remove" aria-label="Reduzir zoom" :disable="zoomOrg <= ZOOM_MIN" @click="mudarZoom(-ZOOM_PASSO)">
+            <q-tooltip>Reduzir (Ctrl + roda do mouse)</q-tooltip>
+          </q-btn>
+          <q-btn flat dense no-caps class="org-zoom-valor" :label="Math.round(zoomOrg * 100) + '%'" @click="definirZoom(1)">
+            <q-tooltip>Voltar para 100%</q-tooltip>
+          </q-btn>
+          <q-btn flat dense round icon="add" aria-label="Ampliar zoom" :disable="zoomOrg >= ZOOM_MAX" @click="mudarZoom(ZOOM_PASSO)">
+            <q-tooltip>Ampliar (Ctrl + roda do mouse)</q-tooltip>
+          </q-btn>
+          <q-btn flat dense round icon="fit_screen" aria-label="Ajustar à tela" @click="ajustarZoom">
+            <q-tooltip>Ajustar à tela</q-tooltip>
+          </q-btn>
+        </div>
         <template v-if="naVisaoGeral && podeEditar">
           <q-btn
             flat
@@ -102,8 +116,8 @@
         </template>
       </q-banner>
 
-      <q-card-section v-if="naVisaoGeral" class="area-organograma">
-        <div ref="desenhoOrganograma" class="org-raizes">
+      <q-card-section v-if="naVisaoGeral" ref="areaOrg" class="area-organograma" @wheel="rodaNoOrganograma" @pointerdown="comecarArrasto">
+        <div ref="desenhoOrganograma" class="org-raizes" :style="{ zoom: zoomOrg }">
           <div class="org-legenda">
             <span class="org-legenda__item">
               <span class="org-legenda__cor org-legenda__cor--geral" />
@@ -130,7 +144,7 @@
         </div>
       </q-card-section>
 
-      <q-card-section v-else class="area-organograma">
+      <q-card-section v-else ref="areaOrg" class="area-organograma" @wheel="rodaNoOrganograma" @pointerdown="comecarArrasto">
         <div class="org-navegacao">
         <!-- nível mais alto: volta para a visão geral (fora da imagem exportada) -->
         <button type="button" class="org-voltar" @click="abrirVisaoGeral">
@@ -139,7 +153,7 @@
           <q-tooltip>Voltar para o organograma geral</q-tooltip>
         </button>
         <div class="org-voltar__linha" />
-        <div ref="desenhoOrganograma" class="org-raizes">
+        <div ref="desenhoOrganograma" class="org-raizes" :style="{ zoom: zoomOrg }">
           <div v-if="subsetoresDoOrganograma.length" class="org-legenda">
             <span class="org-legenda__item">
               <span class="org-legenda__cor org-legenda__cor--geral" />
@@ -267,7 +281,7 @@
 </template>
 
 <script setup>
-import { computed, reactive, ref } from 'vue'
+import { computed, nextTick, reactive, ref } from 'vue'
 import { toCanvas } from 'html-to-image'
 import OrganogramaNo from '../../components/OrganogramaNo.vue'
 
@@ -1320,9 +1334,109 @@ async function desenharPagina(elemento, cores, legenda) {
   return tela
 }
 
+// ---------- zoom da tela (a imagem exportada não depende dele) ----------
+const ZOOM_MIN = 0.3
+const ZOOM_MAX = 2
+const ZOOM_PASSO = 0.1
+const zoomOrg = ref(1)
+const areaOrg = ref(null)
+
+function areaEl() {
+  const a = areaOrg.value
+  return a?.$el ?? a ?? null
+}
+
+function limitarZoom(z) {
+  return Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Math.round(z * 100) / 100))
+}
+
+// muda o zoom mantendo parado o ponto sob (px, py), em coordenadas da área
+function definirZoom(novo, px, py) {
+  const area = areaEl()
+  const z1 = zoomOrg.value
+  const z2 = limitarZoom(novo)
+  if (!area || z1 === z2) {
+    zoomOrg.value = z2
+    return
+  }
+  const x = px ?? area.clientWidth / 2
+  const y = py ?? area.clientHeight / 2
+  const cx = (area.scrollLeft + x) / z1
+  const cy = (area.scrollTop + y) / z1
+  zoomOrg.value = z2
+  nextTick(() => {
+    area.scrollLeft = cx * z2 - x
+    area.scrollTop = cy * z2 - y
+  })
+}
+
+function mudarZoom(delta) {
+  definirZoom(zoomOrg.value + delta)
+}
+
+function rodaNoOrganograma(evento) {
+  if (!evento.ctrlKey) return // sem Ctrl a roda continua rolando
+  evento.preventDefault()
+  const area = areaEl()
+  const caixa = area.getBoundingClientRect()
+  const fator = evento.deltaY < 0 ? 1.1 : 1 / 1.1
+  definirZoom(zoomOrg.value * fator, evento.clientX - caixa.left, evento.clientY - caixa.top)
+}
+
+async function ajustarZoom() {
+  const area = areaEl()
+  const desenho = desenhoOrganograma.value
+  if (!area || !desenho) return
+  zoomOrg.value = 1
+  await nextTick()
+  const largura = desenho.scrollWidth
+  const altura = desenho.scrollHeight
+  if (!largura || !altura) return
+  const z = Math.min(1, (area.clientWidth - 24) / largura, (area.clientHeight - 24) / altura)
+  zoomOrg.value = limitarZoom(z)
+  await nextTick()
+  area.scrollLeft = 0
+  area.scrollTop = 0
+}
+
+// arrastar o fundo move o organograma; pessoas e setores seguem arrastáveis
+let arrasto = null
+function comecarArrasto(evento) {
+  if (evento.button !== 0) return
+  const area = areaEl()
+  const alvo = evento.target
+  const fundo =
+    alvo === area ||
+    alvo.classList?.contains('org-raizes') ||
+    alvo.classList?.contains('org-topos') ||
+    alvo.classList?.contains('org-legenda')
+  if (!fundo) return
+  arrasto = { x: evento.clientX, y: evento.clientY, l: area.scrollLeft, t: area.scrollTop }
+  area.setPointerCapture?.(evento.pointerId)
+  const mover = e => {
+    if (!arrasto) return
+    area.scrollLeft = arrasto.l - (e.clientX - arrasto.x)
+    area.scrollTop = arrasto.t - (e.clientY - arrasto.y)
+  }
+  const soltar = () => {
+    arrasto = null
+    area.removeEventListener('pointermove', mover)
+    area.removeEventListener('pointerup', soltar)
+    area.removeEventListener('pointercancel', soltar)
+  }
+  area.addEventListener('pointermove', mover)
+  area.addEventListener('pointerup', soltar)
+  area.addEventListener('pointercancel', soltar)
+}
+
 async function exportarOrganograma() {
   const elemento = desenhoOrganograma.value
   if (!elemento) return
+  const zoomAntes = zoomOrg.value
+  if (zoomAntes !== 1) {
+    zoomOrg.value = 1
+    await nextTick()
+  }
   exportandoOrganograma.value = true
   avisoOrganograma.value = { tipo: '', texto: '' }
   const linha = linhaDosGalhos(elemento)
@@ -1357,6 +1471,7 @@ async function exportarOrganograma() {
   } finally {
     if (linha) mostrarSoEstes(linha, null)
     exportandoOrganograma.value = false
+    if (zoomOrg.value !== zoomAntes) zoomOrg.value = zoomAntes
   }
 }
 
