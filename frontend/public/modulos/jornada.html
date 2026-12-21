@@ -80,6 +80,8 @@ td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
 .c-SA{background:repeating-linear-gradient(135deg,var(--r) 0 4px,var(--line) 4px 6px);color:var(--ink)}
 .c-AR{background:var(--pink);color:#fff;border-color:var(--pink)}
 .c-FC{background:var(--sky);color:#0a2540;border-color:var(--sky)}
+#cfJusS:disabled{opacity:.45;cursor:not-allowed;filter:grayscale(.4)}
+#cfJusM{color:#b3261e;font-weight:600}
 .c-FB{background:light-dark(#d5ecf7,#1f3b4d);color:light-dark(#0b4f6c,#bfe3f2);border-color:transparent}
 .c-FE{background:light-dark(#e9e3fb,#2c2754);color:light-dark(#4b3a99,#c9bdfd);border-color:transparent}
 .c-TF{background:var(--w);color:var(--pink);border:2px solid var(--pink)}
@@ -177,7 +179,7 @@ html body .top{padding-top:16px;padding-bottom:0}
 html body .top>h1,html body .top>p{display:none}
 html body .top .bar{margin-top:0;padding:12px;gap:10px 12px;position:relative}
 html body .top .bar>#bCsv{margin-left:auto}
-html body .top .bar>#bCsv,html body .top .bar>#bPdf{background:rgba(255,255,255,.16)!important}
+html body .top .bar>#bCsv,html body .top .bar>#bExp{background:rgba(255,255,255,.16)!important}
 html body .top .kpis{margin-top:12px;grid-template-columns:repeat(auto-fit,minmax(11em,1fr));border-radius:12px}
 html body .top .kpi{display:flex;align-items:baseline;gap:10px;padding:8px 14px;flex-wrap:wrap}
 html body .top .kpi b{font-size:22px;display:inline}
@@ -220,7 +222,7 @@ html body .top .tabs{margin-top:12px}
     <label>Data de referência<input type="date" id="fHoje"></label>
     <label class="ckl" style="display:flex;gap:6px;align-items:center;min-height:44px;color:#fff"><input type="checkbox" id="fAl" style="min-height:0;width:20px;height:20px"> Só com alertas</label>
     <button type="button" id="bLimpa">Limpar filtros</button>
-    <button id="bCsv">Exportar Excel</button><button id="bPdf" type="button">Relatório (PDF)</button>
+    <button id="bCsv">Exportar Excel</button><button id="bExp" type="button" aria-haspopup="menu" aria-expanded="false" title="Escolher o relatório: escalas gerais ou justificativas">Relatório (PDF) ▾</button>
   </div>
   <div class="kpis" id="kpis"></div>
   <nav class="tabs" id="tabs">
@@ -663,15 +665,50 @@ function cfSig(k,ch){const G=cfGrupos().get(k);if(!G)return'';const ck=ch?ch.joi
   if(L.length){let t='';for(const e of L){const aj=S.aj[e.mat]||{};const au=(S.aus[chp(e.mat)]||[]).filter(a=>a.inicio<=d2&&a.fim>=d1);t+=(au.length?JSON.stringify(au)+'~':'')+[e.mat,e.off,e.ciclo,e.h1,e.h2,e.h3,e.h4,Object.keys(aj).filter(d=>d>=d1&&d<=d2&&aj[d]).sort().map(d=>d+aj[d].c+(aj[d].tu||'')+(aj[d].hq||'')).join(',')].join('~')+'|'}
     const gi=grupoEmp(L[0]);t+=JSON.stringify(cfgTipo(L[0].tpe))+(S.tp['ini|'+gi]?.ini||'');let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;r=(h>>>0).toString(36)+L.length}
   G.s.set(ck,r);return r}
-const cfNovo=k=>({em:HOJE,sig:cfSig(k),ch:cfMembros(k)});
+/* Foto da escala no momento da confirmação: o código de cada dia do mês, por pessoa. Serve para listar, na reconfirmação,
+   o que mudou desde a confirmação anterior. */
+function cfSnap(k){const G=cfGrupos().get(k),R=rng(mes),d={};if(!G)return{a:R.ma,d};
+  for(const e of G.L){const c=chp(e.mat);if(d[c])continue;const o=evalEmp(e,mes),a=[];for(let n=R.ma;n<=R.mb;n++)a.push(o.codes[n]||'');d[c]=a.join(',')}return{a:R.ma,d}}
+const cfNovo=k=>({em:HOJE,sig:cfSig(k),ch:cfMembros(k),snap:cfSnap(k)});
+const nomeDe=c=>{const e=S.emps.find(x=>chp(x.mat)===c);return e?e.nome:c};
+/* O que mudou desde a confirmação anterior: [chapa, data, de, para] por dia; null quando a confirmação antiga não guardou a foto */
+function cfDiff(k,snap,des){if(!snap||!snap.d)return null;const cur=cfSnap(k),out=[];
+  for(const c of new Set([...Object.keys(snap.d),...Object.keys(cur.d)])){const o=snap.d[c],n=cur.d[c];
+    if(o==null){out.push([c,'','','entrou na equipe']);continue}if(n==null){out.push([c,'','','saiu da equipe']);continue}
+    const A=o.split(','),B=n.split(',');for(let i=0;i<B.length;i++)if((A[i]||'')!==B[i])out.push([c,ds(cur.a+i),A[i]||'—',B[i]||'—'])}
+  if(!out.length)out.push(['','','',des?'confirmação desfeita e refeita, sem alteração nos dias':'horário, ciclo ou início da equipe alterado']);return out}
+let EU_NOME=null;
+async function nomeUsuario(){if(EU_NOME)return EU_NOME;try{const r=await fetch('/api/eu',{cache:'no-store'});if(r.ok){const d=await r.json();EU_NOME=d.nome||d.usuario||''}}catch{}return EU_NOME||'Usuário'}
+function cfSalva(k,v){const key=cfKey(k);S.tp[key]=v;if(db)w('tp/cf/'+key,()=>up('tp/cfg',{t:{[key]:v}}))}
+/* Reconfirmar uma escala já confirmada exige justificativa: a janela mostra o que mudou e só libera o botão com o texto preenchido */
+function abrirJust(k){const r=S.tp[cfKey(k)]||{},alt=cfDiff(k,r.snap,r.des),MIN=10;
+  document.getElementById('cfJus')?.remove();
+  const ov=document.createElement('div');ov.id='cfJus';ov.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.45);z-index:60;display:flex;align-items:center;justify-content:center;padding:16px';
+  const lin=alt?alt.map(a=>a[0]?`<tr><td>${esc(nomeDe(a[0]))}</td><td>${a[1]?esc(br(a[1])):'—'}</td><td>${esc(a[2])}</td><td>${esc(a[3])}</td></tr>`:`<tr><td colspan="4">${esc(a[3])}</td></tr>`).join(''):'';
+  ov.innerHTML=`<div role="dialog" aria-modal="true" aria-label="Justificar alteração da escala" style="background:var(--bg);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.35);padding:18px;width:min(640px,100%);max-height:92vh;overflow:auto">
+    <h3 style="margin:0 0 4px">Reconfirmar escala</h3><p class="note" style="margin:0 0 10px">${esc(k)}${r.em?' · confirmada em '+esc(br(r.em)):''}. Para confirmar de novo, descreva o motivo da alteração.</p>
+    ${alt?`<div class="scroll" style="max-height:210px;overflow:auto;margin-bottom:10px"><table class="stack"><thead><tr><th>Pessoa</th><th>Dia</th><th>Antes</th><th>Agora</th></tr></thead><tbody>${lin}</tbody></table></div>`:'<p class="note">A confirmação anterior não guardou a lista de alterações; fica registrada só a justificativa.</p>'}
+    <label style="display:block;font-weight:600;margin-bottom:4px" for="cfJusTx">Justificativa (obrigatória)</label>
+    <textarea id="cfJusTx" rows="4" style="width:100%;resize:vertical" placeholder="Explique por que a escala foi alterada depois de confirmada"></textarea>
+    <div class="note" id="cfJusM" style="margin:4px 0 10px">Escreva a justificativa (mínimo de ${MIN} caracteres) para liberar o botão.</div>
+    <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap"><button type="button" id="cfJusN">Cancelar</button><button type="button" id="cfJusS" disabled>Confirmar novamente</button></div></div>`;
+  document.body.appendChild(ov);const tx=ov.querySelector('#cfJusTx'),ok=ov.querySelector('#cfJusS'),fecha=()=>{ov.remove();document.removeEventListener('keydown',esc2)},esc2=e=>{if(e.key==='Escape')fecha()};
+  document.addEventListener('keydown',esc2);tx.focus();
+  tx.addEventListener('input',()=>{const n=tx.value.trim().length;ok.disabled=n<MIN;ov.querySelector('#cfJusM').textContent=n<MIN?'Faltam '+(MIN-n)+' caractere(s) para liberar o botão Confirmar novamente.':''});
+  ov.addEventListener('click',e=>{if(e.target===ov)fecha()});ov.querySelector('#cfJusN').onclick=fecha;
+  ok.onclick=async()=>{const txt=tx.value.trim();if(txt.length<MIN)return;ok.disabled=true;const por=await nomeUsuario();
+    const jus=[...(r.jus||[]),{em:HOJE,t:Date.now(),por,txt,alt:(alt||[]).slice(0,500),sf:!r.snap}];
+    cfSalva(k,{...cfNovo(k),jus});fecha();render()}}
 function cfEstado(k){const key=cfKey(k),r=S.tp[key];if(!r)return{s:'p'};const enc=rng(mes).mb<NH,ch=enc&&Array.isArray(r.ch)?r.ch:null,ok=r.sig===cfSig(k,ch);
   if(ok&&!Array.isArray(r.ch))posFila(key,{...r,ch:cfMembros(k)});   // confirmação antiga: guarda quem estava na equipe
   return ok?{s:'c',em:r.em}:{s:'x',em:r.em}}
 function cfBtn(k){const e=cfEstado(k),cor=e.s==='c'?'#1a7f4b':e.s==='x'?'#b7791f':'#711622',
-    tt=e.s==='c'?'Escala confirmada em '+br(e.em)+'. Clique para desfazer.':e.s==='x'?'Alterada depois de confirmada. Clique para confirmar de novo.':'Pendente de confirmação. Clique para confirmar a escala.';
-  return `<button type="button" data-cf="${esc(k)}" title="${esc(tt)}" style="min-height:0;padding:2px 10px;font-size:12px;border-radius:6px;border:1.5px solid ${cor};background:${e.s==='c'?cor:'#fff'};color:${e.s==='c'?'#fff':cor};font-weight:700;cursor:pointer">${e.s==='c'?'✔ Confirmada':e.s==='x'?'Reconfirmar escala':'Confirmar escala'}</button>`}
-$('grid').addEventListener('click',ev=>{const b=ev.target.closest('[data-cf]');if(!b)return;ev.stopPropagation();const k=b.dataset.cf,key=cfKey(k),v=cfEstado(k).s==='c'?null:cfNovo(k);
-  if(v)S.tp[key]=v;else delete S.tp[key];if(db)w('tp/cf/'+key,()=>up('tp/cfg',{t:{[key]:v}}));render()},true);
+    tt=e.s==='c'?'Escala confirmada em '+br(e.em)+'. Clique para desfazer (para confirmar de novo será preciso justificar).':e.s==='x'?'Alterada depois de confirmada. Clique para justificar e confirmar de novo.':'Pendente de confirmação. Clique para confirmar a escala.';
+  return `<button type="button" data-cf="${esc(k)}" title="${esc(tt)}" style="min-height:0;padding:2px 10px;font-size:12px;border-radius:6px;border:1.5px solid ${cor};background:${e.s==='c'?cor:'#fff'};color:${e.s==='c'?'#fff':cor};font-weight:700;cursor:pointer">${e.s==='c'?'✔ Confirmada':e.s==='x'?'Justificar e reconfirmar':'Confirmar escala'}</button>`}
+$('grid').addEventListener('click',ev=>{const b=ev.target.closest('[data-cf]');if(!b)return;ev.stopPropagation();const k=b.dataset.cf,r=S.tp[cfKey(k)],st=cfEstado(k).s;
+  if(st==='c'){cfSalva(k,{...r,sig:'',des:HOJE});render();return}   // desfazer guarda o histórico: confirmar de novo pede justificativa
+  if(r){abrirJust(k);return}
+  cfSalva(k,cfNovo(k));render()},true);
 /* ---------- Seleção de vários blocos (equipes) na Escala do mês, para editar todos de uma vez ---------- */
 const gSel=new Set();
 function gBarView(){let b=$('gBar');
@@ -714,8 +751,8 @@ document.addEventListener('click',ev=>{const b=ev.target.closest&&ev.target.clos
     if(!ch.length){M.textContent='Nenhuma das equipes tem início de contagem.';return}eqGrava(ch,v).then(n=>{M.textContent='Início aplicado em '+ch.length+' equipe(s).'});return}
   if(A==='zera'){const M2=gMembros();if(!b.dataset.c){b.dataset.c=1;b.textContent='Confirmar: limpar '+M2.length+' pessoa(s)';setTimeout(()=>{if(b.dataset.c){delete b.dataset.c;b.textContent='Limpar escala'}},6000);return}
     delete b.dataset.c;b.textContent='Limpar escala';const n=limpaAj(M2);$('gbM').textContent=n?n+' dia(s) deixados em branco. Para voltar ao ciclo, use Aplicar regime na equipe (com o Início informado) ou Editar dias > Voltar à escala.':'Nada a limpar.';return}
-  if(A==='conf'){const o={};let n=0;for(const k of gSel){if(cfEstado(k).s==='c')continue;const key=cfKey(k),v=cfNovo(k);S.tp[key]=v;o[key]=v;n++}
-    if(n&&db)w('tp/cf',()=>up('tp/cfg',{t:o}));render();$('gbM').textContent=n?n+' escala(s) confirmada(s).':'Todas as selecionadas já estavam confirmadas.'}});
+  if(A==='conf'){const o={};let n=0,j=0;for(const k of gSel){const st=cfEstado(k).s;if(st==='c')continue;if(S.tp[cfKey(k)]){j++;continue}const key=cfKey(k),v=cfNovo(k);S.tp[key]=v;o[key]=v;n++}
+    if(n&&db)w('tp/cf',()=>up('tp/cfg',{t:o}));render();$('gbM').textContent=(n?n+' escala(s) confirmada(s).':'Nenhuma escala nova para confirmar.')+(j?' '+j+' já confirmada(s) antes e alterada(s) precisam de justificativa: use o botão da própria equipe.':'')}});
 /* Situação clicável (mostra a inconformidade) e "Limpar escala" na própria linha */
 function limpaAj(M){const R=rng(mes);let n=0;for(const e of M){const m={};for(let d=R.ma;d<=R.mb;d++){const s0=ds(d),a=S.aj[e.mat]?.[s0],v={c:'BR',em:!!(a&&a.em)};(S.aj[e.mat]=S.aj[e.mat]||{})[s0]=v;m[s0]=v;n++}
     if(Object.keys(m).length)ajFila(e.mat)}render();return n}
@@ -1413,7 +1450,32 @@ function xlsxMes(){const R=rng(mes),days=[];for(let n=R.ma;n<=R.mb;n++)days.push
     {nome:'xl/_rels/workbook.xml.rels',dados:H+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
     {nome:'xl/styles.xml',dados:styles},{nome:'xl/worksheets/sheet1.xml',dados:sh1},{nome:'xl/worksheets/sheet2.xml',dados:sh2}])}
 function baixa(blob,fn){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=fn;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},1500)}
-$('bPdf').onclick=relatorioPdf;
+/* Relatório de justificativas: por equipe, cada reconfirmação com data, usuário, texto e as alterações; mais as equipes alteradas que ainda esperam justificativa */
+function relatorioJust(){const ks=[...new Set(EV.map(o=>gk(o.e)))].sort((a,b)=>a.localeCompare(b,'pt')),blocos=[];let nj=0,np=0;
+  const lista=alt=>!alt||!alt.length?'<i>sem lista de alterações</i>':alt.map(a=>a[0]?xe(nomeDe(a[0]))+(a[1]?' · '+xe(br(a[1])):'')+': '+xe(a[2])+' → '+xe(a[3]):xe(a[3])).join('<br>');
+  for(const k of ks){const r=S.tp[cfKey(k)];if(!r)continue;const J=r.jus||[],pend=cfEstado(k).s==='x'?cfDiff(k,r.snap,r.des):undefined;if(!J.length&&pend===undefined)continue;if(!J.length&&cfEstado(k).s!=='x')continue;
+    nj+=J.length;if(pend!==undefined&&cfEstado(k).s==='x')np++;
+    blocos.push(`<table><caption>${xe(k)} <small>${({c:'✔ escala confirmada',x:'alterada após confirmação',p:'pendente de confirmação'})[cfEstado(k).s]}</small></caption><thead><tr><th style="width:62px">Data</th><th style="width:110px">Usuário</th><th style="width:30%">Justificativa</th><th>Alterações</th></tr></thead><tbody>`
+      +J.map(j=>`<tr><td>${xe(br(j.em))}</td><td>${xe(j.por||'')}</td><td class="l">${xe(j.txt)}</td><td class="l">${lista(j.alt)}</td></tr>`).join('')
+      +(cfEstado(k).s==='x'?`<tr class="pd"><td colspan="2">Aguardando justificativa</td><td class="l">—</td><td class="l">${lista(pend)}</td></tr>`:'')+'</tbody></table>')}
+  if(!blocos.length){banner('Nenhuma justificativa registrada em '+mesExt(mes)+' para o filtro atual.');return}
+  const html=`<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><title>Justificativas ${xe(mes)}</title><style>
+@page{size:A4 landscape;margin:10mm}*{box-sizing:border-box}body{font:10px/1.3 Arial,Helvetica,sans-serif;color:#1c1c1c;margin:0;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+header{border-bottom:3px solid #711622;margin-bottom:8px;padding-bottom:4px}header b{font-size:14px;color:#711622}header span{display:block;color:#555;margin-top:2px}
+table{border-collapse:collapse;width:100%;margin-bottom:12px;page-break-inside:auto;table-layout:fixed}caption{text-align:left;font-weight:bold;font-size:11px;padding:3px 0}caption small{font-weight:normal;color:#555}
+th,td{border:1px solid #bbb;padding:3px 5px;vertical-align:top;text-align:left}th{background:#711622;color:#fff;font-size:9px;text-align:center}tr{page-break-inside:avoid}td.l{word-wrap:break-word}tr.pd td{background:#fbeedd;color:#7a4a00}
+</style></head><body><header><b>CGB Energia · Relatório de justificativas da escala — ${xe(mesExt(mes))}</b><span>${xe(escopoTxt())} · ${nj} justificativa(s)${np?' · '+np+' equipe(s) aguardando justificativa':''} · gerado em ${br(HOJE)}</span></header>${blocos.join('')}</body></html>`;
+  const f=document.createElement('iframe');f.style.cssText='position:fixed;left:-20000px;top:0;width:1047px;height:800px;border:0';document.body.appendChild(f);
+  const d=f.contentWindow.document;d.open();d.write(html);d.close();
+  setTimeout(()=>{try{f.contentWindow.focus();f.contentWindow.print()}catch(e){banner('Não foi possível abrir a impressão: '+(e.message||e))}setTimeout(()=>f.remove(),60000)},300)}
+/* Botão Exportar: escolhe entre as escalas gerais e o relatório de justificativas */
+$('bExp').onclick=ev=>{ev.stopPropagation();const old=$('mExp');if(old){old.remove();$('bExp').setAttribute('aria-expanded','false');return}
+  const m=document.createElement('div');m.id='mExp';m.setAttribute('role','menu');const bb=$('bExp').getBoundingClientRect();
+  m.style.cssText=`position:fixed;top:${bb.bottom+4}px;left:${Math.max(8,Math.min(bb.left,innerWidth-270))}px;width:260px;background:var(--bg);color:inherit;border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.3);padding:6px;z-index:40;display:grid;gap:4px`;
+  m.innerHTML='<button type="button" role="menuitem" data-x="esc" style="text-align:left">Escalas gerais (PDF)</button><button type="button" role="menuitem" data-x="jus" style="text-align:left">Relatório de justificativas (PDF)</button>';
+  document.body.appendChild(m);$('bExp').setAttribute('aria-expanded','true');
+  const fecha=()=>{m.remove();$('bExp').setAttribute('aria-expanded','false');document.removeEventListener('click',fora)},fora=e=>{if(!m.contains(e.target))fecha()};
+  m.addEventListener('click',e=>{const b=e.target.closest('[data-x]');if(!b)return;fecha();if(b.dataset.x==='esc')relatorioPdf();else relatorioJust()});setTimeout(()=>document.addEventListener('click',fora),0)};
 $('bCsv').onclick=()=>{try{baixa(xlsxMes(),'controle-jornada-'+mes+(PER?'-'+PER.ini.slice(8)+'a'+PER.fim.slice(8):'')+'.xlsx')}catch(e){banner('Não foi possível gerar o Excel: '+(e.message||e))}};
 function escopoTxt(){const L=[];for(const[id,t]of[['fBase','Base'],['fSetor','Setor'],['fGer','Gerente'],['fCoord','Coordenador/Responsável'],['fSup','Supervisor'],['fFunc','Função'],['fTipo','Tipo'],['fEq','Equipe']]){const v=FV(id);if(v.length)L.push(t+': '+v.map(x=>id==='fTipo'?String(x).toUpperCase():x).join(', '))}if(PER)L.unshift('Período: '+br(PER.ini)+' a '+br(PER.fim));if($('fBusca').value.trim())L.push('Busca: '+$('fBusca').value.trim());return L.length?L.join(' · '):'Todas as bases, equipes e supervisores'}
 /* Resumo do supervisor no PDF: só os prefixos das equipes de campo (administrativos ficam de fora). Dia: T se alguém da equipe trabalha; senão o código em que a equipe está (F, FE, FER...) */
