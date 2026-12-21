@@ -24,6 +24,8 @@ app.register_blueprint(bp_indiretos)
 from integracao import bp as bp_integracao  # noqa: E402
 
 app.register_blueprint(bp_integracao)
+from integracao_ponto import bp as bp_integracao_ponto  # noqa: E402
+app.register_blueprint(bp_integracao_ponto)
 
 # cada import registra as rotas daquele assunto
 from rotas import (  # noqa: E402,F401

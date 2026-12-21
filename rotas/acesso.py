@@ -30,6 +30,8 @@ ROTAS_LIVRES = {
     "solicitar_cadastro",
     # se autentica sozinha, pela chave da integracao (ver integracao.py)
     "integracao.base_resumo",
+    # idem, pela chave propria do Pegasus (ver integracao_ponto.py)
+    "integracao_ponto.ponto_equipe",
 }
 
 

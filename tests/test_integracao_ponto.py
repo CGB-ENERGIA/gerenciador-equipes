@@ -1,0 +1,189 @@
+"""Integração com o Pegasus: totais do ponto por equipe e dia, só leitura e com chave própria."""
+
+import json
+from datetime import date, timedelta
+
+import pytest
+
+import app as modulo_app
+import integracao_ponto as ip
+
+H = lambda h, m=0: h * 60 + m  # noqa: E731
+SEG = date(2026, 12, 14)
+PREFIXO = "MA-BCB-O006M"
+CHAVE = "chave-do-pegasus-123"
+
+
+def pessoa(chapa, nome="ANA SILVA", equipe=PREFIXO):
+    return {"chapa": chapa, "nome": nome, "funcao": "ELETRICISTA", "base": "BACABAL", "setor": "",
+            "coordenador": "", "supervisor": "SUP", "equipe": equipe}
+
+
+def linha(chapa, dia, batidas, hbase=510, htrab=None):
+    return {"chapa": chapa, "data": dia, "batidas": batidas, "previsto": [H(7), H(12), H(14), H(17, 30)],
+            "hbase": hbase, "htrab": htrab}
+
+
+# ------------------------------------------------------------ equipe
+
+def test_so_as_pessoas_da_equipe_pedida_entram():
+    todas = [pessoa("1"), pessoa("2", equipe="MA-BCB-G202M"), pessoa("3", equipe=" ma-bcb-o006m ")]
+    assert [p["chapa"] for p in ip.da_equipe(todas, PREFIXO)] == ["1", "3"]
+    assert ip.da_equipe(todas, "") == []
+
+
+# ------------------------------------------------------------ conta do dia
+
+def test_extra_e_o_saldo_acima_da_tolerancia_por_pessoa():
+    pessoas = [pessoa("1"), pessoa("2", nome="BIA SOUZA")]
+    linhas = [
+        linha("1", SEG, [H(7), H(12), H(14), H(19)]),            # 5h + 5h = 10h, base 8h30: +1h30
+        linha("2", SEG, [H(7), H(12), H(14), H(17, 30)]),        # 8h30: sem extra
+    ]
+    dias = ip.calcular(pessoas, linhas, {}, {}, SEG, SEG)
+    assert dias == [{"data": "2026-12-14", "pessoas_com_ponto": 2, "trabalhado_medio_min": 555,
+                     "extras_total_min": 90, "extras_medio_min": 45}]
+
+
+def test_dez_minutos_nao_contam_e_onze_contam_tudo():
+    for saida, esperado in ((H(17, 40), 0), (H(17, 41), 11)):
+        linhas = [linha("1", SEG, [H(7), H(12), H(14), saida])]
+        [dia] = ip.calcular([pessoa("1")], linhas, {}, {}, SEG, SEG)
+        assert dia["extras_total_min"] == esperado
+
+
+def test_dia_sem_nenhuma_batida_nao_aparece():
+    linhas = [linha("1", SEG, [])]
+    assert ip.calcular([pessoa("1")], linhas, {}, {}, SEG, SEG) == []
+    assert ip.calcular([], [], {}, {}, SEG, SEG) == []
+
+
+def test_domingo_sem_carga_todo_o_trabalhado_e_extra():
+    domingo = SEG + timedelta(days=6)
+    linhas = [linha("1", domingo, [H(8), H(13)], hbase=0)]
+    [dia] = ip.calcular([pessoa("1")], linhas, {}, {}, domingo, domingo)
+    assert dia["trabalhado_medio_min"] == H(5) and dia["extras_total_min"] == H(5) and dia["extras_medio_min"] == H(5)
+
+
+def test_varios_dias_saem_em_ordem_e_so_os_que_tem_ponto():
+    terca = SEG + timedelta(days=1)
+    quarta = SEG + timedelta(days=2)
+    linhas = [linha("1", terca, [H(7), H(12), H(14), H(18)]), linha("1", SEG, [H(7), H(12), H(14), H(17, 30)])]
+    dias = ip.calcular([pessoa("1")], linhas, {}, {}, SEG, quarta)
+    assert [d["data"] for d in dias] == ["2026-12-14", "2026-12-15"]
+
+
+# ------------------------------------------------------------ pedido e resposta
+
+def test_pedido_valido_e_invalido():
+    assert ip.validar_pedido(PREFIXO, "2026-12-14", "2026-12-18") == (PREFIXO, date(2026, 12, 14), date(2026, 12, 18))
+    for prefixo, de, ate in [("", "2026-12-14", "2026-12-18"), (PREFIXO, "14/12", "2026-12-18"), (PREFIXO, "2026-12-14", None),
+                             (PREFIXO, "2026-12-18", "2026-12-14"), (PREFIXO, "2026-01-01", "2026-12-31")]:
+        with pytest.raises(ValueError):
+            ip.validar_pedido(prefixo, de, ate)
+
+
+def test_a_resposta_nao_leva_nome_nem_chapa():
+    pessoas = [pessoa("0123", nome="MARIA APARECIDA DOS SANTOS")]
+    dias = ip.calcular(pessoas, [linha("123", SEG, [H(7), H(12), H(14), H(19)])], {}, {}, SEG, SEG)
+    corpo = ip.montar_resposta(PREFIXO, pessoas, dias, date(2026, 12, 12), "2026-12-12T20:00:00Z")
+    texto = json.dumps(corpo)
+    assert "MARIA" not in texto and "0123" not in texto and "chapa" not in texto and "nome" not in texto
+    assert corpo["equipe"] == {"prefixo": PREFIXO, "pessoas": 1}
+    assert corpo["ponto_ate"] == "2026-12-12" and corpo["ultima_carga"] == "2026-12-12T20:00:00Z" and corpo["dias"] == dias
+
+
+def test_equipe_sem_pessoas_e_banco_sem_ponto():
+    corpo = ip.montar_resposta(PREFIXO, [], [], None, None)
+    assert corpo["equipe"]["pessoas"] == 0 and corpo["ponto_ate"] is None and corpo["ultima_carga"] is None and corpo["dias"] == []
+
+
+# ------------------------------------------------------------ chave da rota
+
+def chamar(monkeypatch, enviada=CHAVE, configurada=CHAVE, outra=None, query="?prefixo=MA-BCB-O006M&de=2026-12-14&ate=2026-12-18"):
+    for nome, valor in (("INTEGRACAO_TOKEN_PEGASUS", configurada), ("INTEGRACAO_TOKEN", outra)):
+        if valor is None:
+            monkeypatch.delenv(nome, raising=False)
+        else:
+            monkeypatch.setenv(nome, valor)
+    cabecalhos = {"Authorization": f"Bearer {enviada}"} if enviada else {}
+    return modulo_app.app.test_client().get("/api/integracao/ponto-equipe" + query, headers=cabecalhos)
+
+
+def test_sem_a_chave_do_pegasus_a_rota_fica_desligada(monkeypatch):
+    assert chamar(monkeypatch, configurada=None).status_code == 503
+
+
+def test_chave_errada_ou_ausente_e_recusada(monkeypatch):
+    assert chamar(monkeypatch, enviada="outra").status_code == 401
+    assert chamar(monkeypatch, enviada="").status_code == 401
+
+
+def test_a_chave_da_outra_integracao_nao_serve(monkeypatch):
+    r = chamar(monkeypatch, enviada="chave-da-gestao", configurada=CHAVE, outra="chave-da-gestao")
+    assert r.status_code == 401
+
+
+def test_pedido_invalido_da_400_antes_de_tocar_no_banco(monkeypatch):
+    assert chamar(monkeypatch, query="?prefixo=&de=2026-12-14&ate=2026-12-18").status_code == 400
+    assert chamar(monkeypatch, query="?prefixo=X&de=ontem&ate=hoje").status_code == 400
+
+
+# ------------------------------------------------------------ ligação com o banco e resposta da rota
+
+def test_a_leitura_do_banco_liga_as_pecas_com_a_janela_e_as_chapas_certas(monkeypatch):
+    from datetime import datetime, timezone
+
+    chamadas = {}
+    monkeypatch.setattr(ip, "roster", lambda session: [pessoa("0123"), pessoa("9", equipe="OUTRA")])
+
+    def consulta(session, sql, parametros=()):
+        if "max(data)" in sql:
+            return [{"ate": date(2026, 12, 12)}]
+        return [{"quando": datetime(2026, 12, 12, 20, 0, tzinfo=timezone.utc)}]
+
+    def ler(session, de, ate, chapas):
+        chamadas["ler"] = (de, ate, chapas)
+        return [linha("123", SEG, [H(7), H(12), H(14), H(19)])]
+
+    def escala(session, pessoas, de, ate):
+        chamadas["escala"] = (de, ate, [p["chapa"] for p in pessoas])
+        return {}
+
+    monkeypatch.setattr(ip.nucleo, "consulta_posicional", consulta)
+    monkeypatch.setattr(ip.ponto_diario, "_ler", ler)
+    monkeypatch.setattr(ip.ponto_diario, "carregar_escala", escala)
+    monkeypatch.setattr(ip, "ler_colecao", lambda session, nome: {"a": {"chapa": "0123", "tipo": "FER", "inicio": "2026-12-01", "fim": "2026-12-05"}})
+
+    pessoas, dias, ponto_ate, ultima_carga = ip._ler_do_banco(None, PREFIXO, SEG, SEG)
+    assert [p["chapa"] for p in pessoas] == ["0123"]                      # só a equipe pedida
+    assert chamadas["ler"] == (SEG - timedelta(days=8), SEG + timedelta(days=1), ["0123", "123"])
+    assert chamadas["escala"][2] == ["0123"]
+    assert dias[0]["extras_total_min"] == 90                              # a férias de dezembro 1-5 não anula o dia 14
+    assert ponto_ate == date(2026, 12, 12) and ultima_carga == "2026-12-12T20:00:00+00:00"
+
+
+def test_equipe_sem_pessoas_nao_consulta_batidas(monkeypatch):
+    monkeypatch.setattr(ip, "roster", lambda session: [pessoa("1", equipe="OUTRA")])
+    monkeypatch.setattr(ip.nucleo, "consulta_posicional", lambda *a, **k: [{"ate": date(2026, 12, 12), "quando": None}])
+    monkeypatch.setattr(ip.ponto_diario, "_ler", lambda *a: pytest.fail("não devia ler batidas"))
+    pessoas, dias, ponto_ate, ultima = ip._ler_do_banco(None, PREFIXO, SEG, SEG)
+    assert pessoas == [] and dias == [] and ultima is None
+
+
+def test_a_rota_devolve_so_os_totais_e_nao_guarda_cache(monkeypatch):
+    dias = [{"data": "2026-12-14", "pessoas_com_ponto": 2, "trabalhado_medio_min": 555, "extras_total_min": 90, "extras_medio_min": 45}]
+    monkeypatch.setattr(ip, "_ler_do_banco", lambda session, prefixo, de, ate: ([pessoa("1"), pessoa("2")], dias, date(2026, 12, 12), "2026-12-12T20:00:00+00:00"))
+    r = chamar(monkeypatch)
+    assert r.status_code == 200 and r.headers["Cache-Control"] == "no-store"
+    assert r.get_json() == {"equipe": {"prefixo": PREFIXO, "pessoas": 2}, "ponto_ate": "2026-12-12",
+                            "ultima_carga": "2026-12-12T20:00:00+00:00", "dias": dias}
+
+
+def test_falha_no_banco_da_500_sem_detalhes(monkeypatch):
+    def quebra(*a):
+        raise RuntimeError("senha do banco: segredo")
+
+    monkeypatch.setattr(ip, "_ler_do_banco", quebra)
+    r = chamar(monkeypatch)
+    assert r.status_code == 500 and "segredo" not in r.get_data(as_text=True)
