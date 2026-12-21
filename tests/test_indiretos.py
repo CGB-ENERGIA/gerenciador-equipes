@@ -291,6 +291,18 @@ def test_setor_inteiro_ligado_ao_gerente(sessao, monkeypatch):
     assert sessao.query(SetorGerencia).count() == 1
     # só quem está na Gerência recebe setor
     assert cliente.post(url, json={"setor": "FROTA", "gerente_chapa": "100"}).status_code == 404
+    # a equipe de quem já está na Gerência não se liga a outro gerente (ficaria repetida)
+    sessao.add(AlocacaoIndireto(CHAPA="901", SETOR=indiretos.SETOR_GERENCIA, BASE="GERAL", RESPONSAVEL_CHAPA="900"))
+    sessao.commit()
+    corpo = {"setor": "FROTA", "responsaveis": ["901"], "gerente_chapa": "900"}
+    assert cliente.post(url, json=corpo).status_code == 400
+    assert sessao.get(SetorGerencia, ("FROTA", "901")) is None
+    # desfazer uma ligação dessas, se já existir, continua possível
+    sessao.add(SetorGerencia(SETOR="FROTA", RESPONSAVEL_CHAPA="901", GERENTE_CHAPA="900"))
+    sessao.commit()
+    corpo = {"setor": "FROTA", "responsaveis": ["901"], "gerente_chapa": ""}
+    assert cliente.post(url, json=corpo).status_code == 200
+    assert sessao.get(SetorGerencia, ("FROTA", "901")) is None
     # sem gerente: desfaz
     assert cliente.post(url, json={"setor": "FROTA", "gerente_chapa": ""}).status_code == 200
     assert sessao.query(SetorGerencia).count() == 0

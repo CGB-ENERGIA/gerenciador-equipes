@@ -452,6 +452,9 @@ const cascataDaVisaoGeral = computed(() => {
   const ligacoes = setoresGerencia.value.filter(v =>
     gerentes.value.some(p => p.chapa === v.gerente_chapa)
   )
+  // equipe de quem já está na Gerência fica sempre abaixo do nome dele: uma
+  // ligação dessa parte a outro gerente repetiria a pessoa em dois lugares
+  const daGerencia = new Set(gerentes.value.map(p => p.chapa))
   // cada setor: a ligação do setor todo, as partes ligadas e o resto
   const repartidos = grupos.map(grupo => {
     const todosOsTopos = [...new Set(grupo.bases.flatMap(b => b.responsaveis.map(t => t.chapa)))]
@@ -460,6 +463,7 @@ const cascataDaVisaoGeral = computed(() => {
       v =>
         v.setor === grupo.nome &&
         todosOsTopos.includes(v.responsavel_chapa) &&
+        !daGerencia.has(v.responsavel_chapa) &&
         // no mesmo lugar do setor todo: não precisa de outro cartão
         !(inteiro && inteiro.gerente_chapa === v.gerente_chapa && inteiro.apoio === v.apoio)
     )

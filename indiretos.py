@@ -732,6 +732,16 @@ def ligar_setor_ao_gerente():
             alocacao = session.query(AlocacaoIndireto).filter(AlocacaoIndireto.CHAPA == gerente).first()
             if not alocacao or alocacao.SETOR != SETOR_GERENCIA:
                 return jsonify({"erro": "Essa pessoa não está na Gerência."}), 404
+            # a equipe de quem já está na Gerência fica abaixo do nome dele:
+            # para mudar de lugar, arraste a pessoa, e não a equipe
+            na_gerencia = [
+                r for r in responsaveis if r and (
+                    (a := session.query(AlocacaoIndireto).filter(AlocacaoIndireto.CHAPA == r).first())
+                    and a.SETOR == SETOR_GERENCIA
+                )
+            ]
+            if na_gerencia:
+                return jsonify({"erro": "Esse responsável está na Gerência: a equipe dele fica abaixo do nome dele. Para mudar de lugar, arraste a pessoa."}), 400
         for responsavel in responsaveis:
             ligacao = session.get(SetorGerencia, (setor, responsavel))
             if not gerente:

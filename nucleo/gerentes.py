@@ -71,8 +71,11 @@ def gerentes_por_chapa(session):
         for chapa, alocacao in alocacoes.items():
             if chapa in da_gerencia:
                 gerente = chapa
+            elif (topo := topo_do_setor(alocacoes, chapa)) in da_gerencia:
+                # o responsável da equipe está na Gerência: é o gerente dele, como
+                # no organograma geral (a equipe fica abaixo do nome dele)
+                gerente = topo
             else:
-                topo = topo_do_setor(alocacoes, chapa)
                 gerente = (
                     ligacoes.get((alocacao.SETOR, topo))
                     or ligacoes.get((alocacao.SETOR, ""))
