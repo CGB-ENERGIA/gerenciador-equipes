@@ -253,27 +253,35 @@ def _conferir(session, usuario):
     }
 
 
+def _limites_do_mes(mes):
+    """Primeiro dia do mês e primeiro do seguinte ('2026-12' -> 2026-12-01 e
+    2027-01-01). Filtrar a data por faixa deixa o banco usar o índice em
+    data; to_char(data, 'YYYY-MM') = mes lia a tabela inteira. None se o mês
+    não existir (ex.: 2026-13), que antes não achava linha nenhuma."""
+    ano, numero = int(mes[:4]), int(mes[5:])
+    if not 1 <= numero <= 12 or not 1 <= ano <= 9998:
+        return None
+    seguinte = date(ano + (numero == 12), numero % 12 + 1, 1)
+    return date(ano, numero, 1), seguinte
+
+
 def _batidas(session, usuario, mes):
+    # uma só leitura do mês: as linhas com batida e, das mesmas linhas, quem
+    # tem registro no mês (inclusive sem batida)
+    limites = _limites_do_mes(mes)
     linhas = consulta(
         session,
         """select chapa, to_char(data, 'YYYY-MM-DD') as d, batidas from he_batidas
-            where to_char(data, 'YYYY-MM') = :mes and jsonb_array_length(batidas) > 0
+            where data >= cast(:ini as date) and data < cast(:fim as date)
             order by chapa, data""",
-        mes=mes,
-    )
-    chapas = consulta(
-        session,
-        "select distinct chapa from he_batidas where to_char(data, 'YYYY-MM') = :mes",
-        mes=mes,
-    )
+        ini=limites[0].isoformat(), fim=limites[1].isoformat(),
+    ) if limites else []
     ultimo = consulta(session, "select to_char(max(data), 'YYYY-MM-DD') as d from he_batidas")
     escopo = _escopo(session, usuario, False, escala=True)
+    no_escopo = [r for r in linhas if escopos.no_escopo(escopo, r["chapa"])]
     return {
-        "linhas": [
-            [r["chapa"], r["d"], r["batidas"]]
-            for r in linhas if escopos.no_escopo(escopo, r["chapa"])
-        ],
-        "chapas": [r["chapa"] for r in chapas if escopos.no_escopo(escopo, r["chapa"])],
+        "linhas": [[r["chapa"], r["d"], r["batidas"]] for r in no_escopo if r["batidas"]],
+        "chapas": list(dict.fromkeys(r["chapa"] for r in no_escopo)),
         "ultimo": ultimo[0]["d"] if ultimo else None,
     }
 

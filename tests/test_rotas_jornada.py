@@ -172,3 +172,54 @@ def test_posicoes_automaticas_de_fora_nao_derrubam_o_lote(banco):
     assert list(json.loads(banco.gravacoes[0]["dados"])["t"]) == ["of|10"]
     assert postar(SUP_BACABAL, "tp", "cfg", {"t": {"of|20": {"i": 1}}}).status_code == 200
     assert len(banco.gravacoes) == 1
+
+
+# ---- leitura das batidas do mês (uma consulta, filtro por faixa de data) ----
+
+def _batidas_com(monkeypatch, linhas, escopo=None):
+    import jornada_he
+    chamadas = []
+
+    def falsa(session, sql, **parametros):
+        chamadas.append((sql, parametros))
+        if "max(data)" in sql:
+            return [{"d": "2026-12-20"}]
+        return linhas
+
+    monkeypatch.setattr(jornada_he, "consulta", falsa)
+    monkeypatch.setattr(jornada_he, "_escopo", lambda *a, **k: escopo)
+    return jornada_he._batidas(None, None, "2026-12"), chamadas
+
+
+def test_batidas_mes_uma_leitura_com_faixa_de_data(monkeypatch):
+    linhas = [
+        {"chapa": "100", "d": "2026-12-01", "batidas": [420, 720]},
+        {"chapa": "100", "d": "2026-12-02", "batidas": []},
+        {"chapa": "200", "d": "2026-12-01", "batidas": []},
+    ]
+    resposta, chamadas = _batidas_com(monkeypatch, linhas)
+    assert resposta["linhas"] == [["100", "2026-12-01", [420, 720]]]
+    # quem só tem dia sem batida continua em "chapas"
+    assert resposta["chapas"] == ["100", "200"]
+    assert resposta["ultimo"] == "2026-12-20"
+    leitura = [c for c in chamadas if "he_batidas" in c[0] and "max(data)" not in c[0]]
+    assert len(leitura) == 1
+    sql, parametros = leitura[0]
+    assert "to_char(data, 'YYYY-MM')" not in sql
+    assert parametros == {"ini": "2026-12-01", "fim": "2027-01-01"}
+
+
+def test_batidas_mes_respeita_o_escopo(monkeypatch):
+    linhas = [
+        {"chapa": "100", "d": "2026-12-01", "batidas": [420]},
+        {"chapa": "200", "d": "2026-12-01", "batidas": [420]},
+    ]
+    resposta, _ = _batidas_com(monkeypatch, linhas, escopo={"200"})
+    assert resposta["linhas"] == [["200", "2026-12-01", [420]]]
+    assert resposta["chapas"] == ["200"]
+
+
+def test_batidas_mes_inexistente_vem_vazio(monkeypatch):
+    import jornada_he
+    assert jornada_he._limites_do_mes("2026-13") is None
+    assert jornada_he._limites_do_mes("2026-01") == (__import__("datetime").date(2026, 1, 1), __import__("datetime").date(2026, 2, 1))
