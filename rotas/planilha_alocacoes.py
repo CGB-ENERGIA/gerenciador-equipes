@@ -151,7 +151,7 @@ def montar_planilha_ativos(session):
     # (com os codigos juntos na mesma celula) pra aba continuar servindo de
     # consulta por CHAPA, sem a mesma pessoa aparecer repetida. Uma consulta
     # so, nao uma por colaborador (o Postgres e remoto — ver a memoria do
-    # projeto sobre o banco da Neon).
+    # projeto sobre o banco remoto).
     rateios_por_chapa = {}
     for chapa, rateio, grupo in session.query(
         Rateio.CHAPA, Rateio.RATEIO_FUNCIONARIO, Rateio.GRPCCUSTO

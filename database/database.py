@@ -21,12 +21,18 @@ if not DATABASE_URL:
 # pool_size baixo de propósito: no Vercel cada requisição pode cair numa
 # instância de função nova (serverless), então cada uma abre o próprio pool
 # — não faz sentido manter conexões ociosas por instância, como faria um
-# servidor de processo único e longa duração. A DATABASE_URL já usa
-# o endpoint "-pooler" da Neon (pgbouncer do lado deles), que é quem
+# servidor de processo único e longa duração. A DATABASE_URL usa o
+# pooler em modo transação do Supabase (porta 6543), que é quem
 # realmente absorve picos de muitas instâncias abrindo conexão ao mesmo
 # tempo — isto aqui só evita desperdiçar esse pool com conexões ociosas.
+# o Supabase entrega o endereço como postgresql://, que o SQLAlchemy ligaria ao psycopg2
+if DATABASE_URL.startswith("postgresql://"):
+    DATABASE_URL = DATABASE_URL.replace("postgresql://", "postgresql+psycopg://", 1)
+
 engine = create_engine(
     DATABASE_URL,
+    # o pooler em modo transação (Supabase, porta 6543) não aceita comandos preparados
+    connect_args={"prepare_threshold": None} if DATABASE_URL.startswith("postgresql+psycopg") else {},
     pool_pre_ping=True,
     pool_size=1,
     max_overflow=2,

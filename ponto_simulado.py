@@ -1,7 +1,7 @@
 """Batidas SIMULADAS para validar o Ponto Diário sem banco de ponto.
 
 Só entra quando o servidor roda com PONTO_SIMULADO=1 E o banco é SQLite
-(servidor de teste). No Neon de verdade isto nunca liga, mesmo com a variável.
+(servidor de teste). No banco de verdade isto nunca liga, mesmo com a variável.
 Não grava nada: monta as linhas na memória, no mesmo formato de he_batidas.
 
 Cada pessoa recebe um cenário (por ordem de chapa). O cenário diz o que

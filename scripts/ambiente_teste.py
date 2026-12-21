@@ -1,10 +1,10 @@
-"""Ambiente de ensaio: um branch de teste do Neon, nunca a produção.
+"""Ambiente de ensaio: um segundo projeto do Supabase, nunca a produção.
 
     .env        continua com a produção (só é lido para saber qual host recusar)
-    .env.teste  tem só DATABASE_URL = endereço do branch de teste no Neon
+    .env.teste  tem só DATABASE_URL = endereço do projeto de teste no Supabase
 
 Trava: sem os dois arquivos, ou se o endereço de teste apontar para o mesmo
-servidor da produção (com ou sem "-pooler"), nada sobe e nada é gravado.
+banco da produção (pelo pooler ou pela conexão direta), nada sobe e nada é gravado.
 
     .venv/Scripts/python.exe scripts/ambiente_teste.py conferir
     .venv/Scripts/python.exe scripts/ambiente_teste.py migration migrations/031_jornada_horas_extras.sql
@@ -26,26 +26,35 @@ class BancoRecusado(Exception):
     pass
 
 
-def _host(url):
+def _banco(url):
+    """Qual banco o endereço abre. No Supabase vale o código do projeto, que está no
+    usuário (pooler: postgres.<projeto>) ou no host (direto: db.<projeto>.supabase.co):
+    o host do pooler é o mesmo para projetos diferentes da mesma região."""
     try:
-        return (make_url((url or "").strip()).host or "").lower().replace("-pooler", "")
+        u = make_url((url or "").strip())
+        host = (u.host or "").lower()
+        if host.endswith(".pooler.supabase.com"):
+            return "supabase:" + (u.username or "").lower().partition(".")[2] if "." in (u.username or "") else ""
+        if host.startswith("db.") and host.endswith(".supabase.co"):
+            return "supabase:" + host.split(".")[1]
+        return host
     except Exception:
         return ""
 
 
 def url_de_teste(url_producao, url_teste):
     """Devolve a URL de teste pronta para o SQLAlchemy, ou recusa."""
-    producao, teste = _host(url_producao), _host(url_teste)
+    producao, teste = _banco(url_producao), _banco(url_teste)
     if not producao:
         raise BancoRecusado("Sem DATABASE_URL no .env não dá para saber qual é a produção.")
     if not teste:
         raise BancoRecusado("DATABASE_URL do .env.teste está vazia ou inválida.")
     if teste == producao:
         raise BancoRecusado(
-            "O .env.teste aponta para o banco de PRODUÇÃO. Use o endereço do branch de teste do Neon."
+            "O .env.teste aponta para o banco de PRODUÇÃO. Use o endereço do projeto de teste do Supabase."
         )
     url = make_url(url_teste.strip())
-    # o endereço copiado do painel do Neon vem sem o driver
+    # o endereço copiado do painel do Supabase vem sem o driver
     if url.drivername in ("postgres", "postgresql"):
         url = url.set(drivername="postgresql+psycopg")
     return url.render_as_string(hide_password=False)
@@ -54,7 +63,7 @@ def url_de_teste(url_producao, url_teste):
 def carregar():
     """Põe a URL de teste no ambiente. Chamar ANTES de importar o app."""
     if not (RAIZ / ".env.teste").exists():
-        raise BancoRecusado("Falta o arquivo .env.teste com a DATABASE_URL do branch de teste do Neon.")
+        raise BancoRecusado("Falta o arquivo .env.teste com a DATABASE_URL do projeto de teste do Supabase.")
     url = url_de_teste(
         dotenv_values(RAIZ / ".env").get("DATABASE_URL"),
         dotenv_values(RAIZ / ".env.teste").get("DATABASE_URL"),
@@ -62,7 +71,7 @@ def carregar():
     # o load_dotenv do database.database não sobrescreve o que já está no ambiente
     os.environ["DATABASE_URL"] = url
     os.environ["AUTO_CREATE_SCHEMA"] = "false"
-    print(f"Banco de TESTE: {_host(url)}")
+    print(f"Banco de TESTE: {_banco(url)}")
     return url
 
 

@@ -1,6 +1,6 @@
 # Deploy na Vercel
 
-O sistema roda na Vercel, com o banco Postgres na Neon.
+O sistema roda na Vercel, com o banco Postgres no Supabase.
 
 ## Como está dividido
 
@@ -12,7 +12,8 @@ O sistema roda na Vercel, com o banco Postgres na Neon.
 - **`/resumo`**: redirect declarado no `vercel.json` para `/#/resumo`.
 - **Pool de conexão do banco** (`database/database.py`): `pool_size`
   reduzido, porque em serverless cada instância abre o próprio pool. A
-  `DATABASE_URL` usa o endpoint `-pooler` da Neon, que absorve picos de
+  `DATABASE_URL` usa o pooler em modo transação do Supabase (porta 6543),
+  que absorve picos de
   várias instâncias abrindo conexão ao mesmo tempo.
 
 O router do Vue usa **modo hash** (`/#/...`), então não é preciso regra de
@@ -25,14 +26,15 @@ todo push na `main` gera um deploy novo. O `vercel.json` na raiz declara `buildC
 `outputDirectory`, a função de API e o redirect do `/resumo`.
 
 **Antes de publicar código que depende de uma migration nova, rode a
-migration no Neon.** Não há controle automático de migrations (ver README):
+migration no Supabase.** Não há controle automático de migrations (ver README):
 se o código chegar antes, as rotas que usam a coluna ou tabela nova falham.
 
 ### Variáveis de ambiente
 
 Em Project Settings > Environment Variables:
 
-- `DATABASE_URL`: connection string da Neon (com `-pooler`).
+- `DATABASE_URL`: endereço "Transaction pooler" do projeto no Supabase (porta 6543).
+  O banco não é acessado pela API do Supabase: as tabelas ficam com RLS e sem política.
 - `SECRET_KEY`: assina o cookie de sessão. Precisa ser fixa: sem ela, cada
   instância gera a própria chave e as sessões caem de forma imprevisível.
   Gere com `python -c "import secrets; print(secrets.token_hex(32))"`.

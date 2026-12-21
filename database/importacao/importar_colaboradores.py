@@ -154,9 +154,8 @@ def processar_planilha_colaboradores(arquivo, session, aplicar):
 
     A planilha real (cadastro.xlsx) tem uma linha por CHAPA+rateio, entao um
     cadastro de ~1200 colaboradores facilmente passa de 1200 linhas. A versao
-    anterior fazia 1 SELECT + 1 flush por linha (contra o Postgres remoto da
-    Neon, sem banco local de desenvolvimento — ver banco-producao-neon na
-    memoria do projeto), o que estourava o timeout do navegador antes de
+    anterior fazia 1 SELECT + 1 flush por linha (contra o Postgres remoto, sem
+    banco local de desenvolvimento), o que estourava o timeout do navegador antes de
     terminar. Aqui a busca dos colaboradores/rateios existentes e feita uma
     unica vez (2 SELECTs com IN, nao N), e o flush por linha foi removido —
     ele so existia para o Rateio enxergar o id do Colaborador recem-criado,

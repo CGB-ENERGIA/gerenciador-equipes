@@ -1,9 +1,9 @@
-"""Servidor de TESTE com uma CÓPIA dos dados reais do Neon.
+"""Servidor de TESTE com uma CÓPIA dos dados reais do banco.
 
-Lê o Neon (só SELECT, nada é gravado lá), copia as tabelas para um SQLite
+Lê o banco (só SELECT, nada é gravado lá), copia as tabelas para um SQLite
 descartável e sobe a API em cima da cópia. Tudo o que for feito na tela vale só
 para a cópia, que é recriada a cada início. Colunas que ainda não existem no
-Neon (migration não aplicada) ficam com o valor padrão na cópia.
+banco (migration não aplicada) ficam com o valor padrão na cópia.
 
     .venv/Scripts/python.exe scripts/servidor_teste_dados_reais.py
 
@@ -24,8 +24,8 @@ from dotenv import dotenv_values
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
 
-URL_NEON = dotenv_values(RAIZ / ".env").get("DATABASE_URL")
-if not URL_NEON:
+URL_ORIGEM = dotenv_values(RAIZ / ".env").get("DATABASE_URL")
+if not URL_ORIGEM:
     raise SystemExit("DATABASE_URL não encontrada no .env")
 
 ARQUIVO = Path(tempfile.gettempdir()) / "gerenciador_equipes_copia_real.db"
@@ -48,23 +48,24 @@ from datetime import date, datetime, timezone  # noqa: E402
 from database.models import Colaborador, MembroEquipe, Usuario, VinculoUsuario  # noqa: E402
 
 
-def copiar_do_neon():
+def copiar_do_banco():
     Base.metadata.create_all(engine)
-    neon = create_engine(URL_NEON, pool_pre_ping=True)
-    existentes = set(inspect(neon).get_table_names())
+    # o Supabase entrega o endereço como postgresql://, que o SQLAlchemy ligaria ao psycopg2
+    origem_db = create_engine(URL_ORIGEM.replace("postgresql://", "postgresql+psycopg://", 1), pool_pre_ping=True)
+    existentes = set(inspect(origem_db).get_table_names())
 
-    with neon.connect() as origem, engine.begin() as destino:
+    with origem_db.connect() as origem, engine.begin() as destino:
         for tabela in Base.metadata.sorted_tables:
             if tabela.name not in existentes:
-                print(f"[copia] {tabela.name}: não existe no Neon, ficou vazia")
+                print(f"[copia] {tabela.name}: não existe no banco, ficou vazia")
                 continue
-            colunas_neon = {c["name"] for c in inspect(neon).get_columns(tabela.name)}
-            colunas = [c for c in tabela.columns if c.name in colunas_neon]
+            colunas_origem = {c["name"] for c in inspect(origem_db).get_columns(tabela.name)}
+            colunas = [c for c in tabela.columns if c.name in colunas_origem]
             linhas = [dict(l._mapping) for l in origem.execute(select(*colunas))]
             if linhas:
                 destino.execute(tabela.insert(), linhas)
             print(f"[copia] {tabela.name}: {len(linhas)} linha(s)")
-    neon.dispose()
+    origem_db.dispose()
 
 
 def conta_de_teste():
@@ -137,7 +138,7 @@ def contas_do_roteiro():
 
 
 if __name__ == "__main__":
-    copiar_do_neon()
+    copiar_do_banco()
     conta_de_teste()
     contas_do_roteiro()
     print("Copia pronta. Entre com teste / teste123.")

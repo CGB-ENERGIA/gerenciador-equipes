@@ -1,6 +1,6 @@
 """Servidor de TESTE da API: banco SQLite descartável com dados de exemplo.
 
-Não toca no banco de verdade (Neon): ignora o DATABASE_URL do .env e recria o
+Não toca no banco de verdade (Supabase): ignora o DATABASE_URL do .env e recria o
 arquivo de teste a cada início. Serve para validar telas e fluxos à mão.
 
     .venv/Scripts/python.exe scripts/servidor_teste.py
@@ -23,7 +23,7 @@ if ARQUIVO.exists():
 # antes de importar o app: database.database lê isto (e o load_dotenv não sobrescreve)
 os.environ["DATABASE_URL"] = f"sqlite:///{ARQUIVO.as_posix()}"
 os.environ["AUTO_CREATE_SCHEMA"] = "true"
-# Ponto Diário com batidas fictícias (ponto_simulado.py): só liga com SQLite, nunca no Neon
+# Ponto Diário com batidas fictícias (ponto_simulado.py): só liga com SQLite, nunca no banco de verdade
 os.environ["PONTO_SIMULADO"] = "1"
 
 from werkzeug.security import generate_password_hash  # noqa: E402
@@ -112,7 +112,7 @@ def semear():
     s.commit()
     s.close()
 
-    # tabelas de documentos de Folgas e Férias, Cadastros e Jornada (no Neon vem da migration 032);
+    # tabelas de documentos de Folgas e Férias, Cadastros e Jornada (no banco de verdade vem da migration 032);
     # vazia, só para essas telas abrirem no banco de teste
     from sqlalchemy import text
 
