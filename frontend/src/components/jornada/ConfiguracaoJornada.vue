@@ -53,24 +53,9 @@
         </q-table>
     </div>
 
-      <iframe
-        v-else-if="aba === 'pessoas'"
-        key="pessoas"
-        class="quadro"
-        src="/modulos/jornada.html?so=cadastros#cadastro"
-        title="Colaboradores na escala"
-        @load="aplicarTema"
-      />
-
-      <!-- as tabelas são as mesmas que estavam na Jornada: um cadastro só -->
-      <iframe
-        v-else-if="aba === 'escala'"
-        key="escala"
-        class="quadro"
-        src="/modulos/jornada.html?so=cadastros"
-        title="Tipos de equipe, horários e ciclos"
-        @load="aplicarTema"
-      />
+      <!-- as tabelas são as mesmas da Jornada: um cadastro só -->
+      <JnConfigHost v-else-if="aba === 'pessoas'" key="pessoas" vista="cadastro" />
+      <JnConfigHost v-else-if="aba === 'escala'" key="escala" vista="tipos" />
 
     <div v-else style="max-width: 920px">
         <q-form v-if="dados.pode.feriados" class="row q-gutter-sm q-mb-md" @submit="incluirFeriado">
@@ -110,9 +95,9 @@
 </template>
 
 <script setup>
-import { temaNoQuadro } from '../../composables/useModulo'
+import JnConfigHost from './JnConfigHost.vue'
 import { dataBR, semAcento } from '../../utils/texto'
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { useQuasar } from 'quasar'
 import { useCadastros } from '../../composables/useCadastros'
 
@@ -150,16 +135,6 @@ function apagarInicio(equipe) {
   }).onOk(() => gravar({ acao: 'inicio', grupo: equipe.grupo, inicio: '' }))
 }
 
-// o quadro da Jornada segue o claro/escuro do sistema
-function aplicarTema(evento) {
-  const quadro = evento?.target || document.querySelector('iframe.quadro')
-  temaNoQuadro(quadro, $q.dark.isActive)
-}
-watch(
-  () => $q.dark.isActive,
-  () => aplicarTema()
-)
-
 const feriado = reactive({ data: '', base: 'Todas', desc: '' })
 async function incluirFeriado() {
   if (await gravar({ acao: 'feriado', ...feriado })) Object.assign(feriado, { data: '', desc: '' })
@@ -173,12 +148,3 @@ function excluirFeriado(f) {
   }).onOk(() => gravar({ acao: 'excluir_feriado', data: f.data, base: f.base }))
 }
 </script>
-
-<style scoped>
-.quadro {
-  display: block;
-  width: 100%;
-  height: calc(100vh - 180px);
-  border: 0;
-}
-</style>

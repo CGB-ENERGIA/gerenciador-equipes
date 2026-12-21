@@ -1,7 +1,7 @@
 """Equipes da escala da Jornada: ciclo do tipo e data de início.
 
 Ficam na jornada_docs (coleção 'cic' e documento tp/cfg), onde a tela da
-Jornada lê. As regras de nome repetem tkey e grupoDe da jornada.html.
+Jornada lê. As regras de nome repetem tkey e grupoDe do motor da Jornada (motor.js).
 tests/test_catalogo.py acusa diferença na lista de ciclos.
 """
 
@@ -14,7 +14,7 @@ from sqlalchemy import text
 import he_regras as regras
 import jornada_escopo as escopos
 
-# os ciclos que a jornada.html traz; os demais vêm da coleção 'cic'
+# os ciclos que o motor da Jornada traz; os demais vêm da coleção 'cic'
 CICLOS_PADRAO = ("12x36", "5x2-SD", "DS-SEG", "SS-ROD", "SS-QZ", "PL16-4x2", "PL16-6S", "PL8-2x1", "PL8-4x2")
 CICLO_COMUM = "5x2-SD"
 CICLO_DO_TIPO = {"emerg 16h": "PL16-4x2", "emerg 8h": "PL8-2x1"}

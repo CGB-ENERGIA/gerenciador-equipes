@@ -1,0 +1,433 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { criarMotor } from '../src/utils/jornada/motor.js'
+
+// motor com estado de teste; ANC (14/12/2026) é segunda-feira
+function novo(extra = {}) {
+  const G = { S: { emps: [], cic: [], fer: [], aus: {}, aj: {}, pt: {}, bh: {}, tp: {} }, mes: '2026-12', PER: null, PERUI: null, NH: 0, f: { base: [], setor: [], ger: [], coord: [], sup: [], func: [], tipo: [], eq: [], conf: '', busca: '', soAl: false }, ...extra }
+  const M = criarMotor(G)
+  G.S.cic = M.DEFC.map(c => ({ ...c }))
+  G.NH = M.dn('2026-12-20')
+  return { G, M }
+}
+const emp = (o = {}) => ({ mat: '100', nome: 'FULANO', base: 'Bacabal', equipe: 'BAC-01', ciclo: '5x2-SD', off: 0, h1: '08:00', h2: '12:00', h3: '14:00', h4: '18:00', regime: 'CC', sexo: 'M', dest: 'banco', ...o })
+
+test('datas: dn/ds e dia da semana (segunda = 0)', () => {
+  const { M } = novo()
+  assert.equal(M.ds(M.dn('2026-12-14')), '2026-12-14')
+  assert.equal(M.wd(M.dn('2026-12-14')), 0)
+  assert.equal(M.wd(M.dn('2026-12-20')), 6)
+  assert.equal(M.br('2026-12-20'), '20/12/2026')
+  assert.equal(M.hm(8.5), '8h30')
+  assert.equal(M.hm(-1.25), '−1h15')
+})
+
+test('período do mês: vigência começa em 16/12 e muda com o período escolhido', () => {
+  const { G, M } = novo()
+  const r = M.rng('2026-12')
+  assert.equal(M.ds(r.a), '2026-12-16')
+  assert.equal(M.ds(r.b), '2026-12-31')
+  assert.equal(r.full, false)
+  assert.equal(M.rng('2027-01').full, true)
+  G.PER = { ini: '2026-12-20', fim: '2026-12-25' } // o motor lê o estado atual a cada chamada
+  const p = M.rng('2026-12')
+  assert.deepEqual([M.ds(p.a), M.ds(p.b)], ['2026-12-20', '2026-12-25'])
+  assert.equal(M.rng('2027-01').full, true) // outro mês não é afetado
+})
+
+test('escala do ciclo 5x2: trabalho de segunda a sexta, repouso no fim de semana, feriado', () => {
+  const { G, M } = novo()
+  const e = emp()
+  G.S.emps = [e]
+  G.S.fer = [{ data: '2026-12-25', base: 'Todas' }]
+  assert.equal(M.base(e, M.dn('2026-12-21')), 'T') // segunda
+  assert.equal(M.base(e, M.dn('2026-12-19')), 'F') // sábado
+  assert.equal(M.base(e, M.dn('2026-12-20')), 'F') // domingo
+  assert.equal(M.base(e, M.dn('2026-12-25')), 'FE') // feriado em dia de trabalho
+  e.saida = '2026-12-22'
+  assert.equal(M.base(e, M.dn('2026-12-23')), 'DES')
+})
+
+test('afastamento e férias valem no lugar do ciclo', () => {
+  const { G, M } = novo()
+  const e = emp()
+  G.S.emps = [e]
+  G.S.aus = { 100: [{ inicio: '2026-12-21', fim: '2026-12-22', tipo: 'FER' }] }
+  assert.equal(M.base(e, M.dn('2026-12-21')), 'FER')
+  assert.equal(M.base(e, M.dn('2026-12-23')), 'T')
+})
+
+test('7º dia consecutivo de trabalho é violação (Cl. 5ª III)', () => {
+  const { G, M } = novo()
+  const e = emp()
+  G.S.emps = [e]
+  G.S.aj = { 100: { '2026-12-19': { c: 'T', t: 1, em: true }, '2026-12-20': { c: 'T', t: 1, em: true } } }
+  const o = M.evalEmp(e, '2026-12')
+  const a = o.al.find(x => /7º dia consecutivo/.test(x.txt))
+  assert.ok(a, 'alerta do 7º dia')
+  assert.equal(a.sev, 'v')
+  assert.equal(a.cl, 'Cl. 5ª III')
+  assert.equal(o.sev, 'v')
+  assert.ok(o.seq >= 7)
+})
+
+test('escala certinha não gera violação e conta trabalho e repouso do período', () => {
+  const { G, M } = novo()
+  const e = emp()
+  G.S.emps = [e]
+  const o = M.evalEmp(e, '2026-12')
+  assert.equal(o.al.filter(x => x.sev === 'v').length, 0)
+  assert.equal(o.trab, 12) // 16 a 31/12: quarta a sexta, 21 a 25 e 28 a 31
+  assert.equal(o.rep, 4) // 19, 20, 26 e 27
+  assert.equal(o.trab + o.rep, 16)
+})
+
+test('mudança com menos de 48h sem emergência é sinalizada; com emergência não', () => {
+  const { G, M } = novo()
+  const e = emp()
+  G.S.emps = [e]
+  const dia = '2026-12-22' // terça: trabalho trocado por falta justificada, lançada agora
+  G.S.aj = { 100: { [dia]: { c: 'FJ', t: Date.now() } } }
+  const sem = M.evalEmp(e, '2026-12')
+  assert.ok(sem.al.some(x => /Escala alterada/.test(x.txt)))
+  G.S.aj = { 100: { [dia]: { c: 'FJ', t: Date.now(), em: true } } }
+  const com = M.evalEmp(e, '2026-12')
+  assert.ok(!com.al.some(x => /Escala alterada/.test(x.txt)))
+})
+
+test('o cache do cálculo acompanha mudanças no cadastro e nos ajustes', () => {
+  const { G, M } = novo()
+  const e = emp()
+  G.S.emps = [e]
+  M.gsigNovo()
+  const a = M.evalEmp(e, '2026-12')
+  assert.strictEqual(M.evalEmp(e, '2026-12'), a) // igual: reaproveita
+  G.S.aj = { 100: { '2026-12-22': { c: 'FJ', t: 1, em: true } } }
+  const b = M.evalEmp(e, '2026-12')
+  assert.notStrictEqual(b, a)
+  assert.equal(b.codes[M.dn('2026-12-22')], 'FJ')
+})
+
+test('ciclo 12x36 e plantão: turno e horário do dia', () => {
+  const { G, M } = novo()
+  const p = emp({ ciclo: 'PL16-4x2', off: 0 })
+  G.S.emps = [p]
+  // AABBFF: dia 1 (ancora) manhã, dia 3 tarde
+  assert.equal(M.slot(p, M.dn('2026-12-14')), 'A')
+  assert.equal(M.slot(p, M.dn('2026-12-16')), 'B')
+  assert.equal(M.slot(p, M.dn('2026-12-18')), 'F')
+  assert.equal(M.turObrig(p), true)
+  const t = M.turDia(p, M.dn('2026-12-16'), 'T')
+  assert.equal(t.m, 'tarde')
+  assert.equal(t.ab, '15')
+  const h = M.horDia(p, M.dn('2026-12-14'))
+  assert.equal(h.ent, 7 * 60)
+  assert.equal(h.sai, 15 * 60)
+})
+
+test('valor do ajuste: igual à escala do ciclo não vira ajuste', () => {
+  const { G, M } = novo()
+  const e = emp()
+  G.S.emps = [e]
+  const seg = M.dn('2026-12-21')
+  assert.equal(M.ajVal(e, seg, 'T', null), null) // já é trabalho no ciclo
+  const v = M.ajVal(e, seg, 'FJ', null)
+  assert.equal(v.c, 'FJ')
+  assert.deepEqual(M.ajVal(e, seg, 'BR', { em: true }), { c: 'BR', em: true })
+})
+
+test('quadro de horários: administrativo recebe o horário pelo setor e função', () => {
+  const { M } = novo()
+  assert.equal(M.hqSug({ tipo: 'ADMINISTRATIVO', setor: 'FROTA', funcao: 'MECÂNICO' }), 'oficina') // setor + função vence
+  assert.equal(M.hqSug({ tipo: 'ADMINISTRATIVO', setor: 'FROTA', funcao: 'ANALISTA' }), 'adm_frota')
+  assert.equal(M.hqSug({ tipo: 'ADMINISTRATIVO', setor: 'OUTRO', funcao: 'X' }), 'adm') // padrão
+  assert.equal(M.hqSug({ tipo: 'CAMPO', setor: 'FROTA', funcao: 'X' }), null)
+})
+
+test('banco de horas: compensação usa o crédito mais antigo e vence em 6 meses', () => {
+  const { G, M } = novo()
+  const e = emp()
+  G.S.bh = { a: { x: { mat: '100', data: '2026-06-01', h: 4 }, y: { mat: '100', data: '2026-12-01', h: 2 }, z: { mat: '100', data: '2026-12-10', h: -1 } } }
+  const b = M.banco(e)
+  assert.equal(b.saldo, 5)
+  assert.equal(b.venc, 3) // 4h de junho (vencem em dezembro) menos 1h compensada; 20/12 já passou do vencimento
+  assert.equal(b.prox.data, '2026-12-01')
+  G.NH = M.dn('2026-12-01')
+  assert.equal(M.banco(e).venc, 0) // em 01/12 o crédito de 01/06 ainda não venceu
+})
+
+test('ciclos: conferência de um ciclo novo', () => {
+  const { G, M } = novo()
+  const c = G.S.cic.find(x => x.id === '5x2-SD')
+  const k = M.cicCheck(c)
+  assert.equal(k.okB, true)
+  assert.ok(k.med >= 2)
+  const ruim = M.cicCheck({ p: 'TTTTTTTTF' })
+  assert.equal(ruim.okB, false) // mais de 6 dias seguidos
+})
+
+/* ---------- escala montada a partir do cadastro de colaboradores ---------- */
+const colab = (o = {}) => ({ chapa: '00100', nome: 'ANA', tipo: 'Construção', equipe: 'bac-01', base_nome: 'Bacabal', sexo: 'F', funcao: 'ELETRICISTA', setor: 'OPERACAO', ativo: true, ...o })
+
+test('cadastro: a escala nasce do cadastro e só entra quem tem equipe e está ativo', () => {
+  const { G, M } = novo()
+  G.CAD = new Map([
+    ['100', colab()],
+    ['200', colab({ chapa: '200', nome: 'BIA', tipo: '' })], // sem tipo de equipe: fora da escala
+    ['300', colab({ chapa: '300', nome: 'CAIO', ativo: false })] // inativo
+  ])
+  M.syncCad()
+  assert.deepEqual(G.S.emps.map(e => e.mat), ['00100'])
+  const e = G.S.emps[0]
+  assert.equal(e.base, 'Bacabal')
+  assert.equal(e.equipe, 'BAC-01') // equipe em maiúsculas
+  assert.equal(e.ciclo, '5x2-SD') // construção: comercial com acionamento
+  assert.equal(e.sexo, 'F')
+  assert.equal(e.h4, '18:00') // horário do quadro "Equipes de campo", que vale sobre o padrão do tipo
+  assert.equal(e.hq, 'campo')
+})
+
+test('cadastro: quem foi tirado da escala não volta e as bases novas são criadas', () => {
+  const { G, M } = novo()
+  G.CAD = new Map([['100', colab()], ['400', colab({ chapa: '400', nome: 'DAN', base_nome: 'Base Nova' })]])
+  G.S.tp['fora|100'] = { motivo: 'teste' }
+  M.syncCad()
+  assert.deepEqual(G.S.emps.map(e => e.mat), ['400'])
+  assert.equal(G.S.emps[0].base, 'Base Nova')
+  assert.ok(M.BASES.includes('Base Nova'))
+  assert.equal(M.baseDe({ base_nome: 'BCB' }), 'Bacabal') // sigla
+})
+
+test('cadastro: plantão 16h escalona as pessoas da equipe no ciclo', () => {
+  const { G, M } = novo()
+  const L = ['1', '2', '3', '4'].map(n => colab({ chapa: n, nome: 'P' + n, tipo: 'Emerg 16h', equipe: 'EQ-9' }))
+  G.CAD = new Map(L.map(c => [c.chapa, c]))
+  M.syncCad()
+  const offs = G.S.emps.map(e => e.off)
+  assert.equal(G.S.emps[0].ciclo, 'PL16-4x2')
+  assert.deepEqual(offs, [0, 0, 2, 2]) // posições 0,0,2,2 do ciclo AABBFF
+})
+
+test('cadastro: edição manual mantém os dados de escala mas o vínculo é do cadastro', () => {
+  const { G, M } = novo()
+  G.CAD = new Map([['100', colab({ nome: 'ANA NOVA' })]])
+  G.S.emps = [{ mat: '100', man: true, ciclo: 'DS-SEG', off: 3, h1: '06:00', h2: '10:00', h3: '11:00', h4: '15:00', nome: 'ANA ANTIGA' }]
+  M.syncCad()
+  const e = G.S.emps[0]
+  assert.equal(e.nome, 'ANA NOVA') // vínculo do cadastro
+  assert.equal(e.ciclo, 'DS-SEG') // escala da edição manual
+  assert.equal(e.h1, '06:00')
+})
+
+test('cadastro: início da escala da equipe muda a posição no ciclo', () => {
+  const { G, M } = novo()
+  const c = colab()
+  G.CAD = new Map([['100', c]])
+  assert.equal(M.offIni('5x2-SD', ''), 0)
+  assert.equal(M.offIni('5x2-SD', '2026-12-21'), 21) // 28 dias, começa 7 dias depois da âncora
+  G.S.tp[M.iniKey(c)] = { ini: '2026-12-21' }
+  M.syncCad()
+  assert.equal(G.S.emps[0].off, 21)
+})
+
+test('cadastro: grava no banco quem ainda não tem escala gravada (uma vez só)', async () => {
+  const { G, M } = novo()
+  const gravados = []
+  G.gravaLote = async L => gravados.push(L.map(e => e.mat))
+  G.db = {}
+  G.EMPS_BD = new Map()
+  G.TP_OK = true
+  G.CIC_OK = true
+  G.CAD = new Map([['100', colab()]])
+  M.syncCad()
+  await new Promise(r => setTimeout(r, 10))
+  assert.deepEqual(gravados, [['00100']])
+  M.syncCad()
+  await new Promise(r => setTimeout(r, 10))
+  assert.equal(gravados.length, 1)
+})
+
+/* ---------- acesso à API ---------- */
+import { criarBanco } from '../src/utils/jornada/banco.js'
+
+function servidor(docs, versao = 1) {
+  const chamadas = []
+  const fetchFn = async (url, o) => {
+    chamadas.push([o.method, url, o.body])
+    const ok = (corpo, status = 200) => ({ ok: status < 400, status, json: async () => corpo })
+    if (o.method === 'POST') return servidor.resposta ? servidor.resposta : ok({})
+    if (url.includes('&ver=1')) return ok({ v: versao })
+    return ok({ v: versao, docs })
+  }
+  return { chamadas, fetchFn }
+}
+
+test('api: lê a coleção, só baixa de novo quando a versão muda', async () => {
+  const s = servidor([{ id: 'a', data: { x: 1 } }], 5)
+  const b = criarBanco({ fetchFn: s.fetchFn })
+  const lidos = []
+  b.db.collection('emps').onSnapshot(snap => lidos.push(snap.docs.map(d => [d.id, d.data()])), () => {})
+  await new Promise(r => setTimeout(r, 20))
+  assert.deepEqual(lidos, [[['a', { x: 1 }]]])
+  b.recarregar(false) // pergunta a versão: igual, não baixa
+  await new Promise(r => setTimeout(r, 20))
+  assert.equal(lidos.length, 1)
+  assert.ok(s.chamadas.some(c => c[1].endsWith('&ver=1')))
+  b.parar()
+})
+
+test('api: gravação manda a operação certa e depois relê tudo', async () => {
+  const s = servidor([], 1)
+  const b = criarBanco({ fetchFn: s.fetchFn })
+  await b.db.doc('aj/123').update({ m: { '2026-12-20': { c: 'T' } } })
+  await b.db.lote('emps', [{ id: '1', data: { mat: '1' } }])
+  const posts = s.chamadas.filter(c => c[0] === 'POST').map(c => JSON.parse(c[2]))
+  assert.deepEqual(posts[0], { op: 'update', col: 'aj', id: '123', data: { m: { '2026-12-20': { c: 'T' } } } })
+  assert.equal(posts[1].op, 'setmany')
+  assert.equal(posts[1].col, 'emps')
+  b.parar()
+})
+
+test('api: 403 vira "acesso só de leitura" (código invalid_argument)', async () => {
+  const fetchFn = async () => ({ ok: false, status: 403, json: async () => ({ erro: 'sem permissão' }) })
+  const b = criarBanco({ fetchFn })
+  await assert.rejects(() => b.db.doc('aj/1').set({}), e => e.code === 'invalid_argument' && e.message === 'sem permissão')
+  const f413 = async () => ({ ok: false, status: 413, json: async () => ({}) })
+  await assert.rejects(() => criarBanco({ fetchFn: f413 }).db.doc('aj/1').set({}), e => e.code === 'quota_exceeded')
+})
+
+test('api: com gravação a caminho, a leitura não troca o que está na tela', async () => {
+  const s = servidor([{ id: 'a', data: { x: 1 } }], 1)
+  let gravando = false
+  const b = criarBanco({ fetchFn: s.fetchFn, gravando: () => gravando })
+  const lidos = []
+  b.db.collection('emps').onSnapshot(snap => lidos.push(snap.docs.length), () => {})
+  await new Promise(r => setTimeout(r, 20))
+  gravando = true
+  s.chamadas.length = 0
+  b.recarregar(true)
+  await new Promise(r => setTimeout(r, 20))
+  assert.equal(lidos.length, 1) // a segunda leitura foi descartada
+  b.parar()
+})
+
+/* ---------- filtros, grupos e confirmação da escala ---------- */
+const trio = () => [
+  emp({ mat: '1', nome: 'ANA', equipe: 'BAC-01', tpe: 'Construção', ger: 'G1', sup: 'S1', coord: 'C1', setor: 'OPER', funcao: 'ELETRICISTA' }),
+  emp({ mat: '2', nome: 'BIA', equipe: 'BAC-01', tpe: 'Construção', ger: 'G1', sup: 'S1', coord: 'C1', setor: 'OPER', funcao: 'AUXILIAR' }),
+  emp({ mat: '3', nome: 'CAIO', base: 'Itapecuru', equipe: 'ITA-07', tpe: 'Poda', ger: 'G2', sup: 'S2', coord: 'C2', setor: 'OPER', funcao: 'ELETRICISTA' })
+]
+
+test('filtros: base, tipo, busca por nome ou matrícula, desligados antes do mês saem', () => {
+  const { G, M } = novo()
+  G.S.emps = [...trio(), emp({ mat: '4', nome: 'DAN', saida: '2026-11-30', equipe: 'BAC-01' })]
+  assert.deepEqual(M.filtered().map(e => e.mat).sort(), ['1', '2', '3'])
+  G.f.base = ['Itapecuru']
+  assert.deepEqual(M.filtered().map(e => e.mat), ['3'])
+  G.f.base = []
+  G.f.tipo = ['Construção']
+  assert.equal(M.filtered().length, 2)
+  G.f.tipo = []
+  G.f.busca = ' bia '
+  assert.deepEqual(M.filtered().map(e => e.mat), ['2'])
+  G.f.busca = '3'
+  assert.deepEqual(M.filtered().map(e => e.mat), ['3'])
+})
+
+test('grupos: nome da equipe, plantão 16h junto (M/T) e folguista por tipo', () => {
+  const { M } = novo()
+  assert.equal(M.gk(emp({ equipe: 'BAC-01' })), 'Bacabal · BAC-01')
+  assert.equal(M.gk(emp({ equipe: 'MA-BCB-E001M', tpe: 'Emerg 16h' })), 'Bacabal · MA-BCB-E001M/T')
+  assert.equal(M.gk(emp({ equipe: 'MA-BCB-E001T', tpe: 'Emerg 16h' })), 'Bacabal · MA-BCB-E001M/T')
+  assert.equal(M.gk(emp({ equipe: 'FOLGUISTA 1', tpe: 'Poda' })), 'Bacabal · FOLGUISTA PODA')
+  assert.equal(M.nomeCurto('JOSÉ DA SILVA SANTOS'), 'JOSÉ DA SILVA')
+})
+
+test('confirmação: pendente → confirmada → alterada depois (precisa justificar)', () => {
+  const { G, M } = novo()
+  G.S.emps = trio().slice(0, 2)
+  M.resetCFS()
+  const k = 'Bacabal · BAC-01'
+  assert.equal(M.cfEstado(k).s, 'p')
+  G.S.tp[M.cfKey(k)] = M.cfNovo(k)
+  assert.equal(M.cfEstado(k).s, 'c')
+  assert.equal(G.S.tp[M.cfKey(k)].em.length, 10)
+  // altera um dia da escala depois de confirmar
+  const d = M.dn('2026-12-22')
+  G.S.aj['1'] = { [M.ds(d)]: { c: 'FER', t: 1 } }
+  M.gsigNovo()
+  M.resetCFS()
+  assert.equal(M.cfEstado(k).s, 'x')
+  const alt = M.cfDiff(k, G.S.tp[M.cfKey(k)].snap)
+  assert.deepEqual(alt.map(a => [a[0], a[1], a[3]]), [['1', '2026-12-22', 'FER']])
+})
+
+test('confirmação: a chave vale por mês e por período escolhido', () => {
+  const { G, M } = novo()
+  assert.equal(M.cfKey('X'), 'cf|2026-12|X')
+  G.PER = { ini: '2026-12-20', fim: '2026-12-25' }
+  assert.equal(M.cfKey('X'), 'cf|2026-12@2026-12-20..2026-12-25|X')
+})
+
+test('confirmação: refazer sem mudar nada registra “desfeita e refeita”', () => {
+  const { G, M } = novo()
+  G.S.emps = trio().slice(0, 1)
+  M.resetCFS()
+  const k = 'Bacabal · BAC-01'
+  const r = M.cfNovo(k)
+  assert.deepEqual(M.cfDiff(k, r.snap, '2026-12-20').map(a => a[3]), ['confirmação desfeita e refeita, sem alteração nos dias'])
+  assert.deepEqual(M.cfDiff(k, r.snap).map(a => a[3]), ['horário, ciclo ou início da equipe alterado'])
+  assert.equal(M.cfDiff(k, null), null)
+})
+
+test('sobreaviso: lê as datas guardadas e junta em faixas', () => {
+  const { G, M } = novo()
+  G.S.tp['sob|100|2026-12-20'] = { em: 'x' }
+  G.S.tp['sob|100|2026-12-21'] = { em: 'x' }
+  G.S.tp['sob|100|2026-12-25'] = { em: 'x' }
+  const m = M.sobBuild()
+  M.setSOB(m)
+  assert.equal(M.sobHas('0100', '2026-12-21'), true)
+  assert.equal(M.sobHas('100', '2026-12-22'), false)
+  assert.deepEqual(M.sbFaixas(m.get('100')), [{ ini: '2026-12-20', fim: '2026-12-21' }, { ini: '2026-12-25', fim: '2026-12-25' }])
+})
+
+test('definir folga: mínimo de 2 repousos por semana e no período', () => {
+  const { G, M } = novo()
+  const R = M.rng('2026-12')
+  assert.equal(M.fgStat('9', R).min, Math.ceil((2 * 16) / 7))
+  for (const s of ['2026-12-18', '2026-12-19', '2026-12-20', '2026-12-26', '2026-12-27']) G.S.aj['9'] = Object.assign(G.S.aj['9'] || {}, { [s]: { c: 'F' } })
+  const st = M.fgStat('9', R)
+  assert.equal(st.rep, 5)
+  assert.equal(st.ok, true) // 16/12..31/12: semanas completas 21–27 têm 2; 14–20 começa antes do período
+})
+
+test('conferência: falta, atraso e trabalho na folga contra as batidas', () => {
+  const { G, M } = novo()
+  const e = emp({ h1: '08:00', h2: '12:00', h3: '14:00', h4: '18:00' })
+  G.S.emps = [e]
+  const seg = M.dn('2026-12-21') // segunda: trabalho
+  assert.equal(M.previsto(e, seg), 'T')
+  assert.equal(M.cpDia(e, seg, [])[0].k, 'falta')
+  const at = M.cpDia(e, seg, [M.mins('08:30'), M.mins('12:00'), M.mins('14:00'), M.mins('18:00')])
+  assert.equal(at[0].k, 'atraso')
+  assert.deepEqual(M.cpDia(e, seg, [M.mins('08:05'), M.mins('12:00'), M.mins('14:00'), M.mins('18:00')]), [])
+  const dom = M.dn('2026-12-20')
+  assert.equal(M.cpDia(e, dom, [M.mins('08:00'), M.mins('12:00')])[0].k, 'folga')
+})
+
+test('exportação: Excel sai como zip e o relatório de justificativas avisa quando não há nenhuma', async () => {
+  const { criarExporta } = await import('../src/utils/jornada/exporta.js')
+  const { G, M } = novo()
+  G.S.emps = [emp(), emp({ mat: '101', nome: 'CICLANO' })]
+  const EV = G.S.emps.map(e => M.evalEmp(e, G.mes))
+  const avisos = []
+  const ex = criarExporta(G, M, EV, t => avisos.push(t))
+  const blob = ex.xlsxMes()
+  const bytes = new Uint8Array(await blob.arrayBuffer())
+  assert.equal(String.fromCharCode(bytes[0], bytes[1]), 'PK')
+  const texto = new TextDecoder().decode(bytes)
+  assert.ok(texto.includes('xl/worksheets/sheet1.xml') && texto.includes('CICLANO') && texto.includes('Confirmação'))
+  ex.relatorioJust()
+  assert.match(avisos[0], /Nenhuma justificativa/)
+})

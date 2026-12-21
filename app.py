@@ -45,7 +45,7 @@ from rotas.acesso import CONSULTAS_POR_POST, ROTAS_LIVRES  # noqa: E402,F401
 from rotas.colaboradores import validar_cadastro_colaborador, validar_edicao_massa  # noqa: E402,F401
 from rotas.planilha_equipes import analisar_planilha_equipes  # noqa: E402,F401
 
-# Controle de Jornada (rotas que a tela jornada.html chama)
+# Controle de Jornada (rotas que a tela da Jornada chama)
 from jornada_he import bp as bp_jornada_he  # noqa: E402
 from horas_extras import bp as bp_horas_extras  # noqa: E402
 from folgas import bp as bp_folgas  # noqa: E402

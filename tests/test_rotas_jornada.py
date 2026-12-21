@@ -223,3 +223,22 @@ def test_batidas_mes_inexistente_vem_vazio(monkeypatch):
     import jornada_he
     assert jornada_he._limites_do_mes("2026-13") is None
     assert jornada_he._limites_do_mes("2026-01") == (__import__("datetime").date(2026, 1, 1), __import__("datetime").date(2026, 2, 1))
+
+
+def test_reconfirmar_equipe_ja_confirmada_exige_justificativa_no_servidor(banco):
+    chave = "cf|2026-12|Bacabal · MA-BCB-E001M"
+    banco.he_base = [{"chapa": "10", "base": "Bacabal", "equipe": "MA-BCB-E001M", "grupo": "Alocado",
+                      "tipo_equipe": "CONSTRUÇÃO", "responsavel": None}]
+    # primeira confirmação: não há nada antes, não pede justificativa
+    assert postar(ADMIN, "tp", "cfg", {"t": {chave: {"sig": "a", "snap": {}}}}).status_code == 200
+
+    banco.docs["tp"] = {"cfg": {"t": {chave: {"sig": "a", "snap": {}, "jus": [{"txt": "primeira justificativa"}]}}}}
+    # reconfirmar sem justificativa nova, ou com texto curto, é recusado
+    sem = {"sig": "b", "snap": {}, "jus": [{"txt": "primeira justificativa"}]}
+    curta = {"sig": "b", "snap": {}, "jus": [{"txt": "primeira justificativa"}, {"txt": "curta"}]}
+    assert postar(ADMIN, "tp", "cfg", {"t": {chave: sem}}).status_code == 422
+    assert postar(ADMIN, "tp", "cfg", {"t": {chave: curta}}).status_code == 422
+    # com justificativa nova de verdade, passa; desfazer (sig vazio) também
+    boa = {"sig": "b", "snap": {}, "jus": [{"txt": "primeira justificativa"}, {"txt": "ajuste da folga de sábado"}]}
+    assert postar(ADMIN, "tp", "cfg", {"t": {chave: boa}}).status_code == 200
+    assert postar(ADMIN, "tp", "cfg", {"t": {chave: {"sig": "", "des": "2026-12-21"}}}).status_code == 200

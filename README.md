@@ -2,7 +2,7 @@
 
 Sistema para administrar equipes, vagas, colaboradores e alocações.
 
-- **Backend:** Flask + SQLAlchemy (`rotas/`, `nucleo/`, `auth.py`; o `app.py` só junta tudo), banco Postgres na Neon.
+- **Backend:** Flask + SQLAlchemy (`rotas/`, `nucleo/`, `auth.py`; o `app.py` só junta tudo), banco Postgres no Supabase.
 - **Frontend:** Vue 3 + Quasar (`frontend/`), roteador em modo hash (`/#/...`).
 - **Hospedagem:** Vercel. O frontend compilado (`frontend/dist/spa`) é servido
   como site estático e a API (`/api/*`) roda como função serverless em
@@ -15,7 +15,7 @@ Sistema para administrar equipes, vagas, colaboradores e alocações.
 |---|---|
 | `rotas/`, `nucleo/` | rotas da API e regras compartilhadas das equipes |
 | raiz (`*.py`) | login e permissões (`auth.py`), Indiretos, Jornada, Horas Extras, Folgas e integração |
-| `frontend/` | as telas (Vue + Quasar); Jornada e Horas Extras em `frontend/public/modulos/` |
+| `frontend/` | as telas (Vue + Quasar); Jornada e Horas Extras também são telas Vue (`components/jornada`, `components/horas-extras`) |
 | `database/`, `migrations/` | modelos do banco, importação do cadastro e as migrations SQL |
 | `scripts/` | ambiente de teste e migração dos dados da Gestão Administrativa |
 | `tests/` | testes automáticos (`pytest`) |
@@ -92,8 +92,8 @@ nada. Cada arquivo traz no cabeçalho o que conferir antes de rodar.
 - `032_controle_de_folgas.sql`: tabela `folgas_docs` de Folgas e Férias e da configuração da Jornada (rode depois da 031, que cria o histórico).
 - `033_sexo_e_limite_de_ferias.sql`: colunas SEXO e DATA_LIMITE_FERIAS no cadastro (rode antes de publicar).
 
-Para ensaiar num branch de teste do Neon (nunca na produção), crie `.env.teste`
-só com a `DATABASE_URL` do branch e use:
+Para ensaiar num segundo projeto do Supabase (nunca na produção), crie `.env.teste`
+só com a `DATABASE_URL` desse projeto e use:
 
 ```powershell
 .\.venv\Scripts\python.exe scripts\ambiente_teste.py migration migrations\031_jornada_horas_extras.sql

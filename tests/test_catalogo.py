@@ -1,15 +1,15 @@
-"""As regras de equipe do servidor têm de ser as mesmas da tela da Jornada."""
+"""As regras de equipe do servidor têm de ser as mesmas do motor da Jornada (frontend/src/utils/jornada/motor.js)."""
 
 import re
 from pathlib import Path
 
 import catalogo
 
-TELA = (Path(__file__).parent.parent / "frontend/public/modulos/jornada.html").read_text(encoding="utf-8")
+MOTOR = (Path(__file__).parent.parent / "frontend/src/utils/jornada/motor.js").read_text(encoding="utf-8")
 
 
 def test_mesmos_ciclos_nas_duas_listas():
-    bloco = re.search(r"const DEFC=(\[.*?\]);", TELA).group(1)
+    bloco = re.search(r"const DEFC=(\[.*?\]);", MOTOR).group(1)
     assert tuple(re.findall(r"\{id:'([^']+)'", bloco)) == catalogo.CICLOS_PADRAO
 
 

@@ -481,6 +481,39 @@ def _barrar_por_escopo(session, escopo, configura, op, col, identificador, dados
     return None
 
 
+JUSTIFICATIVA_MINIMA = 10
+CONFIRMACAO = re.compile(r"^cf\|")
+
+
+def _sem_justificativa(session, dados):
+    """Mensagem de erro quando a gravação confirma de novo uma escala que já foi
+    confirmada (ou desfeita) sem trazer uma justificativa nova. None se está certo.
+    A tela já pede; aqui o servidor garante, para quem chamar a API direto."""
+    chaves = dados.get("t") if isinstance(dados, dict) else None
+    if not isinstance(chaves, dict):
+        return None
+    pedidas = {k: v for k, v in chaves.items() if CONFIRMACAO.match(k) and isinstance(v, dict) and v.get("sig")}
+    if not pedidas:
+        return None
+    atuais = {}
+    for linha in consulta(session, "select id, data from jornada_docs where col = :col and id = :id",
+                          col="tp", id="cfg"):
+        if linha.get("id") == "cfg" and isinstance(linha.get("data"), dict):
+            atuais = (linha["data"].get("t") or {})
+    for chave, novo in pedidas.items():
+        antigo = atuais.get(chave)
+        if not isinstance(antigo, dict) or not antigo:
+            continue  # primeira confirmação
+        antes = antigo.get("jus") if isinstance(antigo.get("jus"), list) else []
+        depois = novo.get("jus") if isinstance(novo.get("jus"), list) else []
+        ultima = depois[-1] if depois else None
+        texto = str(ultima.get("txt") or "").strip() if isinstance(ultima, dict) else ""
+        if len(depois) <= len(antes) or len(texto) < JUSTIFICATIVA_MINIMA:
+            return (f"Reconfirmar uma equipe já confirmada exige justificativa "
+                    f"(mínimo de {JUSTIFICATIVA_MINIMA} caracteres).")
+    return None
+
+
 def _gravar_lote(session, usuario, configura, col, docs):
     if not configura and col not in ("emps", "aj"):
         return erro("Só quem configura a Jornada grava em lote nesta coleção.", 403)
@@ -498,6 +531,13 @@ def _gravar_lote(session, usuario, configura, col, docs):
     corpo = _json(validos)
     if len(corpo) > LIMITE_LOTE:
         return erro("Documentos grandes demais.", 413)
+
+    if col == "tp":
+        for d in validos:
+            if d["id"] == "cfg":
+                motivo = _sem_justificativa(session, d["data"])
+                if motivo:
+                    return erro(motivo, 422)
 
     escopo = _escopo(session, usuario, True)
     if escopo is not None:
@@ -566,6 +606,10 @@ def gravar():
             motivo = _barrar_por_escopo(session, escopo, configura, op, col, identificador, dados)
         if motivo:
             return erro(motivo, 403)
+        if op in ("set", "update") and col == "tp" and identificador == "cfg":
+            motivo = _sem_justificativa(session, dados)
+            if motivo:
+                return erro(motivo, 422)
 
         if op == "delete":
             antes = consulta(
