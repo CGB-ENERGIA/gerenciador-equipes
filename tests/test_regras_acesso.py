@@ -2,6 +2,7 @@
 memória com chaves estrangeiras ligadas (para o ON DELETE CASCADE valer como no
 Postgres). Não toca no banco de verdade."""
 
+import json
 import sys
 import io
 from datetime import date
@@ -9,7 +10,7 @@ from datetime import date
 import pandas as pd
 import pytest
 from openpyxl import load_workbook
-from sqlalchemy import create_engine, event
+from sqlalchemy import create_engine, event, text
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
@@ -17,8 +18,8 @@ import app as modulo_app
 from nucleo.equipes import SETORES_NEGOCIO
 from rotas.acesso import MAX_CADASTROS_POR_IP
 import auth
-import indiretos
-import integracao
+from rotas import indiretos
+from integracoes import integracao
 from database.base import Base
 from database.models import (
     AlocacaoIndireto,
@@ -29,6 +30,7 @@ from database.models import (
     NivelPermissao,
     SetorGerencia,
     Usuario,
+    VagaIndireto,
     VinculoUsuario,
 )
 
@@ -40,6 +42,9 @@ def Sessao(monkeypatch):
     )
     event.listen(motor, "connect", lambda con, _: con.execute("PRAGMA foreign_keys=ON"))
     Base.metadata.create_all(motor)
+    with motor.begin() as con:
+        for tabela in ("folgas_docs", "jornada_docs"):
+            con.execute(text(f"create table {tabela} (col text, id text, data json, primary key (col, id))"))
     fabrica = sessionmaker(autocommit=False, autoflush=False, bind=motor)
     for nome, modulo in list(sys.modules.items()):
         if nome.startswith(("rotas.", "nucleo.")) and hasattr(modulo, "SessionLocal"):
@@ -371,6 +376,41 @@ def test_trocar_so_a_chapa_mantem_os_vinculos(Sessao):
     s.close()
 
 
+def test_trocar_a_chapa_leva_ferias_escala_e_conta(Sessao):
+    s = Sessao()
+    s.get(Usuario, 2).CHAPA = "10"
+    s.add(VagaIndireto(SETOR="FROTA", FUNCAO="MOTORISTA", RESPONSAVEL_CHAPA="10"))
+    for tabela, col, identificador, dados in (
+        ("folgas_docs", "ausencia", "10|2027-01-04|FER", {"chapa": "10", "tipo": "FER", "inicio": "2027-01-04", "fim": "2027-02-02"}),
+        ("folgas_docs", "ausencia", "100|2027-01-04|FER", {"chapa": "100", "tipo": "FER"}),
+        ("folgas_docs", "baixada", "10", {"trabalho": 60, "folga": 7}),
+        ("jornada_docs", "emps", "10", {"mat": "10", "nome": "ANA"}),
+        ("jornada_docs", "aj", "10", {"2027-01-05": {"c": "F"}}),
+        ("jornada_docs", "pt", "10_2027-01", {"mat": "10"}),
+        ("jornada_docs", "tp", "cfg", {"t": {"of|10": {"o": 1}, "sob|10|2027-01-05": 1, "of|100": {"o": 2}, "ini|BCB|X": 3}}),
+    ):
+        s.execute(text(f"insert into {tabela} (col, id, data) values (:c, :i, :d)"),
+                  {"c": col, "i": identificador, "d": json.dumps(dados)})
+    s.commit()
+    s.close()
+
+    r = cliente(1).put("/api/colaboradores/cadastro/10", json={
+        **corpo_cadastro("1000", "ANA DA MINHA EQUIPE"), "tipo_funcao": "DIRETO",
+    })
+    assert r.status_code == 200, r.get_json()
+
+    s = Sessao()
+    folgas_ = {i: json.loads(d) for i, d in s.execute(text("select id, data from folgas_docs"))}
+    assert set(folgas_) == {"1000|2027-01-04|FER", "100|2027-01-04|FER", "1000"}
+    assert folgas_["1000|2027-01-04|FER"]["chapa"] == "1000"
+    jornada = {i: json.loads(d) for i, d in s.execute(text("select id, data from jornada_docs where col <> 'aj'"))}
+    assert set(jornada) == {"1000", "1000_2027-01", "cfg"} and jornada["1000"]["mat"] == "1000"
+    assert set(jornada["cfg"]["t"]) == {"of|1000", "sob|1000|2027-01-05", "of|100", "ini|BCB|X"}
+    assert s.get(Usuario, 2).CHAPA == "1000"
+    assert s.query(VagaIndireto).one().RESPONSAVEL_CHAPA == "1000"
+    s.close()
+
+
 def test_trocar_chapa_de_alocado_mantem_a_vaga(Sessao):
     r = cliente(1).put("/api/colaboradores/cadastro/10", json={
         **corpo_cadastro("1000", "ANA DA MINHA EQUIPE"), "tipo_funcao": "DIRETO",
@@ -388,6 +428,54 @@ def test_trocar_chapa_e_nome_juntos_e_recusado_sem_perder_nada(Sessao):
     assert s.query(AlocacaoIndireto).filter_by(CHAPA="70").one().SETOR == "FROTA"
     assert not s.query(Colaborador).filter_by(CHAPA="7000").first()
     s.close()
+
+
+# ------------------------------------------------------------
+# Auditoria de 12/2026
+# ------------------------------------------------------------
+
+def test_nivel_sem_nenhuma_permissao_e_recusado(Sessao):
+    r = cliente(1).put("/api/niveis/GERENTE/permissoes", json={"permissoes": []})
+    assert r.status_code == 400
+
+
+def test_planilha_de_usuarios_sem_a_coluna_responsavel_nao_mexe_nele(Sessao):
+    s = Sessao()
+    s.get(Usuario, 2).RESPONSAVEL_ID = 4
+    s.commit()
+    s.close()
+    arquivo = io.BytesIO()
+    pd.DataFrame([{"USUARIO": "sup", "NOME": "SUP NOVO", "NIVEL": "Supervisor"}]).to_excel(arquivo, index=False)
+    arquivo.seek(0)
+    r = cliente(1).post("/api/usuarios/planilha/aplicar", data={"arquivo": (arquivo, "u.xlsx")})
+    assert r.status_code == 200, r.get_json()
+    s = Sessao()
+    assert (s.get(Usuario, 2).NOME, s.get(Usuario, 2).RESPONSAVEL_ID) == ("SUP NOVO", 4)
+    s.close()
+
+
+@pytest.mark.parametrize("rota", ["alocar", "remover", "editar-alocacao"])
+@pytest.mark.parametrize("vaga_", ["abc", [1], 99999999999])
+def test_vaga_malformada_nao_derruba_a_rota(Sessao, rota, vaga_):
+    r = cliente(1).post(f"/api/equipes/{rota}", json={"composicao_id": vaga_, "chapa": "40"})
+    assert r.status_code == 400
+
+
+def test_folguista_extra_nao_entra_em_equipe_inativa(Sessao):
+    s = Sessao()
+    equipe = Equipe(BASE="BACABAL", PREFIXO="FOLGUISTA", ATIVA=False)
+    s.add(equipe)
+    s.commit()
+    numero = equipe.id
+    s.close()
+    r = cliente(1).post(f"/api/equipes/{numero}/folguista-extra", json={
+        "chapa": "40", "funcao_er": "ELETRICISTA", "setor": "GOMAN"})
+    assert r.status_code == 400 and "inativa" in r.get_json()["erro"]
+
+
+def test_opcoes_de_alocacao_so_trazem_o_escopo_da_conta(Sessao):
+    assert set(cliente(1).get("/api/opcoes-alocacao").get_json()) == {"BACABAL", "PEDREIRAS"}
+    assert set(cliente(2).get("/api/opcoes-alocacao").get_json()) == {"BACABAL"}
 
 
 # ------------------------------------------------------------
@@ -942,23 +1030,23 @@ def test_script_troca_nome_curto_pelo_da_conta_unica(Sessao, monkeypatch, capsys
     monkeypatch.setattr(ligar_nomes_das_vagas, "SessionLocal", Sessao)
     s = Sessao()
     s.add_all([
-        Usuario(id=8, USUARIO="a", NOME="Eddy Carlos Rocha", SENHA_HASH="x", NIVEL="SUPERVISOR", ATIVO=True),
+        Usuario(id=8, USUARIO="a", NOME="Edson Carlos Rocha", SENHA_HASH="x", NIVEL="SUPERVISOR", ATIVO=True),
         Usuario(id=9, USUARIO="b", NOME="Luis Alberto", SENHA_HASH="x", NIVEL="SUPERVISOR", ATIVO=True),
         Usuario(id=10, USUARIO="c", NOME="Luis Bento", SENHA_HASH="x", NIVEL="SUPERVISOR", ATIVO=True),
     ])
     s.flush()
-    s.query(ComposicaoEquipe).filter_by(id=1).one().SUPERVISOR = "EDDY"
+    s.query(ComposicaoEquipe).filter_by(id=1).one().SUPERVISOR = "EDSON"
     s.query(ComposicaoEquipe).filter_by(id=2).one().SUPERVISOR = "LUIS"
     s.commit()
     s.close()
 
     ligar_nomes_das_vagas.main(aplicar=False)
-    assert ler(Sessao, lambda s: s.query(ComposicaoEquipe).filter_by(id=1).one().SUPERVISOR) == "EDDY"
+    assert ler(Sessao, lambda s: s.query(ComposicaoEquipe).filter_by(id=1).one().SUPERVISOR) == "EDSON"
 
     ligar_nomes_das_vagas.main(aplicar=True)
     s = Sessao()
     v1, v2 = s.query(ComposicaoEquipe).filter_by(id=1).one(), s.query(ComposicaoEquipe).filter_by(id=2).one()
-    assert (v1.SUPERVISOR, v1.SUPERVISOR_ID) == ("Eddy Carlos Rocha", 8)
+    assert (v1.SUPERVISOR, v1.SUPERVISOR_ID) == ("Edson Carlos Rocha", 8)
     assert (v2.SUPERVISOR, v2.SUPERVISOR_ID) == ("LUIS", None)
     s.close()
     assert "mais de uma conta" in capsys.readouterr().out

@@ -12,10 +12,10 @@ import json
 
 from sqlalchemy import text
 
-import he_regras as regras
-import sql_horas as SQL
+from he import he_regras as regras
+from he import sql_horas as SQL
 from database.models import Colaborador
-from integracao import montar_linhas
+from integracoes.integracao import montar_linhas
 
 TABELAS = (
     "colaboradores", "rateios", "equipes", "composicoes_equipes",
@@ -118,7 +118,7 @@ def atualizar(session):
     aqui não derruba a tela: ela abre com o que já havia."""
     if session.get_bind().dialect.name != "postgresql":
         return  # o SQL é do Postgres; os testes usam SQLite
-    from jornada_he import consulta_posicional as consulta  # tardio: ciclo de import
+    from jornada.jornada_he import consulta_posicional as consulta  # tardio: ciclo de import
 
     try:
         atual = _assinatura(session)

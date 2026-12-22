@@ -1,7 +1,3 @@
-.aviso-previa {
-  border: 1px dashed var(--linha-forte);
-}
-
 /* ---------- indicadores ---------- */
 .indicador {
   border-radius: 14px;
@@ -10,11 +6,6 @@
 
 .indicador:hover {
   transform: translateY(-2px);
-}
-
-.indicador--ativo {
-  border-color: var(--marca-clara);
-  box-shadow: 0 0 0 2px var(--marca-clara), var(--sombra);
 }
 
 .indicador__icone {
@@ -26,30 +17,6 @@
   justify-content: center;
   background: var(--realce);
   color: var(--marca-texto);
-}
-
-.indicador--alocados .indicador__icone {
-  background: var(--positivo-fundo);
-  color: var(--positivo);
-}
-
-.indicador--semSetor .indicador__icone {
-  background: var(--folguista-fundo);
-  color: var(--folguista);
-}
-
-.indicador--afastados .indicador__icone {
-  background: var(--afastado-fundo);
-  color: var(--afastado);
-}
-
-.indicador__valor {
-  font-family: var(--fonte-ui);
-  font-size: 1.9rem;
-  font-weight: 700;
-  line-height: 1;
-  color: var(--titulo);
-  font-variant-numeric: tabular-nums;
 }
 
 .indicador__rotulo {
@@ -247,46 +214,6 @@ body.body--dark .org-legenda__cor {
   color: var(--tinta-fraca);
 }
 
-.secoes-base {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  padding: 0 12px 4px;
-}
-
-.secao-base {
-  border: 1px solid var(--linha);
-  border-radius: 10px;
-  overflow: hidden;
-}
-
-.secao-base__cabecalho {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 6px 10px;
-  background: var(--superficie-2);
-  border-bottom: 1px solid var(--linha);
-}
-
-.chip-base {
-  background: var(--marca);
-  color: #fff;
-  font-family: var(--fonte-ui);
-  font-weight: 700;
-  letter-spacing: 0.04em;
-}
-
-.chip-base :deep(.q-icon) {
-  color: #fff;
-}
-
-.secao-base__cabecalho--sub {
-  padding-left: 18px;
-  border-top: 1px solid var(--linha);
-}
-
 .secao-chapa {
   min-width: 64px;
 }
@@ -297,23 +224,6 @@ body.body--dark .org-legenda__cor {
   font-weight: 700;
   color: var(--marca-texto);
   font-variant-numeric: tabular-nums;
-}
-
-.funcao-pessoa {
-  max-width: 260px;
-  margin-right: 4px;
-  padding: 2px 8px;
-  border-radius: 6px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  background: var(--realce);
-  font-family: var(--fonte-ui);
-  font-size: 0.8rem;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: var(--marca-texto);
-  text-transform: uppercase;
 }
 
 .lista-previa {
@@ -386,14 +296,6 @@ body.body--dark .org-legenda__cor {
   color: var(--tinta-fraca);
 }
 
-.avatar-responsavel {
-  background: var(--marca);
-  color: #fff;
-  font-family: var(--fonte-ui);
-  font-weight: 700;
-  font-size: 0.7rem;
-}
-
 .pessoa-fixa {
   display: flex;
   align-items: center;
@@ -401,10 +303,6 @@ body.body--dark .org-legenda__cor {
   border-radius: 10px;
   background: var(--superficie-2);
   border: 1px solid var(--linha);
-}
-
-.texto-medio {
-  font-size: 1.05rem;
 }
 
 .tabela-modelo thead tr {
@@ -420,27 +318,9 @@ body.body--dark .org-legenda__cor {
   letter-spacing: 0.06em;
 }
 
-.secao-base__responsavel {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--tinta);
-}
-
-.secao-base__responsavel .q-icon {
-  color: var(--marca-texto);
-}
-
 .sem-responsavel {
   color: var(--tinta-fraca);
   font-style: italic;
-}
-
-.secao-base__contagem {
-  font-family: var(--fonte-ui);
-  font-weight: 700;
-  color: var(--marca-texto);
-  font-variant-numeric: tabular-nums;
 }
 
 .responsavel {
@@ -457,20 +337,8 @@ body.body--dark .org-legenda__cor {
   color: var(--marca-texto);
 }
 
-.responsavel__rotulo {
-  color: var(--tinta-fraca);
-}
-
 .lista-pessoas {
   flex: 1;
-}
-
-.avatar-pessoa {
-  background: var(--realce);
-  color: var(--marca-texto);
-  font-family: var(--fonte-ui);
-  font-weight: 700;
-  font-size: 0.8rem;
 }
 
 .linha-afastado {
@@ -636,21 +504,6 @@ body.body--dark .org-legenda__cor {
   border-left-color: var(--folguista);
 }
 
-.texto-extra {
-  font-weight: 600;
-  color: var(--folguista);
-}
-
-.texto-secundario {
-  font-weight: 400;
-  color: var(--tinta-fraca);
-}
-
-.texto-afastado {
-  font-weight: 400;
-  color: var(--afastado);
-}
-
 .acao-texto {
   padding: 2px 4px;
   border: 0;
@@ -667,15 +520,6 @@ body.body--dark .org-legenda__cor {
 }
 
 /* ---------- vagas do BID ---------- */
-.indicador--vagasVazias .indicador__icone {
-  background: var(--vaga-vazia-fundo);
-  color: var(--vaga-vazia);
-}
-
-.indicador--extras .indicador__icone {
-  background: var(--folguista-fundo);
-  color: var(--folguista);
-}
 
 .resumo-vagas {
   display: inline-block;
@@ -697,19 +541,6 @@ body.body--dark .org-legenda__cor {
 
 .resumo-vagas:disabled {
   cursor: default;
-}
-
-.resumo-vagas--sem-bid {
-  border-style: dashed;
-  background: transparent;
-  color: var(--tinta-fraca);
-  border-color: var(--linha-forte);
-}
-
-.chip-extra {
-  background: var(--folguista-fundo);
-  color: var(--folguista);
-  font-weight: 600;
 }
 
 .vagas-dialogo {
@@ -789,23 +620,6 @@ body.body--dark .org-legenda__cor {
 .vagas-tabela__acao {
   width: 32px;
   flex: none;
-}
-
-.tabela-ocupacao__cargo {
-  font-size: 0.75rem;
-  font-weight: 700;
-  color: var(--titulo);
-  white-space: nowrap;
-}
-
-.tabela-ocupacao__nome {
-  min-width: 210px;
-}
-
-.tabela-ocupacao__funcao {
-  white-space: normal;
-  font-size: 0.75rem;
-  color: var(--tinta-fraca);
 }
 
 /* cadeira vazia: tons de azul; extra: fundo laranja (claro e escuro pelos tokens) */

@@ -1,6 +1,6 @@
 from datetime import date, timedelta
 
-import programar_ferias as pf
+from ferias import programar_ferias as pf
 
 HOJE = date(2026, 12, 15)
 

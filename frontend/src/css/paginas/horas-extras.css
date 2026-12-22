@@ -16,8 +16,6 @@ body.body--dark .he-raiz{color-scheme:dark;--bg:#171314;--card:#221c1e;--soft:#2
 .he-raiz{background:transparent;color:var(--ink);font:14px/1.45 Arial,"Helvetica Neue",Helvetica,sans-serif}
 .he-raiz h1,.he-raiz h2,.he-raiz h3,.he-raiz h4,.he-raiz h5,.he-raiz h6{line-height:inherit;letter-spacing:normal}
 .he-raiz .wrap{padding:4px 2px 40px}
-.he-raiz.solo{background:var(--bg)}
-.he-raiz.solo .wrap{max-width:1200px;margin:auto;padding:16px}
 .he-raiz h2{font-size:15px;margin:0 0 8px}
 .he-raiz .sub,.he-raiz .note{color:var(--mut);font-size:12px}
 .he-raiz .card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;margin:0 0 14px}
@@ -111,10 +109,6 @@ body.body--dark .he-raiz{--prof:0 1px 2px rgba(0,0,0,.35),0 4px 10px rgba(0,0,0,
 .he-raiz .gbt{font-family:var(--fonte-ui);font-size:16px}
 .he-raiz .gbv i{border-radius:3px}
 .he-raiz .cols3{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;align-items:start}
-.he-raiz .colp{display:flex;flex-direction:column;gap:5px}
-.he-raiz .bcard{padding:3px 9px;display:flex;justify-content:space-between;align-items:center;gap:8px;border-radius:8px}
-.he-raiz .bcard .l{font-size:11.5px}
-.he-raiz .bcard .bh{font-weight:700;font-size:13px;font-variant-numeric:tabular-nums}
 .he-raiz .bsoma{margin-top:2px}
 .he-raiz .chip{height:32px;padding:0 14px;border-radius:999px;border:0;color:#fff;background:var(--cc,var(--acc));font-weight:700}
 .he-raiz .chip:disabled{opacity:.55;cursor:default}
@@ -235,9 +229,6 @@ body.body--dark .he-raiz{--c1:#e48aa0;--c2:#86b6dd;--c3:#e0a259;--c4:#86c294;--c
 .he-raiz .gmap .g{stroke:var(--line)}
 .he-raiz .gmap text{fill:var(--mut);font-size:11px}
 .he-raiz .gmap text.b{fill:var(--ink);font-weight:700;pointer-events:none}
-.he-raiz .gmap circle.bol{cursor:pointer;fill:var(--marca-clara);fill-opacity:.55;stroke:var(--marca-clara);stroke-width:1.5}
-.he-raiz .gmap circle.bol:hover{fill-opacity:.8}
-.he-raiz .gmap circle.bol.sel{stroke:var(--ink);stroke-width:3;fill-opacity:.85}
 .he-raiz .mapa{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:10px}
 .he-raiz .mt{border:2px solid var(--card);border-radius:12px;padding:12px 14px;cursor:pointer;display:flex;flex-direction:column;gap:2px;background:var(--soft)}
 .he-raiz .mt:hover{outline:2px solid var(--marca-clara);outline-offset:-2px}
@@ -448,11 +439,6 @@ body.body--dark .he-raiz .grid tr.grp:hover td.nm,body.body--dark .he-raiz .grid
   transition:transform var(--dropdown-close-dur) var(--ease-smooth-out),opacity var(--dropdown-close-dur) var(--ease-smooth-out),visibility 0s linear var(--dropdown-close-dur)}
 .he-raiz .fmenu:not(.hidden){opacity:1;transform:scale(1)}
 .he-raiz .fopt{transition:background var(--duration-quick) var(--ease-smooth-out)}
-.he-raiz .seg.t-tabs{position:relative}
-.he-raiz .seg.t-tabs button{position:relative;z-index:1;transition:color var(--tabs-dur) var(--ease-smooth-out),background var(--tabs-dur) var(--ease-smooth-out)}
-.he-raiz .seg.t-tabs button.on,.he-raiz .seg.t-tabs button.on:hover:not(:disabled){background:transparent!important;border-color:transparent!important;color:#fff!important}
-.he-raiz .t-tabs-pill{position:absolute;left:0;top:0;width:0;height:0;border-radius:999px;background:var(--grad);z-index:0;pointer-events:none;will-change:transform,width,height;
-  transition:transform var(--tabs-dur) var(--ease-smooth-out),width var(--tabs-dur) var(--ease-smooth-out),height var(--tabs-dur) var(--ease-smooth-out),opacity var(--duration-quick) linear}
 .he-raiz .t-subtle-number{display:block;white-space:pre-wrap;font-variant-numeric:tabular-nums}
 .he-raiz .t-subtle-slot{position:relative;display:inline-block}
 .he-raiz .t-subtle-new{display:inline-block}
@@ -469,7 +455,7 @@ body.body--dark .he-raiz .grid tr.grp:hover td.nm,body.body--dark .he-raiz .grid
 .he-raiz button{transition:transform var(--duration-quick) var(--ease-smooth-out),background var(--duration-quick) var(--ease-smooth-out),border-color var(--duration-quick) var(--ease-smooth-out)}
 .he-raiz button:active:not(:disabled){transform:scale(.98)}
 .he-raiz tbody tr{transition:background var(--duration-quick) var(--ease-smooth-out)}
-@media (prefers-reduced-motion:reduce){.he-raiz .fmenu,.he-raiz .fmenu.hidden,.he-raiz .fopt,.he-raiz .t-tabs-pill,.he-raiz .seg.t-tabs button,.he-raiz .dgdica,.he-raiz .dgdica.hidden,.he-raiz .opc,.he-raiz .fchip,.he-raiz .ghb,.he-raiz .mt,.he-raiz .kpi,.he-raiz button,.he-raiz tbody tr{transition:none!important}
+@media (prefers-reduced-motion:reduce){.he-raiz .fmenu,.he-raiz .fmenu.hidden,.he-raiz .fopt,.he-raiz .dgdica,.he-raiz .dgdica.hidden,.he-raiz .opc,.he-raiz .fchip,.he-raiz .ghb,.he-raiz .mt,.he-raiz .kpi,.he-raiz button,.he-raiz tbody tr{transition:none!important}
 .he-raiz .t-subtle-number .t-subtle-new{animation:none!important}
 .he-raiz .t-subtle-number .t-subtle-old{display:none}
 .he-raiz #modal[style*="flex"],.he-raiz #modal[style*="flex"] .card,.he-raiz #modalPrev[style*="flex"]{animation:none!important}
@@ -515,16 +501,14 @@ body.body--dark .he-raiz .grid tr.grp:hover td.nm,body.body--dark .he-raiz .grid
 .he-raiz #navhe{position:sticky;top:0;z-index:6;display:flex;align-items:center;gap:12px;padding:8px 12px;margin:0 0 14px;background:var(--card);border:1px solid var(--line);border-radius:12px;box-shadow:var(--sombra)}
 .he-raiz #navhe .fdd{min-width:250px}
 .he-raiz #navhe .navsp{flex:1}
-.he-raiz #navhe .navdica{font-size:12px;color:var(--mut)}
 .he-raiz #navflt{white-space:nowrap}
 .he-raiz .kpis:not(#kpis):not(#dgDestaques){display:flex;flex-wrap:wrap;gap:10px}
 .he-raiz .kpis:not(#kpis):not(#dgDestaques)>.kpi{flex:1 1 210px}
 .he-raiz #dgDestaques{display:flex;flex-wrap:wrap}
 .he-raiz #dgDestaques>.kpi{flex:1 1 170px}
-.he-raiz #navhe .fbtn .fv{max-width:300px}
-.he-raiz.he-max-640 #navhe .navdica{display:none}.he-raiz.he-max-640 #navhe .fdd{min-width:0;flex:1}
+.he-raiz #navhe .fbtn .fv{max-width:300px}.he-raiz.he-max-640 #navhe .fdd{min-width:0;flex:1}
 .he-raiz .opc:hover,.he-raiz .mt:hover{transform:none}
-.he-raiz .fmenu,.he-raiz .t-tabs-pill{will-change:auto}
+.he-raiz .fmenu{will-change:auto}
 .he-raiz .tag{font-size:12px}
 .he-raiz .tag.ok{color:color-mix(in srgb,var(--sai) 62%,var(--ink));background:color-mix(in srgb,var(--sai) 16%,var(--card))}
 .he-raiz .tag.bad{color:color-mix(in srgb,var(--bad) 70%,var(--ink))}

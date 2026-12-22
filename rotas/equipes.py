@@ -228,6 +228,12 @@ def criar_equipe():
         session.close()
 
 
+def vagas_do_corpo(dados):
+    """A lista 'vagas' do pedido, só com os itens no formato esperado."""
+    vagas = dados.get("vagas")
+    return [v for v in vagas if isinstance(v, dict)] if isinstance(vagas, list) else []
+
+
 def responsaveis_por_tipo(vagas, padrao):
     """Setor, supervisor, coordenador e gerente de cada disciplina, para a planilha
     virtual de criar_equipe/atualizar_equipe e da edição em massa.
@@ -236,7 +242,7 @@ def responsaveis_por_tipo(vagas, padrao):
     três define os da disciplina dela; sem eles, vale 'padrao' (os campos da
     equipe inteira, que é como a edição em massa manda)."""
     por_tipo = {}
-    for vaga in vagas or []:
+    for vaga in vagas:
         if not any(chave in vaga for chave in ("setor", "supervisor", "coordenador", "gerente")):
             continue
         tipo = str(vaga.get("tipo", "")).strip().upper() or TIPO_EQUIPE_PADRAO
@@ -332,7 +338,7 @@ def atualizar_equipe(equipe_id):
             gerente = str(dados.get("gerente", "")).strip() or None
 
             por_tipo = {}
-            for vaga in dados.get("vagas") or []:
+            for vaga in vagas_do_corpo(dados):
                 tipo = str(vaga.get("tipo", "")).strip().upper() or TIPO_EQUIPE_PADRAO
                 funcao = str(vaga.get("funcao", "")).strip()
                 quantidade = quantidade_do_formulario(vaga.get("quantidade"), funcao)
@@ -345,7 +351,7 @@ def atualizar_equipe(equipe_id):
                 return jsonify({"erro": "Informe ao menos uma vaga."}), 400
 
             responsaveis = responsaveis_por_tipo(
-                dados.get("vagas"), (setor or "", supervisor or "", coordenador or "", gerente or "")
+                vagas_do_corpo(dados), (setor or "", supervisor or "", coordenador or "", gerente or "")
             )
             linhas = []
             for tipo, vagas_tipo in por_tipo.items():
@@ -480,7 +486,7 @@ def editar_equipes_em_massa():
             gerente = str(item.get("gerente", "")).strip()
 
             por_tipo = {}
-            for vaga in item.get("vagas") or []:
+            for vaga in vagas_do_corpo(item):
                 tipo = str(vaga.get("tipo", "")).strip().upper() or TIPO_EQUIPE_PADRAO
                 funcao = str(vaga.get("funcao", "")).strip()
                 try:
@@ -506,7 +512,7 @@ def editar_equipes_em_massa():
             equipe.BASE = base
             equipe.PREFIXO = prefixo
 
-            responsaveis = responsaveis_por_tipo(item.get("vagas"), (setor, supervisor, coordenador, gerente))
+            responsaveis = responsaveis_por_tipo(vagas_do_corpo(item), (setor, supervisor, coordenador, gerente))
             for tipo, vagas_tipo in por_tipo.items():
                 setor_tipo, supervisor_tipo, coordenador_tipo, gerente_tipo = responsaveis(tipo)
                 linha = {
@@ -825,6 +831,8 @@ def adicionar_folguista_extra(equipe_id):
             )
             if not equipe:
                 return jsonify({"erro": "Equipe não encontrada."}), 404
+            if not equipe.ATIVA:
+                return jsonify({"erro": "Esta equipe está inativa e não pode receber alocações."}), 400
             if not eh_folguista(equipe.PREFIXO):
                 return jsonify({"erro": "Folguista Extra só pode ser adicionado numa equipe Folguista."}), 400
 
@@ -941,6 +949,7 @@ def adicionar_folguista_extra(equipe_id):
 def obter_opcoes_alocacao():
     session = SessionLocal()
     try:
+        usuario = auth.usuario_logado()
         equipes = (
             session.query(Equipe)
             .options(
@@ -958,6 +967,11 @@ def obter_opcoes_alocacao():
 
             if not base or not equipe.ATIVA:
                 continue
+            # só o que a conta enxerga na tela (mesma regra de /api/equipes)
+            if not auth.equipe_visivel(
+                usuario, equipe.BASE, tipos_e_setores_da_equipe(equipe), equipe_id=equipe.id,
+            ):
+                continue
 
             if base not in resultado:
                 resultado[base] = []
@@ -969,7 +983,7 @@ def obter_opcoes_alocacao():
                     "estrutura": composicao.ESTRUTURA or "",
                 }
                 for composicao in (equipe.composicoes or [])
-                if not composicao.membro
+                if not composicao.membro and vaga_no_escopo(usuario, equipe, composicao)
             ]
 
             resultado[base].append({

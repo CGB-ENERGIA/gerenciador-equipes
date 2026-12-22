@@ -38,13 +38,6 @@ export const rotuloDaProgramacao = id => PROGRAMACAO.find(s => s.id === id)?.rot
 const ALERTAM = { baixada: ['vencido', 'critico'], ferias: ['vencida', 'critico'] }
 const SEM_PROGRAMA = ['sem', 'vencida']
 
-// vencidos ou críticos que ainda não têm saída marcada
-export function emAlerta(p, painel) {
-  const s = p[painel]
-  const sem = painel === 'baixada' ? s.prog_sit === 'sem' : SEM_PROGRAMA.includes(s.prog_sit)
-  return ALERTAM[painel].includes(s.situacao) && sem
-}
-
 export function acaoDe(p, painel) {
   const s = p[painel]
   if (painel === 'baixada') return s.acao

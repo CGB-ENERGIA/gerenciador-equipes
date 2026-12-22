@@ -9,7 +9,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 from sqlalchemy.pool import StaticPool
 
-import indiretos
+from rotas import indiretos
 from database.base import Base
 from database.models import AlocacaoIndireto, Colaborador
 
@@ -636,7 +636,7 @@ def test_posicionar_vagas_no_organograma(sessao, monkeypatch):
 
 def arvore_do_setor(sessao):
     """CHEFE UM (900) no topo do ALMOXARIFADO, CHEFE DOIS (901) abaixo dele e
-    ANA (100) abaixo do 901 — o 'Pryscilla -> Joselma -> Sylas'."""
+    ANA (100) abaixo do 901 — o 'coordenadora -> supervisora -> analista'."""
     sessao.query(Colaborador).filter_by(CHAPA="901").update({"TIPO_FUNÇÃO": "INDIRETO"})
     sessao.add_all([
         AlocacaoIndireto(CHAPA="900", SETOR="ALMOXARIFADO", BASE="BCB", RESPONSAVEL_CHAPA="900"),

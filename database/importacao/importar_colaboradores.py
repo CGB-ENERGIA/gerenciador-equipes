@@ -81,8 +81,15 @@ def normalizar_linha_colaborador(linha):
     if tipo_funcao not in TIPOS_FUNCAO_VALIDOS:
         return None, f"TIPO_FUNÇÃO deve ser {' ou '.join(TIPOS_FUNCAO_VALIDOS)}."
 
-    admissao = pd.to_datetime(linha.get("ADMISSÃO"), dayfirst=True, errors="coerce")
-    admissao = None if pd.isna(admissao) else admissao.date()
+    bruto = linha.get("ADMISSÃO")
+    admissao = pd.to_datetime(bruto, dayfirst=True, errors="coerce")
+    if pd.isna(admissao):
+        # em branco apaga a data; escrita errada é erro, e não "sem data"
+        if bruto is not None and not pd.isna(bruto) and str(bruto).strip():
+            return None, "ADMISSÃO inválida. Use o formato DD/MM/AAAA."
+        admissao = None
+    else:
+        admissao = admissao.date()
 
     rateio_funcionario = linha.get("RATEIO_FUNCIONARIO")
     rateio_funcionario = (

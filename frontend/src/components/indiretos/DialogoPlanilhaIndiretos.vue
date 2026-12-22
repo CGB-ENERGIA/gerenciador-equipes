@@ -48,8 +48,8 @@
               <td>SUPERVISOR OPERACIONAL</td>
               <td>CARLOS SOUZA</td>
               <td>BCB</td>
-              <td>PRYSCILLA LIMA</td>
-              <td>JOSELMA ALVES</td>
+              <td>MARIA COORDENADORA</td>
+              <td>JOANA SUPERVISORA</td>
             </tr>
             <tr class="linha-vaga-vazia">
               <td>GOMAN</td>
@@ -64,7 +64,7 @@
               <td></td>
               <td>MARIA ROCHA</td>
               <td>BCB</td>
-              <td>PRYSCILLA LIMA</td>
+              <td>MARIA COORDENADORA</td>
               <td></td>
             </tr>
           </tbody>

@@ -1,9 +1,9 @@
-"""Troca os nomes curtos de supervisor e coordenador das vagas ("EDDY",
-"LUIS FILIPE") pelo nome completo da conta de usuário, para a vaga ficar
+"""Troca os nomes curtos de supervisor e coordenador das vagas ("JOSE",
+"ANA PAULA") pelo nome completo da conta de usuário, para a vaga ficar
 ligada à conta (ver database/responsaveis_vaga.py).
 
 Só troca quando o nome da vaga corresponde ao começo do nome de UMA conta
-aceita no campo (LUIS FILIPE -> LUIS FILIPE SOUSA LIMA): Supervisor no
+aceita no campo (ANA PAULA -> ANA PAULA SOUZA LIMA): Supervisor no
 supervisor; Coordenador ou Gerente no coordenador. O que não tem conta, ou
 tem mais de uma possível, fica como está e aparece na lista para decidir à mão.
 

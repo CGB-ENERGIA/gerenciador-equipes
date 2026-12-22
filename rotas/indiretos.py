@@ -34,7 +34,7 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from openpyxl.worksheet.datavalidation import DataValidation
 
 import auth
-import planilhas_estilo as estilo
+from nucleo import planilhas_estilo as estilo
 from database.database import SessionLocal
 from database.models import (
     AlocacaoIndireto,
@@ -43,6 +43,7 @@ from database.models import (
     SetorGerencia,
     VagaIndireto,
 )
+from nucleo.comum import base_da_secao, id_da_vaga
 
 bp = Blueprint("indiretos", __name__)
 
@@ -124,8 +125,6 @@ def texto_livre(valor):
 
 
 def base_do_cadastro(colaborador):
-    # import tardio: nucleo.equipes importa este módulo
-    from nucleo.comum import base_da_secao
     return base_da_secao(colaborador.SEÇÃO)["codigo"] or ""
 
 
@@ -359,10 +358,8 @@ def vaga_para_gravar(session, chapa, setor, vaga_id):
     estar livre (ou já ser dela). Vazio = sem vaga (EXTRA)."""
     if vaga_id in (None, ""):
         return None
-    try:
-        vaga = session.get(VagaIndireto, int(vaga_id))
-    except (TypeError, ValueError):
-        vaga = None
+    numero = id_da_vaga(vaga_id)
+    vaga = session.get(VagaIndireto, numero) if numero else None
     if not vaga or vaga.SETOR != setor:
         raise VagaInvalida("Essa vaga não é do setor escolhido.")
     ocupante = (
@@ -595,8 +592,9 @@ def mover_no_organograma():
         alocacoes = {a.CHAPA: a for a in session.query(AlocacaoIndireto).all()}
         novos = {}
         for mudanca in mudancas:
-            chapa = chapa_da_celula((mudanca or {}).get("chapa"))
-            responsavel = chapa_da_celula((mudanca or {}).get("responsavel_chapa"))
+            mudanca = mudanca if isinstance(mudanca, dict) else {}
+            chapa = chapa_da_celula(mudanca.get("chapa"))
+            responsavel = chapa_da_celula(mudanca.get("responsavel_chapa"))
             if chapa not in alocacoes:
                 return jsonify({"erro": f"Indireto {chapa} não está alocado."}), 404
             if not responsavel or not _colaborador(session, responsavel):
@@ -1019,7 +1017,7 @@ def montar_planilha_indiretos(session):
             ("Como é organizada", "Como o BID da área: à esquerda o previsto (SETOR e FUNÇÃO (BID)), à direita o real (NOME INDIRETO, BASE, responsável e chefe imediato). Uma linha por vaga, na ordem do BID, e no fim de cada setor os extras."),
             ("Onde preencher", "Aba ALOCAÇÃO, nas colunas amarelas: SETOR, FUNÇÃO (BID), NOME INDIRETO, BASE, NOME RESPONSÁVEL, NOME CHEFE IMEDIATO (opcional), OBSERVAÇÃO (opcional) e SUBSETOR (opcional). Preencha pelo NOME (pode escolher na lista): as chapas se preenchem sozinhas."),
             ("RESPONSÁVEL", "É o topo do setor (quando o setor tem um responsável por base, o responsável daquela base). Não é o chefe imediato."),
-            ("CHEFE IMEDIATO", "Quem fica logo acima da pessoa no organograma (ex.: a Joselma acima do Sylas, com a Pryscilla no topo do setor). Em branco, o chefe imediato é o próprio responsável."),
+            ("CHEFE IMEDIATO", "Quem fica logo acima da pessoa no organograma (ex.: a supervisora acima do analista, com a coordenadora no topo do setor). Em branco, o chefe imediato é o próprio responsável."),
             ("Vaga vazia", "SETOR e FUNÇÃO (BID) preenchidos e o resto em branco (fica azul)."),
             ("Extra", "Pessoa no setor sem vaga: FUNÇÃO (BID) em branco (fica laranja). Para pôr numa vaga, preencha a FUNÇÃO (BID) da linha dela ou leve a chapa para a linha de uma vaga vazia."),
             ("FUNÇÃO (BID)", "A função prevista para a vaga. Quem ocupa pode ter outra função real (ex.: vaga de SUPERVISOR OPERACIONAL ocupada por um SUPERVISOR DE CONSTRUÇÃO II). A ordem das linhas é a ordem do BID."),
@@ -1340,6 +1338,7 @@ def gravar_plano(session, plano):
         alocacao.BASE = item["base"]
         if alocacao.RESPONSAVEL_CHAPA != item["responsavel_chapa"]:
             alocacao.ASSESSORIA = False
+            alocacao.ABAIXO_DE_FUNCAO = None
         alocacao.RESPONSAVEL_CHAPA = item["responsavel_chapa"]
         alocacao.OBSERVACAO = item["observacao"]
         alocacao.SUBSETOR = item["subsetor"]
@@ -1577,9 +1576,9 @@ def posicionar_vagas():
     "Vagas vazias". Só mexe no desenho: quem ocupar a vaga continua com a base
     e o responsável que escolher."""
     dados = _corpo()
-    try:
-        ids = [int(i) for i in (dados.get("vaga_ids") or [])]
-    except (TypeError, ValueError):
+    pedidas = dados.get("vaga_ids")
+    ids = [id_da_vaga(i) for i in pedidas] if isinstance(pedidas, list) else []
+    if None in ids:
         ids = []
     base = texto_padrao(dados.get("base"))
     responsavel = chapa_da_celula(dados.get("responsavel_chapa"))
@@ -1618,9 +1617,8 @@ def ocupar_vaga():
     vaga."""
     dados = _corpo()
     chapa = chapa_da_celula(dados.get("chapa"))
-    try:
-        vaga_id = int(dados.get("vaga_id"))
-    except (TypeError, ValueError):
+    vaga_id = id_da_vaga(dados.get("vaga_id"))
+    if not vaga_id:
         return jsonify({"erro": "Informe a vaga."}), 400
 
     session = SessionLocal()

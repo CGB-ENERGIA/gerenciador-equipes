@@ -2,7 +2,7 @@
 
 Sistema para administrar equipes, vagas, colaboradores e alocações.
 
-- **Backend:** Flask + SQLAlchemy (`rotas/`, `nucleo/`, `auth.py`; o `app.py` só junta tudo), banco Postgres no Supabase.
+- **Backend:** Flask + SQLAlchemy (uma pasta por assunto; o `app.py` só junta tudo), banco Postgres no Supabase.
 - **Frontend:** Vue 3 + Quasar (`frontend/`), roteador em modo hash (`/#/...`).
 - **Hospedagem:** Vercel. O frontend compilado (`frontend/dist/spa`) é servido
   como site estático e a API (`/api/*`) roda como função serverless em
@@ -13,25 +13,39 @@ Sistema para administrar equipes, vagas, colaboradores e alocações.
 
 | Pasta | O que tem |
 |---|---|
-| `rotas/`, `nucleo/` | rotas da API e regras compartilhadas das equipes |
-| raiz (`*.py`) | login e permissões (`auth.py`), Indiretos, Jornada, Horas Extras, Folgas e integração |
-| `frontend/` | as telas (Vue + Quasar); Jornada e Horas Extras também são telas Vue (`components/jornada`, `components/horas-extras`) |
+| raiz | `app.py` (junta tudo), `web.py` (o Flask) e `auth.py` (login, níveis, permissões e escopo) |
+| `api/` | entrada da função na Vercel |
+| `rotas/` | rotas de equipes, vagas, alocação, colaboradores, usuários, Indiretos e planilhas |
+| `nucleo/` | regras que mais de uma tela usa |
+| `jornada/` | Controle de Jornada: Escala, configuração, ciclos e quem cada conta alcança |
+| `ponto/` | Ponto Diário: batidas contra o previsto e alertas da CLT |
+| `he/` | Horas Extras: análise, cargas, ponto bruto e o vínculo de cada pessoa |
+| `ferias/` | Folgas e Férias, com a programação automática |
+| `integracoes/` | leitura para outros sistemas, cada um com a própria chave |
 | `database/`, `migrations/` | modelos do banco, importação do cadastro e as migrations SQL |
-| `scripts/` | ambiente de teste e migração dos dados da Gestão Administrativa |
-| `tests/` | testes automáticos (`pytest`) |
-| `docs/` | deploy, identidade visual, relatórios e auditoria |
+| `frontend/` | as telas (Vue + Quasar) e os testes delas |
+| `scripts/` | servidores de teste e a cópia dos dados da Gestão Administrativa |
+| `tests/` | testes automáticos do servidor (`pytest`) |
+| `docs/` | deploy e identidade visual |
 | `docs/notas/`, `dados/` | anotações de trabalho e planilhas com dados reais; ficam só no computador (fora do git) |
 
 ## Telas
 
+Os arquivos ficam em `frontend/src/pages/`.
+
 | Tela | Arquivo | Permissão |
 |---|---|---|
-| Login | `frontend/src/pages/login.vue` | — |
-| Resumo (`/`, `/resumo`) | `frontend/src/pages/index.vue` | `ver_resumo` |
-| Banco de Dados | `frontend/src/pages/banco-dados.vue` | `ver_equipes` |
-| Cadastro de Vagas | `frontend/src/pages/cadastro-vagas.vue` | `gerenciar_vagas` |
-| Usuários | `frontend/src/pages/usuarios.vue` | `gerenciar_usuarios` |
-| Indiretos | `frontend/src/pages/alocacao-indiretos.vue` | todos consultam (`ver_equipes`); editar e "Sem setor" só Administrador |
+| Login e senha nova | `login.vue`, `nova-senha.vue` | — |
+| Resumo (`/`, `/resumo`) | `index.vue` | `ver_resumo` |
+| Banco de Dados | `banco-dados.vue` | `ver_equipes` |
+| Indiretos | `alocacao-indiretos.vue` | `ver_indiretos` |
+| Vagas | `cadastro-vagas.vue` | `gerenciar_vagas` (o Visualizador só olha) |
+| Jornada (Escala e Configuração) | `jornada.vue` | `ver_jornada`; gravar pede `editar_escala` ou `configurar_jornada` |
+| Ponto Diário | `ponto-diario.vue` | `ver_jornada` |
+| Folgas e Férias | `folgas.vue` | `ver_jornada` |
+| Horas Extras | `horas-extras.vue` | `ver_horas_extras`; cargas e metas pedem `gerenciar_horas_extras` |
+| Colaboradores | `cadastro-colaboradores.vue` | `gerenciar_colaboradores` |
+| Usuários | `usuarios.vue` | `gerenciar_usuarios` |
 
 ## Configuração local
 
@@ -91,6 +105,7 @@ nada. Cada arquivo traz no cabeçalho o que conferir antes de rodar.
 - `031_jornada_horas_extras.sql`: tabelas do Controle de Jornada e das Horas Extras (`he_*`, `jornada_docs`, `jornada_auditoria`). Só estrutura; não altera o que já existe.
 - `032_controle_de_folgas.sql`: tabela `folgas_docs` de Folgas e Férias e da configuração da Jornada (rode depois da 031, que cria o histórico).
 - `033_sexo_e_limite_de_ferias.sql`: colunas SEXO e DATA_LIMITE_FERIAS no cadastro (rode antes de publicar).
+- `034_ponto_bruto.sql`: tabelas do ponto bruto (arquivo do relógio) nas Horas Extras (rode antes de publicar).
 
 Para ensaiar num segundo projeto do Supabase (nunca na produção), crie `.env.teste`
 só com a `DATABASE_URL` desse projeto e use:
@@ -170,7 +185,7 @@ personalização, valem as do código. O nível `ANALISTA` foi descontinuado
   `SameSite=Lax` e `Secure` na Vercel. Trocar a chave desloga todo mundo; sem
   ela, cada instância gera a própria chave e as sessões caem de forma
   imprevisível.
-- **Limite de tentativas:** 5 falhas por login ou 30 por IP em 15 minutos
+- **Limite de tentativas:** 5 falhas por login ou 100 por IP em 15 minutos
   bloqueiam novas tentativas (HTTP 429) até a janela passar. As falhas ficam no
   banco (`tentativas_login`), porque na Vercel cada requisição pode cair numa
   instância diferente. Um login bem-sucedido zera o contador daquele usuário.
@@ -192,18 +207,24 @@ personalização, valem as do código. O nível `ANALISTA` foi descontinuado
 ```
 
 Os testes não tocam o banco: as regras são exercitadas com objetos de
-mentira, então podem rodar com o `.env` apontando para produção. Não há
-testes automatizados do frontend.
+mentira, então podem rodar com o `.env` apontando para produção.
+
+No frontend, dentro de `frontend/`:
+
+```powershell
+node --test tests/*.test.js
+npx --no-install oxlint src tests
+```
 
 ## Vínculo na Jornada e nas Horas Extras
 
 Vem sempre do Gerenciador: inclusão e exclusão na aba Colaboradores, vínculo na
-alocação. Não há sincronização manual; `vinculo.py` atualiza a `he_base` quando
+alocação. Não há sincronização manual; `he/vinculo.py` atualiza a `he_base` quando
 a tela é aberta e algo mudou (tabela `he_vinculo`, na migration 031).
 
 ## Folgas e Férias
 
-Não tem relação com as regras de repouso da Jornada (`folgas.py`).
+Não tem relação com as regras de repouso da Jornada (`ferias/folgas.py`).
 
 - **Baixada:** vence 60 dias corridos depois do último retorno (ou o regime
   informado; 7 dias fora), com saída programada, saída realizada e painel de
@@ -221,6 +242,5 @@ Férias e afastamentos lançados aqui já aparecem preenchidos na Jornada.
 
 Em Jornada › Configuração: feriados, início das equipes, tipos, horários, ciclos
 e os colaboradores na escala. Férias e afastamentos ficam em Folgas e Férias.
-As gravações passam por `cadastros.py` (feriados e ausências ficam na
+As gravações passam por `jornada/cadastros.py` (feriados e ausências ficam na
 `folgas_docs` da migration 032).
-

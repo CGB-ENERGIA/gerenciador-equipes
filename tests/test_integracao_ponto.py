@@ -6,7 +6,7 @@ from datetime import date, timedelta
 import pytest
 
 import app as modulo_app
-import integracao_ponto as ip
+from integracoes import integracao_ponto as ip
 
 H = lambda h, m=0: h * 60 + m  # noqa: E731
 SEG = date(2026, 12, 14)
@@ -167,7 +167,7 @@ def test_equipe_sem_pessoas_nao_consulta_batidas(monkeypatch):
     monkeypatch.setattr(ip, "roster", lambda session: [pessoa("1", equipe="OUTRA")])
     monkeypatch.setattr(ip.nucleo, "consulta_posicional", lambda *a, **k: [{"ate": date(2026, 12, 12), "quando": None}])
     monkeypatch.setattr(ip.ponto_diario, "_ler", lambda *a: pytest.fail("não devia ler batidas"))
-    pessoas, dias, ponto_ate, ultima = ip._ler_do_banco(None, PREFIXO, SEG, SEG)
+    pessoas, dias, _, ultima = ip._ler_do_banco(None, PREFIXO, SEG, SEG)
     assert pessoas == [] and dias == [] and ultima is None
 
 

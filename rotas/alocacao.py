@@ -16,6 +16,7 @@ from nucleo.comum import (
     dados_afastamento,
     dados_observacao,
     dados_tipo_funcao,
+    id_da_vaga,
 )
 from nucleo.equipes import (
     apagar_alocacao_de_indireto,
@@ -37,7 +38,7 @@ def alocar_colaborador():
     if not dados:
         return jsonify({"erro": "Dados não enviados."}), 400
 
-    composicao_id = dados.get("composicao_id")
+    composicao_id = id_da_vaga(dados.get("composicao_id"))
     chapa = str(dados.get("chapa", "")).strip()
     confirmar_transferencia = bool(dados.get("confirmar_transferencia"))
 
@@ -454,7 +455,7 @@ def remover_colaborador():
     if not dados:
         return jsonify({"erro": "Dados não enviados."}), 400
 
-    composicao_id = dados.get("composicao_id")
+    composicao_id = id_da_vaga(dados.get("composicao_id"))
     if not composicao_id:
         return jsonify({"erro": "Vaga não informada."}), 400
 
@@ -527,7 +528,7 @@ def editar_alocacao():
     if not dados:
         return jsonify({"erro": "Dados não enviados."}), 400
 
-    composicao_id = dados.get("composicao_id")
+    composicao_id = id_da_vaga(dados.get("composicao_id"))
     chapa = str(dados.get("chapa", "")).strip()
     confirmar_transferencia = bool(dados.get("confirmar_transferencia"))
 

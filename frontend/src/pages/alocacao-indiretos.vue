@@ -536,7 +536,7 @@ import DialogoTrocarResponsavel from '../components/indiretos/DialogoTrocarRespo
 import DialogoPlanilhaIndiretos from '../components/indiretos/DialogoPlanilhaIndiretos.vue'
 
 // mesmas regras do Banco de Dados; enquanto a página está em liberação
-// gradual, só o Administrador abre (ver router/index.js e indiretos.py)
+// gradual, só o Administrador abre (ver router/index.js e rotas/indiretos.py)
 definePage({ meta: { permissao: PODE_VER_INDIRETOS } })
 
 // Todos que veem equipes consultam a página; editar (alocar, mover, trocar
@@ -687,7 +687,7 @@ const filtroSetores = ref([TODOS])
 const filtroSubsetores = ref([TODOS])
 // quem não tem subsetor é do setor geral: opção "Geral" do filtro
 const SEM_SUBSETOR = '__SEM_SUBSETOR__'
-// mesmo nome de indiretos.py: SETOR_GERENCIA
+// mesmo nome de rotas/indiretos.py: SETOR_GERENCIA
 const SETOR_GERENCIA = 'GERÊNCIA'
 const filtroResponsaveis = ref([TODOS])
 const busca = ref('')
@@ -1480,7 +1480,7 @@ const CORES_DAS_BASES = {
   'SPOT STI': 'var(--tipo-p9)'
 }
 const CORES_DE_SOBRA = ['var(--tipo-p6)', 'var(--tipo-p7)', 'var(--tipo-p10)']
-// gerente sem base (indiretos.py: BASE_GERENCIA) fica neutro
+// gerente sem base (rotas/indiretos.py: BASE_GERENCIA) fica neutro
 const BASE_GERAL = 'GERAL'
 
 function corDaBase(base) {

@@ -15,7 +15,7 @@ aplica os alertas da CLT (ponto_regras.analisar_escala).
 import os
 from datetime import timedelta
 
-import jornada_escopo as escopos
+from jornada import jornada_escopo as escopos
 
 H = lambda h, m=0: h * 60 + m  # noqa: E731
 DIAS = 14  # dias com batida, terminando no último dia útil

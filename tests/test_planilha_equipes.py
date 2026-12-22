@@ -73,6 +73,26 @@ def equipe_com(vagas, base="BCB", prefixo="EQ-1"):
     return EquipeFalsa(1, base, prefixo, vagas)
 
 
+def exclusao(tipo):
+    return {"BASE": "BCB", "PREFIXO": "EQ-1", "TIPO EQUIPE": tipo, "AÇÃO": "excluir"}
+
+
+def test_excluir_todas_as_disciplinas_apaga_a_equipe():
+    equipe = equipe_com([VagaFalsa(1, "Eletricista", "COMERCIAL"), VagaFalsa(2, "Eletricista", "PODA")])
+    plano = analisar_planilha_equipes(planilha([exclusao("COMERCIAL"), exclusao("PODA")]), SessaoFalsa([equipe]))
+    assert not plano["erros"] and all(e["apaga_equipe"] for e in plano["excluir"])
+    plano = analisar_planilha_equipes(planilha([exclusao("COMERCIAL")]), SessaoFalsa([equipe]))
+    assert [e["apaga_equipe"] for e in plano["excluir"]] == [False]
+
+
+def test_excluir_nao_leva_junto_o_folguista_extra():
+    extra = VagaFalsa(2, "Eletricista", "COMERCIAL", ocupada=True)
+    extra.ORIGEM = "EXTRA"
+    equipe = equipe_com([VagaFalsa(1, "Eletricista", "COMERCIAL"), extra])
+    plano = analisar_planilha_equipes(planilha([exclusao("COMERCIAL")]), SessaoFalsa([equipe]))
+    assert not plano["erros"] and plano["excluir"][0]["apaga_equipe"] is False
+
+
 def mudancas_de(plano):
     assert not plano["erros"], plano["erros"]
     assert len(plano["editar"]) == 1, plano
@@ -286,7 +306,6 @@ def test_duas_colunas_da_mesma_funcao_sao_recusadas():
 def test_gerente_que_veio_da_hierarquia_nao_e_gravado_ao_reenviar(monkeypatch):
     """A planilha baixada traz o gerente calculado; reenvia-la sem mexer nao
     pode congelar esse nome nas vagas. Trocar o nome na celula grava."""
-    import app as aplicacao
     from rotas import planilha_equipes
 
     monkeypatch.setattr(planilha_equipes, "mapa_hierarquia_usuarios", lambda _: {

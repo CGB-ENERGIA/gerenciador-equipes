@@ -256,11 +256,6 @@ body.body--dark {
 // CABEÇALHO
 // ============================================================
 
-.site-header {
-  background: var(--gradiente-marca) !important;
-  box-shadow: 0 4px 18px rgba(65, 20, 30, 0.22);
-}
-
 .q-header .q-toolbar {
   min-height: 58px;
   padding-left: 18px;
@@ -440,13 +435,8 @@ body.body--dark .q-btn:not(.q-btn--flat):not(.q-btn--outline):not(.q-btn-toggle 
 // arredondados, campos com contorno suave e um realce de foco na cor da
 // marca em vez do contorno quadrado padrão do Quasar.
 //
-// Duas classes, propósitos diferentes:
-// - .filtros-campos: só o estilo dos CAMPOS (arredondar, focar, ícones).
-//   Aplica em qualquer container — usada quando os filtros são uma seção
-//   dentro de um cartão maior (ex.: "Vagas cadastradas").
-// - .barra-filtros: tudo isso, MAIS o tratamento de cartão inteiro (fundo em
-//   gradiente leve, sombra, acento no topo) — usada quando o cartão existe
-//   só para os filtros (Resumo, Banco de Dados).
+// .barra-filtros: cartão inteiro (fundo em gradiente leve, sombra, acento no topo)
+// mais o estilo dos campos (arredondar, focar, ícones).
 
 .barra-filtros {
   border-radius: 12px;
@@ -472,55 +462,46 @@ body.body--dark .q-btn:not(.q-btn--flat):not(.q-btn--outline):not(.q-btn-toggle 
   text-decoration: none;
 }
 
-.barra-filtros .q-field--outlined .q-field__control,
-.filtros-campos .q-field--outlined .q-field__control {
+.barra-filtros .q-field--outlined .q-field__control {
   border-radius: 12px;
   background: var(--superficie);
   transition: box-shadow 0.15s ease, border-color 0.15s ease;
 }
 
-.barra-filtros .q-field--outlined .q-field__control:before,
-.filtros-campos .q-field--outlined .q-field__control:before {
+.barra-filtros .q-field--outlined .q-field__control:before {
   border-color: var(--linha);
 }
 
-.barra-filtros .q-field--outlined .q-field__control:hover:before,
-.filtros-campos .q-field--outlined .q-field__control:hover:before {
+.barra-filtros .q-field--outlined .q-field__control:hover:before {
   border-color: var(--linha-forte);
 }
 
-.barra-filtros .q-field--outlined.q-field--focused .q-field__control,
-.filtros-campos .q-field--outlined.q-field--focused .q-field__control {
+.barra-filtros .q-field--outlined.q-field--focused .q-field__control {
   box-shadow: 0 0 0 3px rgba(113, 20, 36, 0.12);
 }
 
-body.body--dark .barra-filtros .q-field--outlined.q-field--focused .q-field__control,
-body.body--dark .filtros-campos .q-field--outlined.q-field--focused .q-field__control {
+body.body--dark .barra-filtros .q-field--outlined.q-field--focused .q-field__control {
   box-shadow: 0 0 0 3px rgba(224, 138, 156, 0.16);
 }
 
-.barra-filtros .q-field__prepend .q-icon,
-.filtros-campos .q-field__prepend .q-icon {
+.barra-filtros .q-field__prepend .q-icon {
   color: var(--marca-clara);
   opacity: 0.85;
 }
 
 // chips de filtro/indicador: pill cheio, peso maior, sem o quadrado do Quasar
-.barra-filtros .q-chip,
-.filtros-campos .q-chip {
+.barra-filtros .q-chip {
   border-radius: 999px;
   font-weight: 600;
   letter-spacing: 0.01em;
 }
 
-.barra-filtros .q-btn-toggle,
-.filtros-campos .q-btn-toggle {
+.barra-filtros .q-btn-toggle {
   border-radius: 999px;
   overflow: hidden;
 }
 
-.barra-filtros .q-btn-toggle .q-btn,
-.filtros-campos .q-btn-toggle .q-btn {
+.barra-filtros .q-btn-toggle .q-btn {
   border-radius: 0;
 }
 

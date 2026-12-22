@@ -20,7 +20,7 @@ import re
 import unicodedata
 
 import auth
-import indiretos
+from rotas import indiretos
 from database.models import (
     AlocacaoIndireto,
     Colaborador,
@@ -147,7 +147,7 @@ def chapas_no_escopo(session, usuario, para_gravar, saidas=(), sem_gerencia=Fals
 
 CHAVES_DE_PESSOA = ("sob", "hq", "rg", "fora", "of")
 
-# como baseDe em jornada.html grava a base: apelidos, e Bacabal quando vazia
+# como baseDe em motor.js grava a base: apelidos, e Bacabal quando vazia
 APELIDOS_DE_BASE = {"SPOT STI": "SPOT SANTA INES", "STI": "SANTA INES", "": "BACABAL"}
 
 
@@ -170,7 +170,7 @@ def _chave_normal(chave):
 def chaves_da_equipe(pessoa):
     """Os nomes com que a tela chama a equipe desta pessoa, a partir da filiação
     (base, equipe, tipo_equipe, grupo, responsavel). Espelha grupoDe e gk de
-    jornada.html; se mudar lá, mudar aqui."""
+    motor.js; se mudar lá, mudar aqui."""
     base = pessoa.get("base") or ""
     if pessoa.get("grupo") == "Indireto":
         equipe = pessoa.get("responsavel") or SEM_RESPONSAVEL

@@ -1,4 +1,4 @@
-"""Quem vê e grava quem na Jornada e nas Horas Extras (jornada_escopo.py), com as
+"""Quem vê e grava quem na Jornada e nas Horas Extras (jornada/jornada_escopo.py), com as
 contas montadas como numa sessão de verdade. SQLite em memória."""
 
 import pytest
@@ -6,7 +6,7 @@ from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 
 import auth
-import jornada_escopo as escopo
+from jornada import jornada_escopo as escopo
 from database.base import Base
 from database.models import (
     AlocacaoIndireto,

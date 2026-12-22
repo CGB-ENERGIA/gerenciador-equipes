@@ -10,7 +10,7 @@ from openpyxl.utils import get_column_letter
 from sqlalchemy.exc import IntegrityError
 
 import auth
-import planilhas_estilo
+from nucleo import planilhas_estilo
 from auth import exige_permissao
 from database.database import SessionLocal
 from database.depara import secao_tratada, tipos_ccusto_dos_rateios
@@ -26,6 +26,8 @@ from database.models import (
     MembroEquipe,
     Rateio,
     SetorGerencia,
+    Usuario,
+    VagaIndireto,
 )
 from nucleo.comum import (
     base_da_secao,
@@ -42,6 +44,7 @@ from nucleo.equipes import (
     liberar_vagas,
     texto_vagas_liberadas,
 )
+from jornada.troca_de_chapa import mover_documentos
 from web import app
 
 
@@ -601,10 +604,13 @@ def editar_colaborador_cadastro(chapa):
                 AlocacaoIndireto.RESPONSAVEL_CHAPA,
                 SetorGerencia.RESPONSAVEL_CHAPA,
                 SetorGerencia.GERENTE_CHAPA,
+                VagaIndireto.RESPONSAVEL_CHAPA,
+                Usuario.CHAPA,
             ):
                 session.query(coluna.class_).filter(coluna == chapa).update(
                     {coluna: nova_chapa}, synchronize_session=False
                 )
+            mover_documentos(session, chapa, nova_chapa)
             session.expire(colaborador, ["rateios"])
             session.delete(colaborador)
             colaborador = novo
@@ -668,6 +674,10 @@ def desligar_dos_indiretos(session, chapas):
         SetorGerencia.GERENTE_CHAPA.in_(chapas)
         | SetorGerencia.RESPONSAVEL_CHAPA.in_(chapas)
     ).delete(synchronize_session=False)
+    # a vaga vazia desenhada abaixo dele volta para a caixa "Vagas vazias"
+    session.query(VagaIndireto).filter(VagaIndireto.RESPONSAVEL_CHAPA.in_(chapas)).update(
+        {VagaIndireto.RESPONSAVEL_CHAPA: None}, synchronize_session=False
+    )
 
 
 @app.route("/api/colaboradores/cadastro/<chapa>", methods=["DELETE"])

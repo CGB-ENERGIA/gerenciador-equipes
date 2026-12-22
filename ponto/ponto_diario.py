@@ -4,7 +4,7 @@
 
 Lê as batidas que a aba Horas Extras já carrega (he_batidas), cruza com o
 previsto de cada dia e devolve, por pessoa, as batidas, o saldo, os alertas
-da CLT (ponto_regras.py) e as sugestões de ajuste para os dias seguintes.
+da CLT (ponto/ponto_regras.py) e as sugestões de ajuste para os dias seguintes.
 Só leitura. Respeita o escopo da conta, como Folgas e a Jornada.
 """
 
@@ -14,14 +14,14 @@ from datetime import date, timedelta
 from flask import Blueprint, request
 
 import auth
-import escala_prevista as escala
-import jornada_escopo as escopos
-import jornada_he as nucleo
-import ponto_regras as regras
-import ponto_simulado as simulado
+from jornada import escala_prevista as escala
+from jornada import jornada_escopo as escopos
+from jornada import jornada_he as nucleo
+from ponto import ponto_regras as regras
+from ponto import ponto_simulado as simulado
 from database.database import SessionLocal
-import folgas
-from folgas import _dia, _escopo, ler_colecao, roster
+from ferias import folgas
+from ferias.folgas import _dia, _escopo, ler_colecao, roster
 
 bp = Blueprint("ponto_diario", __name__)
 
@@ -60,7 +60,7 @@ def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previsto
     """Junta quem é a pessoa, o que bateu e o que a CLT diz, no dia pedido.
     'ausentes' é {chapa normalizada: tipo} de quem está de férias ou afastado
     no dia: não bater o ponto, nesse caso, não é falta.
-    'previstos' é {chapa normalizada: {data: dia da Escala do mês}} (escala_prevista.py):
+    'previstos' é {chapa normalizada: {data: dia da Escala do mês}} (jornada/escala_prevista.py):
     quando a pessoa tem escala montada, o previsto, o turno e a base do dia vêm dela e
     não do arquivo de ponto.
     'sem_linha', quando é uma lista, recebe quem tem ponto nos dias anteriores mas nenhum
@@ -233,7 +233,7 @@ def _ler_ajustes(session, chapas, de, ate):
 
 def carregar_escala(session, pessoas, de, ate):
     """{chapa: {data: dia previsto}} para quem tem escala montada (emps/<chapa>)."""
-    import cadastros  # tardio: cadastros usa este módulo
+    from jornada import cadastros  # tardio: cadastros usa este módulo
 
     quer = {escopos.chp(p["chapa"]) for p in pessoas}
     docs = {}

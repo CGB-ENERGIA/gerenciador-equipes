@@ -41,7 +41,7 @@ REMOVER_ALOCACAO = "remover_alocacao"  # tirar colaborador de uma vaga
 GERENCIAR_VAGAS = "gerenciar_vagas"   # criar/editar equipes e vagas, planilha
 GERENCIAR_USUARIOS = "gerenciar_usuarios"
 GERENCIAR_COLABORADORES = "gerenciar_colaboradores"  # atualizar cadastro por planilha
-# Controle de Jornada e Horas Extras (quem a pessoa vê e grava: jornada_escopo.py)
+# Controle de Jornada e Horas Extras (quem a pessoa vê e grava: jornada/jornada_escopo.py)
 VER_JORNADA = "ver_jornada"
 EDITAR_ESCALA = "editar_escala"            # ajustes de dia, escala e chaves por pessoa/equipe
 CONFIGURAR_JORNADA = "configurar_jornada"  # tipos de equipe, quadro, ciclos, feriados, apagar
@@ -79,7 +79,7 @@ NIVEL_VISUALIZADOR = "VISUALIZADOR"
 
 # o Visualizador vê as telas e extrai os dados. Mesmo que a tela de níveis
 # marque outra coisa, ele nunca passa disto (ver descrever_sessao) e o servidor
-# recusa qualquer gravação dele (app.exigir_sessao)
+# recusa qualquer gravação dele (rotas/acesso.py, exigir_sessao)
 PERMISSOES_DE_CONSULTA = (
     VER_RESUMO, VER_EQUIPES, VER_INDIRETOS, VER_JORNADA, VER_HORAS_EXTRAS,
 )
@@ -371,6 +371,10 @@ def substituir_permissoes_nivel(session, nivel, permissoes):
         raise ValueError("As permissões deste nível não podem ser alteradas.")
 
     validas = {p for p in (permissoes or []) if p in TODAS_PERMISSOES}
+    if not validas:
+        # sem nenhuma linha gravada o nivel volta ao padrao do codigo: gravar
+        # "nada" devolveria as permissoes em vez de tirar
+        raise ValueError("O nível precisa de ao menos uma permissão.")
 
     session.query(NivelPermissao).filter(NivelPermissao.NIVEL == nivel).delete()
     for permissao in validas:
@@ -766,7 +770,7 @@ def _pares_de_indiretos(usuario, setores_da_operacao=()):
     nos Indiretos da GOMAN. SETOR = TODOS vale para os setores da operacao
     ('setores_da_operacao', que quem chama le do banco); SETOR_INDIRETO = TODOS
     cobre todos os setores, exceto a GERENCIA (so o Administrador mexe)."""
-    from he_regras import padronizar_base
+    from he.he_regras import padronizar_base
 
     escopos = usuario.get("escopos")
     if escopos is None:
@@ -819,7 +823,7 @@ def indireto_no_escopo(usuario, setor, base=None, setor_gerencia="GERÊNCIA", se
         return True
     if not setor:
         return True  # indireto sem alocacao: precisa aparecer para ser alocado
-    from he_regras import padronizar_base
+    from he.he_regras import padronizar_base
 
     base_padrao = padronizar_base(base) if str(base or "").strip() else None
     for setores, bases in _pares_de_indiretos(usuario, setores_da_operacao):

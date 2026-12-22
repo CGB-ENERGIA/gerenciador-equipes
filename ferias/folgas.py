@@ -9,7 +9,7 @@
     POST /api/folgas/excel       exporta o que a tela está mostrando
 
 Não tem relação com as regras de repouso da Jornada. O que liga as duas é o
-lançamento de férias (cadastros.py): ele já vem marcado na escala.
+lançamento de férias (jornada/cadastros.py): ele já vem marcado na escala.
 
 Baixada: a contagem começa no último retorno e vence T dias corridos depois
 (60, e 7 de folga, se o superior não disser outra coisa). Pode ter uma saída
@@ -21,7 +21,7 @@ Férias: a data limite é a do cadastro de colaboradores (DATA_LIMITE_FERIAS);
 o período aquisitivo terminou 12 meses antes dela. A programação tem de estar
 feita 30 dias antes do limite ('programar').
 
-Este módulo também guarda o que cadastros.py usa (pessoas, escopo, documentos).
+Este módulo também guarda o que jornada/cadastros.py usa (pessoas, escopo, documentos).
 """
 
 import json
@@ -35,14 +35,14 @@ from openpyxl.styles import Alignment, Font, PatternFill
 from sqlalchemy import text
 
 import auth
-import he_regras as regras
-import jornada_escopo as escopos
-import jornada_he as nucleo
+from he import he_regras as regras
+from jornada import jornada_escopo as escopos
+from jornada import jornada_he as nucleo
 from database.database import SessionLocal
 from database.models import Colaborador
-from integracao import montar_linhas
+from integracoes.integracao import montar_linhas
 from nucleo.gerentes import gerentes_por_chapa
-import programar_ferias as programacao
+from ferias import programar_ferias as programacao
 
 bp = Blueprint("folgas", __name__)
 
@@ -511,7 +511,7 @@ def executar(acoes, c):
     usuario = auth.usuario_logado()
     if not isinstance(c, dict):
         return erro("Envie os dados em JSON.", 400)
-    if c.get("acao") not in acoes:
+    if not isinstance(c.get("acao"), str) or c["acao"] not in acoes:
         return erro("Ação inválida.", 400)
     funcao, permissao = acoes[c["acao"]]
     if permissao not in set(usuario.get("permissoes") or ()):
@@ -556,7 +556,9 @@ COLUNAS_DA_PLANILHA = (
 
 
 def _celula(valor):
-    """Texto que começa com = + - @ não pode virar fórmula."""
+    """Texto que começa com = + - @ não pode virar fórmula; número segue número."""
+    if isinstance(valor, (int, float)) and not isinstance(valor, bool):
+        return valor
     texto_ = regras.texto(valor, 160)
     return f"'{texto_}" if texto_[:1] in ("=", "+", "-", "@") else texto_
 
@@ -636,6 +638,23 @@ def ler_planilha(arquivo, chapas):
     return limites, ferias, recusadas
 
 
+def ferias_trocadas(gravadas, novas):
+    """Ids das férias já gravadas que a planilha remarcou: mesma pessoa, com dias
+    em comum com um período novo. Sem isto a pessoa ficava com as duas. Período
+    em outra época continua: férias podem ser divididas."""
+    por_chapa = {}
+    for chapa, inicio, fim in novas:
+        por_chapa.setdefault(escopos.chp(chapa), []).append((inicio, fim))
+    mantidas = {f"{chapa}|{inicio}|FER" for chapa, inicio, _ in novas}
+    return [
+        identificador for identificador, doc in gravadas.items()
+        if doc.get("tipo") == "FER" and identificador not in mantidas and any(
+            inicio <= (doc.get("fim") or "") and (doc.get("inicio") or "9999") <= fim
+            for inicio, fim in por_chapa.get(escopos.chp(str(doc.get("chapa"))), ())
+        )
+    ]
+
+
 @bp.route("/api/folgas/importar", methods=["POST"])
 @auth.exige_permissao(auth.CONFIGURAR_JORNADA)
 def importar():
@@ -658,6 +677,8 @@ def importar():
             return erro("Não consegui abrir o arquivo. Envie um .xlsx.", 400)
         autor = usuario["nome"]
         gravar_limites(session, limites)
+        for identificador in ferias_trocadas(ler_colecao(session, "ausencia"), ferias):
+            apagar(session, "ausencia", identificador)
         gravar_varios(session, "ausencia", {
             f"{c}|{i}|FER": {"chapa": c, "tipo": "FER", "inicio": i, "fim": f} for c, i, f in ferias
         }, autor)
@@ -682,7 +703,8 @@ def programar_ferias():
     usuario = auth.usuario_logado()
     if not _e_administrador(usuario):
         return erro("A programação automática de férias é só do Administrador.", 403)
-    aplicar = bool((request.get_json(silent=True) or {}).get("aplicar"))
+    corpo = request.get_json(silent=True)
+    aplicar = isinstance(corpo, dict) and bool(corpo.get("aplicar"))
     session = SessionLocal()
     try:
         hoje = _hoje()
@@ -751,8 +773,9 @@ def modelo():
 def excel():
     c = request.get_json(silent=True)
     c = c if isinstance(c, dict) else {}
-    colunas = [_celula(x) for x in (c.get("colunas") or [])[:20]]
-    linhas = [[_celula(v) for v in x[: len(colunas)]] for x in (c.get("linhas") or [])[:5000] if isinstance(x, list)]
+    colunas, linhas = (c.get(k) if isinstance(c.get(k), list) else [] for k in ("colunas", "linhas"))
+    colunas = [_celula(x) for x in colunas[:20]]
+    linhas = [[_celula(v) for v in x[: len(colunas)]] for x in linhas[:5000] if isinstance(x, list)]
     if not colunas or not linhas:
         return erro("Nada para exportar.", 400)
     titulo = "Baixada" if c.get("painel") == "baixada" else "Férias"

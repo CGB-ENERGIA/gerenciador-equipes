@@ -1,56 +1,18 @@
-"""Ponto bruto (AFD): leitura do arquivo, turnos que viram a noite, dias provisórios e as rotas.
-O arquivo de exemplo é inventado; o AFD real nunca entra no repositório."""
+"""Ponto bruto (AFD): turnos que viram a noite, dias provisórios e as rotas.
+A leitura do arquivo é no navegador (frontend/tests/afd.test.js)."""
 
 from datetime import datetime
 
 import pytest
 
-import he_bruto as bruto
-import horas_extras
+from he import he_bruto as bruto
 from tests.test_regras_acesso_jornada import ADMIN, SUP_BACABAL, sessao  # noqa: F401
 from tests.test_rotas_jornada import banco, cliente  # noqa: F401
 from tests.test_horas_extras import consultas  # noqa: F401
 
 
-def _quando(texto):
-    return texto + ":00-0300"
-
-
-def marcacao(nsr, cpf, marcada, gravada=None, coletor="01", online="1"):
-    return f"{nsr:09d}7{_quando(gravada or marcada)}0{cpf}{_quando(marcada)}{coletor}{online}{'a' * 64}"
-
-
-def empregado(nsr, cpf, nome, op="I"):
-    return f"{nsr:09d}5{_quando('2026-01-01T08:00')}{op}0{cpf}{nome:<52}{'0' * 4}{'b' * 64}"
-
-
-CABECALHO = "000000000" + "1" + " " * 240 + "2026-11-16" + "2026-12-15" + "2026-12-21T17:10:00-0300"
-
-
-def arquivo(*linhas):
-    return "\r\n".join([CABECALHO, *linhas, "999999999"]) + "\r\n"
-
-
 def dt(texto):
     return datetime.fromisoformat(texto)
-
-
-def test_le_marcacoes_e_funcionarios_e_tira_o_zero_do_cpf():
-    r = bruto.ler_afd(arquivo(
-        empregado(2, "11122233344", "ANA SOUZA"),
-        marcacao(3, "11122233344", "2026-12-14T07:00"),
-        marcacao(4, "11122233344", "2026-12-14T17:00", "2026-12-14T17:01", coletor="02", online="0"),
-    ))
-    assert r["periodo"] == ("2026-11-16", "2026-12-15")
-    assert r["funcionarios"] == {"11122233344": "ANA SOUZA"}
-    assert [m["m"] for m in r["marcacoes"]] == ["2026-12-14T07:00", "2026-12-14T17:00"]
-    assert r["marcacoes"][1]["c"] == "02" and r["marcacoes"][1]["o"] is False
-    assert r["invalidas"] == 0
-
-
-def test_linha_com_data_ruim_e_contada_e_ignorada():
-    r = bruto.ler_afd(arquivo(marcacao(3, "11122233344", "2026-13-14T07:00")))
-    assert r["marcacoes"] == [] and r["invalidas"] == 1
 
 
 def test_dia_normal_tem_um_turno_de_quatro_marcacoes():

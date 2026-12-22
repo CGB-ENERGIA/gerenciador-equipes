@@ -23,7 +23,7 @@ if ARQUIVO.exists():
 # antes de importar o app: database.database lê isto (e o load_dotenv não sobrescreve)
 os.environ["DATABASE_URL"] = f"sqlite:///{ARQUIVO.as_posix()}"
 os.environ["AUTO_CREATE_SCHEMA"] = "true"
-# Ponto Diário com batidas fictícias (ponto_simulado.py): só liga com SQLite, nunca no banco de verdade
+# Ponto Diário com batidas fictícias (ponto/ponto_simulado.py): só liga com SQLite, nunca no banco de verdade
 os.environ["PONTO_SIMULADO"] = "1"
 
 from werkzeug.security import generate_password_hash  # noqa: E402

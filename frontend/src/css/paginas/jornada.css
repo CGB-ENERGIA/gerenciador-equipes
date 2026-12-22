@@ -43,22 +43,6 @@
 .jn-raiz .grid thead th.dom{color:var(--pink)}
 .jn-raiz .grid thead th[data-dh],.jn-raiz #fgGrid thead th{font-size:11px;letter-spacing:0}
 .jn-raiz .hqt2 input[type=time]{width:96px}
-.jn-raiz .hqc{border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:10px 0}
-.jn-raiz .hqh{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;margin-bottom:8px}
-.jn-raiz .hqh .hqn{font-weight:700;min-width:300px;flex:1}
-.jn-raiz .hqh label{display:flex;gap:6px;align-items:center;font-size:12px}
-.jn-raiz .hqh label input{width:150px}
-.jn-raiz .hqh .hqp input{width:auto}
-.jn-raiz .hqw{display:grid;grid-template-columns:repeat(7,1fr);gap:6px}
-.jn-raiz .hqd{display:flex;flex-direction:column;align-items:center;gap:2px;padding:6px 4px;border:1px solid var(--line);border-radius:8px;background:#e8f5ee;font-size:12px;line-height:1.3;cursor:pointer;min-height:64px}
-.jn-raiz .hqd.f{background:#fff4d6}
-.jn-raiz .hqd.on{outline:3px solid #711622;outline-offset:-2px}
-.jn-raiz .hqd small{display:block;color:#711622;font-weight:700}
-.jn-raiz .hqt{display:flex;gap:10px;align-items:center;margin-top:6px;flex-wrap:wrap}
-.jn-raiz .hqed{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:8px;padding:8px;background:var(--bg);border-radius:8px}
-.jn-raiz .hqed .g{display:none;gap:4px;align-items:center}
-.jn-raiz .hqed[data-m="2"] .g2,.jn-raiz .hqed[data-m="1"] .g1,.jn-raiz .hqed[data-m="t"] .gt{display:inline-flex}
-.jn-raiz .hqr{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
 .jn-raiz .gridbox{max-height:calc(100vh - 20px);overflow:auto}
 .jn-raiz .grid thead th{position:sticky;top:0;z-index:3}
 .jn-raiz .grid thead th.nm{z-index:5;left:0}
@@ -420,7 +404,7 @@ body.body--dark .jn-raiz .grid tr.grp:hover td.nm,body.body--dark .jn-raiz .grid
 .jn-raiz .cell.semtu{outline:2px dashed #c27b0e;outline-offset:-3px}
 .jn-raiz .cell .hh{display:block;font-style:normal;font-size:9.5px;font-weight:700;line-height:1.1;letter-spacing:-.02em;padding-top:5px;color:inherit}
 .jn-raiz .cell .hh b{display:block;font-weight:700;border-top:1px solid currentColor;margin:1px 5px 0;padding-top:1px;opacity:.9}
-/* filtros digitáveis (vinham de um <style> injetado pelo script da página antiga) */
+/* filtros digitáveis (vinham de um \3c style> injetado pelo script da página antiga) */
 .jn-raiz .cb{position:relative;display:block;min-width:140px}
 .jn-raiz .cb input{width:100%;cursor:pointer;padding-right:30px!important;background-image:url("data:image/svg+xml;utf8,<svg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%277%27><path d=%27M1 1l5 5 5-5%27 fill=%27none%27 stroke=%27%23777%27 stroke-width=%271.8%27/></svg>")!important;background-repeat:no-repeat!important;background-position:right 11px center!important;text-overflow:ellipsis}
 .jn-raiz .cb input:focus{cursor:text}

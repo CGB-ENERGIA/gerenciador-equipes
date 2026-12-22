@@ -8,7 +8,7 @@
         <summary>Lista completa de colaboradores ({{ todos.length }})</summary>
         <p class="note">
           Todos os colaboradores do cadastro. Marque um ou vários para mandar para Definir folga. Férias e afastamentos são
-          lançados em Folgas e Férias (Afastamentos). O vínculo (equipe, tipo, base, coordenador, supervisor) vem do Gerenciador
+          lançados em Folgas e Férias. O vínculo (equipe, tipo, base, coordenador, supervisor) vem do Gerenciador
           de Equipes. Clique no título da coluna para ordenar.
         </p>
         <div id="colFil" class="row" style="margin-bottom: 8px">

@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload, selectinload
 
 import auth
-import planilhas_estilo
+from nucleo import planilhas_estilo
 from auth import exige_permissao
 from database.database import SessionLocal
 from database.models import Equipe, Usuario
@@ -243,6 +243,7 @@ def analisar_planilha_usuarios(arquivo, session):
         u.USUARIO.strip().upper(): u
         for u in session.query(Usuario).options(joinedload(Usuario.vinculos)).all()
     }
+    login_por_id = {u.id: u.USUARIO for u in existentes.values()}
     equipes = session.query(Equipe).all()
     equipe_por_rotulo = {normalizar(rotulo_equipe_vinculo(e)): str(e.id) for e in equipes}
     equipe_por_id = {str(e.id): str(e.id) for e in equipes}
@@ -358,8 +359,15 @@ def analisar_planilha_usuarios(arquivo, session):
         if nivel == auth.NIVEL_ADMINISTRADOR:
             vinculos = {}
 
-        login_responsavel = _texto_celula(linha, "RESPONSAVEL", colunas)
+        responsavel_atual = ""
+        if atual and atual.RESPONSAVEL_ID:
+            responsavel_atual = login_por_id.get(atual.RESPONSAVEL_ID, "")
+
         niveis_aceitos = auth.NIVEIS_DO_RESPONSAVEL.get(nivel)
+        login_responsavel = _texto_celula(linha, "RESPONSAVEL", colunas)
+        if "RESPONSAVEL" not in colunas and niveis_aceitos:
+            # coluna ausente = continua respondendo a quem ja respondia
+            login_responsavel = responsavel_atual
 
         if login_responsavel and not niveis_aceitos:
             registrar_erro(
@@ -423,12 +431,6 @@ def analisar_planilha_usuarios(arquivo, session):
                     "para": SEPARADOR_VINCULO_PLANILHA.join(depois) or "—",
                 })
 
-        responsavel_atual = ""
-        if atual.RESPONSAVEL_ID:
-            for u in existentes.values():
-                if u.id == atual.RESPONSAVEL_ID:
-                    responsavel_atual = u.USUARIO
-                    break
         if (responsavel_atual or "").upper() != (login_responsavel or "").upper():
             mudancas.append({
                 "campo": "Responde a",

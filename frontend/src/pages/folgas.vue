@@ -357,6 +357,16 @@
             />
           </q-card-section>
           <q-card-actions align="right">
+            <q-btn
+              v-if="dialogo.tipo === 'ferias' && dialogo.lancada"
+              flat
+              no-caps
+              color="negative"
+              :label="`Excluir férias de ${data(dialogo.lancada.split('|')[1])}`"
+              :disable="salvando"
+              @click="excluirFerias"
+            />
+            <q-space />
             <q-btn v-close-popup flat no-caps label="Cancelar" />
             <q-btn type="submit" color="primary" no-caps label="Salvar" :loading="salvando" :disable="!podeSalvar" />
           </q-card-actions>
@@ -722,12 +732,15 @@ function abrirSaida(pessoa) {
 function abrirFerias(pessoa) {
   // quem já tem a saída marcada para a frente: o diálogo traz essa data e a nova substitui a antiga
   const f = pessoa?.ferias
-  const marcada = f && f.situacao === 'programada' && f.inicio > dados.value.hoje
+  // (inclusive a marcada para depois do prazo, que não aparece como "programada")
+  const marcada = Boolean(f?.inicio) && f.inicio > dados.value.hoje
   abrir('ferias', {
     chapas: pessoa ? [pessoa.chapa] : [],
     inicio: marcada ? f.inicio : '',
     volta: marcada ? f.volta : '',
-    substitui: marcada ? `${pessoa.chapa}|${f.inicio}|FER` : ''
+    substitui: marcada ? `${pessoa.chapa}|${f.inicio}|FER` : '',
+    // as que podem ser excluídas: a próxima ou a que está em curso
+    lancada: f?.inicio ? `${pessoa.chapa}|${f.inicio}|FER` : ''
   })
 }
 function abrirLimite(pessoa) {
@@ -785,6 +798,20 @@ async function gravarDoDialogo() {
     selecionadas.value = []
     await atualizarDepoisDeGravar()
   }
+}
+
+function excluirFerias() {
+  const id = dialogo.lancada
+  $q.dialog({
+    title: 'Excluir férias',
+    message: `As férias marcadas para ${data(id.split('|')[1])} deixam de existir. Excluir?`,
+    cancel: true
+  }).onOk(async () => {
+    if (await gravar('/api/cadastros', { acao: 'excluir_ausencia', id })) {
+      dialogo.aberto = false
+      await atualizarDepoisDeGravar()
+    }
+  })
 }
 
 function tirar(pessoa) {

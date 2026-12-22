@@ -1,16 +1,16 @@
 """Ponto bruto (arquivo AFD do relógio, Portaria 671) para as Horas Extras.
 
-Só funções puras: ler o arquivo, agrupar as marcações em turnos e montar a linha do dia
+A leitura do arquivo é no navegador (frontend/src/utils/he/afd.js); aqui, só funções
+puras: agrupar as marcações em turnos e montar a linha do dia
 no mesmo formato da planilha de batidas (he_regras.normalizar_batida). O dia de um
 turno é o do início dele, mesmo que a saída passe da meia-noite.
 
 O bruto entra em he_batidas como 'bruto' (provisório) só onde ainda não há o tratado;
 quando o tratado do dia chega, ele substitui e a diferença fica em he_ajustes."""
 
-import re
-from datetime import datetime, timedelta
+from datetime import timedelta
 
-import he_regras as regras
+from he import he_regras as regras
 
 # Medidos contra o ponto tratado de 16/11 a 15/12/2026: acertam o mesmo dia em cerca de três
 # quartos dos dias (as demais diferenças são ajustes feitos no tratado).
@@ -30,61 +30,6 @@ ABRE_NOVO_APOS = timedelta(hours=10)
 ABRE_NOVO_SE_PAR_EM = timedelta(hours=8)
 # marcação com hora muito depois da gravação não existe: data errada do relógio ou lançamento manual
 FOLGA_FUTURO = timedelta(hours=12)
-
-_ISO = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[-+]\d{4}$")
-
-
-def _quando(texto):
-    """Data e hora local gravadas no arquivo (o fuso do relógio é ignorado), ou None."""
-    texto = texto.strip()
-    if not _ISO.match(texto):
-        return None
-    try:
-        return datetime.fromisoformat(texto[:19])
-    except ValueError:
-        return None
-
-
-def _cpf(campo):
-    """O campo tem 12 posições (zero à esquerda); o CPF são os 11 últimos dígitos."""
-    campo = campo.strip()
-    return campo[-11:] if campo.isdigit() and len(campo) >= 11 else None
-
-
-def ler_afd(conteudo):
-    """O arquivo AFD inteiro (texto): {periodo, funcionarios {cpf: nome}, marcacoes [...]}.
-
-    Registro tipo 5 = empregado (NSR 9, tipo 1, data 24, operação 1, CPF 12, nome 52);
-    tipo 7 = marcação REP-P (NSR 9, tipo 1, gravação 24, CPF 12, marcação 24, coletor 2, online 1).
-    Linhas que não seguem o desenho são contadas em 'invalidas', sem derrubar a leitura."""
-    funcionarios, marcacoes, invalidas = {}, [], 0
-    periodo = (None, None)
-    for linha in conteudo.splitlines():
-        if len(linha) < 10 or not linha[:9].isdigit():
-            continue
-        tipo = linha[9]
-        if tipo == "1" and len(linha) >= 250:
-            # o cabeçalho traz o período pedido na exportação
-            achados = re.findall(r"\d{4}-\d{2}-\d{2}", linha)
-            if len(achados) >= 2:
-                periodo = (achados[0], achados[1])
-        elif tipo == "5":
-            cpf = _cpf(linha[35:47])
-            if cpf and linha[34] in "IAE":
-                funcionarios[cpf] = " ".join(linha[47:99].split())
-        elif tipo == "7":
-            cpf = _cpf(linha[34:46])
-            gravada, marcada = _quando(linha[10:34]), _quando(linha[46:70])
-            if not cpf or not gravada or not marcada:
-                invalidas += 1
-                continue
-            marcacoes.append({
-                "n": int(linha[:9]), "cpf": cpf, "m": marcada.isoformat(timespec="minutes"),
-                "g": gravada.isoformat(timespec="minutes"),
-                "c": linha[70:72].strip(), "o": linha[72:73] == "1",
-            })
-    return {"periodo": periodo, "funcionarios": funcionarios, "marcacoes": marcacoes, "invalidas": invalidas}
-
 
 def marcacao_valida(marcada, gravada):
     """False para marcação com data/hora depois da gravação (não pode ter acontecido)."""

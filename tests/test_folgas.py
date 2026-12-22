@@ -11,10 +11,10 @@ from sqlalchemy.orm import sessionmaker
 
 import app as modulo_app
 import auth
-import cadastros
-import folgas
-import jornada_he
-from database.models import Colaborador, MembroEquipe, Usuario, VinculoUsuario
+from jornada import cadastros
+from ferias import folgas
+from jornada import jornada_he
+from database.models import Colaborador, Usuario, VinculoUsuario
 from tests.test_regras_acesso_jornada import (  # noqa: F401
     ADMIN,
     SEM_VINCULO,
@@ -367,3 +367,23 @@ def test_reprogramar_ferias_troca_a_marcacao_em_vez_de_somar(base):
     # sem 'substitui' continua somando (outro período)
     assert cadastrar(SUP_BACABAL, "ausencia", chapa="0010", tipo="FER", inicio="2028-09-04", fim="2028-10-03").status_code == 200
     assert len([a for a in cliente(SUP_BACABAL).get("/api/cadastros").get_json()["ausencias"] if a["chapa"] == "0010"]) == 2
+
+
+def test_reimportar_ferias_com_a_data_trocada_nao_deixa_duas(base):
+    gravadas = {
+        "1001|2027-04-05|FER": {"chapa": "1001", "tipo": "FER", "inicio": "2027-04-05", "fim": "2027-05-04"},
+        "1001|2027-09-06|FER": {"chapa": "1001", "tipo": "FER", "inicio": "2027-09-06", "fim": "2027-09-20"},
+        "1002|2027-04-05|FER": {"chapa": "1002", "tipo": "FER", "inicio": "2027-04-05", "fim": "2027-05-04"},
+    }
+    assert folgas.ferias_trocadas(gravadas, [("1001", "2027-04-12", "2027-05-11")]) == ["1001|2027-04-05|FER"]
+    assert folgas.ferias_trocadas(gravadas, [("1001", "2027-04-05", "2027-05-04")]) == []
+
+
+@pytest.mark.parametrize("corpo", [{"colunas": 1, "linhas": 2}, {"colunas": ["A"], "linhas": "x"}])
+def test_excel_com_corpo_malformado_e_recusado(base, corpo):
+    assert cliente(ADMIN).post("/api/folgas/excel", json=corpo).status_code == 400
+
+
+def test_excel_mantem_numero_negativo_como_numero(base):
+    r = cliente(ADMIN).post("/api/folgas/excel", json={"colunas": ["DIAS"], "linhas": [[-5]]})
+    assert load_workbook(BytesIO(r.data)).active["A2"].value == -5

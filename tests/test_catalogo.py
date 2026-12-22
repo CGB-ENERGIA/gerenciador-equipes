@@ -3,7 +3,7 @@
 import re
 from pathlib import Path
 
-import catalogo
+from jornada import catalogo
 
 MOTOR = (Path(__file__).parent.parent / "frontend/src/utils/jornada/motor.js").read_text(encoding="utf-8")
 

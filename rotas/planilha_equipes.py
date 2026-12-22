@@ -7,7 +7,7 @@ from flask import jsonify, request, send_file
 from sqlalchemy.orm import joinedload
 
 import auth
-import planilhas_estilo
+from nucleo import planilhas_estilo
 from auth import exige_permissao
 from database.database import SessionLocal
 from database.models import ComposicaoEquipe, Equipe
@@ -333,6 +333,13 @@ def analisar_planilha_equipes(arquivo, session, da_tela=False):
         mantidas = [l for l in linhas if l["acao"] != "excluir"]
 
         # --- exclusoes: apagam as vagas daquela disciplina ---
+        tipos_excluidos = {l["tipo"] for l in exclusoes}
+        # o que sobra na equipe depois de TODAS as exclusoes da planilha. A vaga
+        # EXTRA nunca sai por aqui, entao ela tambem segura a equipe.
+        sobra_vaga = bool(equipe) and any(
+            eh_extra(c) or tipo_equipe_da_vaga(c) not in tipos_excluidos
+            for c in equipe.composicoes
+        )
         for l in exclusoes:
             if not equipe:
                 registrar_erro(l["numero"], l["rotulo"], "Equipe não encontrada.")
@@ -352,17 +359,13 @@ def analisar_planilha_equipes(arquivo, session, da_tela=False):
                     "Remova antes de excluir."
                 )
                 continue
-            restantes = [
-                c for c in equipe.composicoes
-                if tipo_equipe_da_vaga(c) != l["tipo"]
-            ]
             plano["excluir"].append({
                 "linha": l["numero"],
                 "equipe": l["rotulo"],
                 "equipe_id": equipe.id,
                 "tipo": l["tipo"],
                 "vagas": len(alvo),
-                "apaga_equipe": not restantes and not mantidas,
+                "apaga_equipe": not sobra_vaga and not mantidas,
             })
 
         if not mantidas:
@@ -414,7 +417,6 @@ def analisar_planilha_equipes(arquivo, session, da_tela=False):
         # disciplinas que sumiram do arquivo viram alvo 0: e assim que trocar o
         # TIPO EQUIPE de uma equipe reclassifica, em vez de duplicar as vagas.
         tipos_no_arquivo = {l["tipo"] for l in mantidas}
-        tipos_excluidos = {l["tipo"] for l in exclusoes}
         for (tipo_atual, funcao) in atual:
             if tipo_atual in tipos_no_arquivo or tipo_atual in tipos_excluidos:
                 continue

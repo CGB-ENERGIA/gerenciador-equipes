@@ -1,12 +1,11 @@
-"""Horas Extras: as rotas que horas-extras.html (vinda da Gestão) já chama, com
-os mesmos parâmetros e respostas.
+"""Horas Extras: as rotas da tela Horas Extras (veio da Gestão
+Administrativa, com os mesmos parâmetros e respostas).
 
     /api/he-analise   totais e detalhe dia a dia (quem vê HE, no escopo)
     /api/he-dados     leituras do módulo (idem)
-    /api/he-base      vínculo de cada pessoa, que vem do Gerenciador (só leitura)
     /api/he-carga     cargas de planilha em lotes (gerenciar)
 
-Ler respeita o escopo da conta (jornada_escopo.py). Gravar é trabalho de quem
+Ler respeita o escopo da conta (jornada/jornada_escopo.py). Gravar é trabalho de quem
 tem gerenciar_horas_extras, que vale para a base toda.
 """
 
@@ -17,12 +16,12 @@ from datetime import date, timedelta
 from flask import Blueprint, request
 
 import auth
-import he_bruto as bruto
-import he_regras as regras
-import jornada_escopo as escopos
-import jornada_he as nucleo
-import sql_horas as SQL
-import vinculo
+from he import he_bruto as bruto
+from he import he_regras as regras
+from jornada import jornada_escopo as escopos
+from jornada import jornada_he as nucleo
+from he import sql_horas as SQL
+from he import vinculo
 from database.database import SessionLocal
 from nucleo.gerentes import gerentes_por_chapa
 
@@ -76,13 +75,16 @@ def _previsto_da_jornada(session, de, ate, chapas):
     [{c: chapa sem zeros, d: dia, s0..s3: previsto, hb: horas da jornada}] (folga = zeros).
     Vale a partir de escala_prevista.INICIO_PREVISTO_ESCALA; antes disso o previsto é o da planilha de batidas.
     Só entra quem tem escala montada e só os dias já lançados: os demais ficam com o da planilha."""
-    import escala_prevista
-    import ponto_diario  # tardio: ponto_diario importa este módulo
+    from jornada import escala_prevista
+    from ponto import ponto_diario  # tardio: ponto_diario importa este módulo
 
     faixa = consulta(session, "select min(data) as de, max(data) as ate from he_batidas")[0]
-    inicio = max(date.fromisoformat(str(de)[:10]) if de else faixa["de"], escala_prevista.INICIO_PREVISTO_ESCALA)
+    primeiro = date.fromisoformat(str(de)[:10]) if de else faixa["de"]
     fim = date.fromisoformat(str(ate)[:10]) if ate else faixa["ate"]
-    if not inicio or not fim or fim < inicio:
+    if not primeiro or not fim:  # nenhuma batida carregada
+        return "[]"
+    inicio = max(primeiro, escala_prevista.INICIO_PREVISTO_ESCALA)
+    if fim < inicio:
         return "[]"
     if chapas is None:
         chapas = [r["chapa"] for r in consulta(session, "select distinct chapa from he_batidas where data between $1::date and $2::date", [inicio, fim])]
@@ -316,41 +318,6 @@ SQL_CADASTRO = """
               else c.teq end as teq,
          c.tf, c.manual
     from he_cadastro c left join he_base b on b.chapa = c.chapa"""
-
-
-def _sem_motivo(linha):
-    """Quem não vê o motivo de afastamento no Gerenciador também não vê aqui."""
-    limpa = {k: (None if k in regras.SENSIVEIS else v) for k, v in linha.items()}
-    if "bruto" in limpa:
-        limpa["bruto"] = {}
-    return limpa
-
-
-@bp.route("/api/he-base", methods=["GET"])
-@auth.exige_permissao(auth.VER_HORAS_EXTRAS)
-def base_ler():
-    usuario = auth.usuario_logado()
-    chapa = request.args.get("chapa")
-    mostrar = (lambda x: x) if auth.pode_ver_motivo_fora_de_operacao(usuario) else _sem_motivo
-
-    def executar(session):
-        escopo = _escopo(session)
-        if chapa:
-            if not escopos.no_escopo(escopo, chapa):
-                return erro(f"{nucleo.FORA_DO_ESCOPO}.", 403)
-            linhas = consulta(session, "select *, to_char(admissao, 'YYYY-MM-DD') as admissao from he_base where chapa = $1", [chapa])
-            return responder({"linha": mostrar(linhas[0])}) if linhas else erro("Chapa não encontrada.", 404)
-        linhas = consulta(session, """select chapa, grupo, nome, funcao, tipo_funcao, secao, situacao, to_char(admissao, 'YYYY-MM-DD') as admissao, rateio, grpccusto, tipo_ccusto,
-            observacao, afastado, desligamento, base, equipe, tipo_equipe, funcao_vaga, vaga, setor, supervisor, coordenador, subsetor, funcao_setor,
-            chapa_responsavel, responsavel, chapa_chefe, chefe_imediato, alocado_por, alocado_em, fora_operacao, justificativa, justificado_por, data_justificativa, manual
-          from he_base order by nome""")
-        ultima = consulta(session, "select arquivo, usuario_nome as usuario, concluida_em as quando, linhas from he_cargas where tipo = 'cadastro' and concluida_em is not null order by id desc limit 1")
-        return responder({
-            "linhas": [mostrar(x) for x in linhas if escopos.no_escopo(escopo, x["chapa"])],
-            "ultima": ultima[0] if ultima else None,
-        })
-
-    return _lendo(executar)
 
 
 # ------------------------------------------------------------

@@ -1,4 +1,4 @@
-"""Controle de Jornada: as rotas que a tela jornada.html (vinda da Gestão
+"""Controle de Jornada: as rotas que a tela da Jornada (vinda da Gestão
 Administrativa) já chama, com os mesmos parâmetros e respostas.
 
     GET  /api/eu       quem está logado, no formato da Gestão
@@ -6,7 +6,7 @@ Administrativa) já chama, com os mesmos parâmetros e respostas.
     POST /api/jornada  {op: set|update|delete|setmany, col, id, data | docs}
 
 As regras da escala rodam na própria tela; aqui é o armazém de documentos
-(tabela jornada_docs), as permissões, o escopo (jornada_escopo.py) e o
+(tabela jornada_docs), as permissões, o escopo (jornada/jornada_escopo.py) e o
 histórico (jornada_auditoria). O SQL é o mesmo da Gestão (api/jornada.js).
 """
 
@@ -20,8 +20,8 @@ from flask import Blueprint, Response, request
 from sqlalchemy import text
 
 import auth
-import jornada_escopo as escopos
-import vinculo
+from jornada import jornada_escopo as escopos
+from he import vinculo
 from database.database import SessionLocal
 from nucleo.gerentes import gerentes_por_chapa
 
@@ -334,7 +334,7 @@ def ler():
 
         col = args.get("col", "")
         if col in ("fer", "aus"):  # vêm do cadastro único, não da jornada_docs
-            import cadastros  # tardio: cadastros usa este módulo
+            from jornada import cadastros  # tardio: cadastros usa este módulo
 
             doc = cadastros.para_a_jornada(session, usuario, col)
             return responder({"v": doc["v"]} if args.get("ver") else doc)

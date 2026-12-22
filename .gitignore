@@ -9,9 +9,6 @@ __pycache__/
 # Configurações locais do VS Code
 .vscode/
 
-# Cache local do PowerShell
-Microsoft/
-
 # Bancos de dados locais
 *.db
 *.sqlite
@@ -45,3 +42,11 @@ conferencia-alocacoes.json
 docs/notas/
 docs/design-padrao-cgb/
 dados/
+
+# ferramentas do assistente e servidores com dados reais: só no computador
+.agents/
+.claude/
+skills-lock.json
+scripts/servidor_dados_reais.py
+scripts/servidor_dados_reais_metas.py
+scripts/servidor_local_pg.py

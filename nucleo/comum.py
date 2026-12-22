@@ -163,6 +163,16 @@ def base_da_secao(secao):
 # API - SESSÃO
 # ============================================================
 
+def id_da_vaga(valor):
+    """Id de vaga vindo da tela, como inteiro. Vazio, texto ou numero fora do
+    que o banco guarda viram None (a rota responde "Vaga não informada.")."""
+    try:
+        numero = int(valor)
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return numero if 0 < numero <= 2_147_483_647 else None
+
+
 def corpo_json():
     """Corpo da requisicao como dicionario, ou None.
 

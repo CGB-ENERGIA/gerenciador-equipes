@@ -21,12 +21,12 @@ from datetime import date, timedelta
 
 from flask import Blueprint, jsonify, request
 
-import jornada_escopo as escopos
-import jornada_he as nucleo
-import ponto_diario
-import ponto_regras as regras
+from jornada import jornada_escopo as escopos
+from jornada import jornada_he as nucleo
+from ponto import ponto_diario
+from ponto import ponto_regras as regras
 from database.database import SessionLocal
-from folgas import _dia, ler_colecao, roster
+from ferias.folgas import _dia, ler_colecao, roster
 
 bp = Blueprint("integracao_ponto", __name__)
 

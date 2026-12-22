@@ -3008,12 +3008,6 @@ watch(
   }
 }
 
-.tabela-equipe :deep(.q-table th),
-.tabela-equipe :deep(.q-table td) {
-  padding: 3px 5px;
-  line-height: 1.10;
-}
-
 .detalhes-disponiveis {
   width: 95vw;
   max-width: 1200px;

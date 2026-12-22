@@ -2,8 +2,8 @@
 
 from datetime import date, timedelta
 
-import escala_prevista as escala
-import ponto_regras as regras
+from jornada import escala_prevista as escala
+from ponto import ponto_regras as regras
 
 CICLOS = escala.ciclos_da_escala([])
 SEG = date(2026, 12, 14)  # âncora dos ciclos: uma segunda-feira

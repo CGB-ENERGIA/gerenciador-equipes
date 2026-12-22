@@ -1,4 +1,4 @@
-// Leitura do arquivo AFD do relógio de ponto (Portaria 671). Espelha he_bruto.ler_afd do servidor.
+// Leitura do arquivo AFD do relógio de ponto (Portaria 671).
 // Tipo 5 = empregado (NSR 9, tipo 1, data 24, operação 1, CPF 12, nome 52);
 // tipo 7 = marcação REP-P (NSR 9, tipo 1, gravação 24, CPF 12, marcação 24, coletor 2, online 1).
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[-+]\d{4}$/

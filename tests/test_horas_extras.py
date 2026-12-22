@@ -9,9 +9,9 @@ import pytest
 
 import app as modulo_app
 
-import he_regras as regras
-import horas_extras
-import jornada_he
+from he import he_regras as regras
+from he import horas_extras
+from jornada import jornada_he
 from tests.test_regras_acesso_jornada import ADMIN, SUP_BACABAL, sessao  # noqa: F401
 from tests.test_rotas_jornada import banco, cliente  # noqa: F401
 
@@ -143,3 +143,8 @@ def test_meta_invalida_e_recusada(consultas, corpo):
     feitas, _ = consultas
     assert cliente(ADMIN).post("/api/he-metas", json=corpo).status_code == 400
     assert feitas == []
+
+
+def test_previsto_da_jornada_sem_nenhuma_batida_carregada(monkeypatch):
+    monkeypatch.setattr(horas_extras, "consulta", lambda *a: [{"de": None, "ate": None}])
+    assert horas_extras._previsto_da_jornada(None, None, None, None) == "[]"

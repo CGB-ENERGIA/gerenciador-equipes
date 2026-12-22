@@ -2,8 +2,8 @@
 
 from datetime import date, timedelta
 
-import ponto_diario
-import ponto_regras as regras
+from ponto import ponto_diario
+from ponto import ponto_regras as regras
 
 H = lambda h, m=0: h * 60 + m  # noqa: E731
 INICIO = date(2026, 12, 1)
@@ -137,7 +137,7 @@ def test_sugestao_usa_o_previsto_do_dia_seguinte():
 
 
 def test_cenarios_simulados_batem_com_o_esperado():
-    import ponto_simulado as sim
+    from ponto import ponto_simulado as sim
 
     ate = sim.ultimo_dia_util(date(2026, 12, 15))
     for nome, (_, construir, esperado, sugerido, na_escala) in sim.CENARIOS.items():
@@ -154,7 +154,7 @@ def test_cenarios_simulados_batem_com_o_esperado():
 
 
 def test_simulacao_so_liga_no_servidor_de_teste(monkeypatch):
-    import ponto_simulado as sim
+    from ponto import ponto_simulado as sim
 
     monkeypatch.delenv("PONTO_SIMULADO", raising=False)
     assert sim.ativo() is False

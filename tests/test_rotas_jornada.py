@@ -8,7 +8,7 @@ from sqlalchemy.orm import sessionmaker
 
 import app as modulo_app
 import auth
-import jornada_he
+from jornada import jornada_he
 from database.models import Usuario
 from tests.test_regras_acesso_jornada import (  # noqa: F401
     ADMIN,
@@ -177,7 +177,7 @@ def test_posicoes_automaticas_de_fora_nao_derrubam_o_lote(banco):
 # ---- leitura das batidas do mês (uma consulta, filtro por faixa de data) ----
 
 def _batidas_com(monkeypatch, linhas, escopo=None):
-    import jornada_he
+    from jornada import jornada_he
     chamadas = []
 
     def falsa(session, sql, **parametros):
@@ -220,7 +220,7 @@ def test_batidas_mes_respeita_o_escopo(monkeypatch):
 
 
 def test_batidas_mes_inexistente_vem_vazio(monkeypatch):
-    import jornada_he
+    from jornada import jornada_he
     assert jornada_he._limites_do_mes("2026-13") is None
     assert jornada_he._limites_do_mes("2026-01") == (__import__("datetime").date(2026, 1, 1), __import__("datetime").date(2026, 2, 1))
 

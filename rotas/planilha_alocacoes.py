@@ -12,7 +12,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import joinedload
 
 import auth
-import planilhas_estilo
+from nucleo import planilhas_estilo
 from auth import exige_permissao
 from database.database import SessionLocal
 from database.models import Colaborador, ComposicaoEquipe, Equipe, MembroEquipe, Rateio

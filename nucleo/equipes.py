@@ -54,9 +54,6 @@ tipo_equipe_da_vaga = auth.tipo_equipe_da_vaga
 # Origem de uma vaga (ComposicaoEquipe.ORIGEM). PADRAO/None e a maioria das
 # vagas, geridas pela planilha de equipes. EXTRA e o Folguista Extra: uma
 # vaga criada a parte, que nao entra na contagem de vagas padrao da equipe.
-ORIGEM_PADRAO = "PADRAO"
-
-
 ORIGEM_EXTRA = "EXTRA"
 
 

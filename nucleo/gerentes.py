@@ -20,7 +20,7 @@ from database.models import (
 def gerentes_por_chapa(session):
     """{chapa: NOME DO GERENTE}. Quem não tem gerente fica de fora."""
     # import tardio: indiretos e nucleo importam módulos que passam por este
-    from indiretos import SETOR_GERENCIA, bases_da_coluna, topo_do_setor
+    from rotas.indiretos import SETOR_GERENCIA, bases_da_coluna, topo_do_setor
     from nucleo.equipes import gerente_da_vaga, mapa_hierarquia_usuarios
 
     hierarquia = mapa_hierarquia_usuarios(session)

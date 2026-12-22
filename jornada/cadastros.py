@@ -15,11 +15,11 @@ import json
 from flask import Blueprint, request
 
 import auth
-import catalogo
-import folgas
-import he_regras as regras
-import jornada_escopo as escopos
-import jornada_he as nucleo
+from jornada import catalogo
+from ferias import folgas
+from he import he_regras as regras
+from jornada import jornada_escopo as escopos
+from jornada import jornada_he as nucleo
 from database.database import SessionLocal
 
 bp = Blueprint("cadastros", __name__)

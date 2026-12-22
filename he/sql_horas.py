@@ -2,7 +2,7 @@
 (api/he-analise.js, he-carga.js, _lib/he-base-lib.js e _lib/jornada-saidas.js).
 Parâmetros no formato do Postgres ($1, $2...), ver jornada_he.consulta_posicional.
 A exceção é SQL_RESUMO: semana e dia da semana saem por pessoa, e o recorte dos
-filtros é feito no navegador (recorte(), em horas-extras.html).
+filtros é feito no navegador (recorte(), em frontend/src/utils/he/analise.js).
 """
 
 SQL_RESUMO = r"""

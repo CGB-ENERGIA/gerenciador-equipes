@@ -11,8 +11,8 @@ import unicodedata
 
 from sqlalchemy import text
 
-import he_regras as regras
-import jornada_escopo as escopos
+from he import he_regras as regras
+from jornada import jornada_escopo as escopos
 
 # os ciclos que o motor da Jornada traz; os demais vêm da coleção 'cic'
 CICLOS_PADRAO = ("12x36", "5x2-SD", "DS-SEG", "SS-ROD", "SS-QZ", "PL16-4x2", "PL16-6S", "PL8-2x1", "PL8-4x2")

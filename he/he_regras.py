@@ -279,12 +279,6 @@ VINCULO = (
     "grupo", "base", "equipe", "tipo_equipe", "funcao_vaga", "vaga", "setor", "supervisor", "coordenador",
     "subsetor", "funcao_setor", "chapa_responsavel", "responsavel", "chapa_chefe", "chefe_imediato",
 )
-EDITAVEIS = (
-    "base", "equipe", "tipo_equipe", "funcao_vaga", "vaga", "setor", "supervisor", "coordenador", "subsetor",
-    "funcao_setor", "responsavel",
-)
-# o motivo de estar fora de operação: nunca vem na sincronização
-SENSIVEIS = ("afastado", "desligamento", "justificativa", "justificado_por", "data_justificativa", "observacao")
 CAMPOS_COMPARA = ("grupo", "admissao") + TEXTOS
 
 

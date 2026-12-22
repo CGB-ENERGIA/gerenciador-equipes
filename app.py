@@ -16,15 +16,15 @@ from web import app
 import database.responsaveis_vaga  # noqa: E402,F401
 
 # rotas da página Indiretos (alocação nominal do pessoal indireto)
-from indiretos import bp as bp_indiretos  # noqa: E402
+from rotas.indiretos import bp as bp_indiretos  # noqa: E402
 
 app.register_blueprint(bp_indiretos)
 
 # integração de leitura com outros sistemas (chave própria, sem login de usuário)
-from integracao import bp as bp_integracao  # noqa: E402
+from integracoes.integracao import bp as bp_integracao  # noqa: E402
 
 app.register_blueprint(bp_integracao)
-from integracao_ponto import bp as bp_integracao_ponto  # noqa: E402
+from integracoes.integracao_ponto import bp as bp_integracao_ponto  # noqa: E402
 app.register_blueprint(bp_integracao_ponto)
 
 # cada import registra as rotas daquele assunto
@@ -46,11 +46,11 @@ from rotas.colaboradores import validar_cadastro_colaborador, validar_edicao_mas
 from rotas.planilha_equipes import analisar_planilha_equipes  # noqa: E402,F401
 
 # Controle de Jornada (rotas que a tela da Jornada chama)
-from jornada_he import bp as bp_jornada_he  # noqa: E402
-from horas_extras import bp as bp_horas_extras  # noqa: E402
-from folgas import bp as bp_folgas  # noqa: E402
-from ponto_diario import bp as bp_ponto_diario  # noqa: E402
-from cadastros import bp as bp_cadastros  # noqa: E402
+from jornada.jornada_he import bp as bp_jornada_he  # noqa: E402
+from he.horas_extras import bp as bp_horas_extras  # noqa: E402
+from ferias.folgas import bp as bp_folgas  # noqa: E402
+from ponto.ponto_diario import bp as bp_ponto_diario  # noqa: E402
+from jornada.cadastros import bp as bp_cadastros  # noqa: E402
 
 app.register_blueprint(bp_jornada_he)
 app.register_blueprint(bp_horas_extras)

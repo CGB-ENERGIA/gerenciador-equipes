@@ -10,7 +10,7 @@ from sqlalchemy.exc import IntegrityError
 import auth
 from database.database import SessionLocal
 from database.models import TentativaLogin, Usuario
-from indiretos import setores_de_indiretos
+from rotas.indiretos import setores_de_indiretos
 from nucleo.comum import corpo_json
 from nucleo.equipes import SETORES_NEGOCIO
 from web import app
@@ -28,9 +28,9 @@ ROTAS_LIVRES = {
     "obter_sessao",
     "status",
     "solicitar_cadastro",
-    # se autentica sozinha, pela chave da integracao (ver integracao.py)
+    # se autentica sozinha, pela chave da integracao (ver integracoes/integracao.py)
     "integracao.base_resumo",
-    # idem, pela chave propria do Pegasus (ver integracao_ponto.py)
+    # idem, pela chave propria do Pegasus (ver integracoes/integracao_ponto.py)
     "integracao_ponto.ponto_equipe",
 }
 

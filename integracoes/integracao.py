@@ -42,7 +42,6 @@ MARCA_FORA_DE_OPERACAO = "FORA DE OPERAÇÃO"
 # nome de cada aba da base-resumo, usado na cópia das colunas originais ("bruto")
 ABA_ALOCADOS = "Pessoas alocadas"
 ABA_INDIRETOS = "Indiretos"
-ABA_NAO_ALOCADOS = "Pessoas não alocadas"
 ABA_COLABORADORES = "Colaboradores"
 
 
@@ -76,7 +75,7 @@ def montar_linhas(session):
     Indireto, depois Não alocado (direto sem vaga) e, por fim, Sem vínculo.
     """
     # import tardio: nucleo importa módulos que passam por este
-    from indiretos import subsetor_efetivo, topo_do_setor
+    from rotas.indiretos import subsetor_efetivo, topo_do_setor
     from nucleo.comum import base_da_secao
     from nucleo.equipes import eh_extra, tipo_equipe_da_vaga
 

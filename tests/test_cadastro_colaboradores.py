@@ -175,3 +175,10 @@ def test_tela_com_grpccusto_sem_zero_grava_2_170():
 
     assert erro is None
     assert rateios == [("2.170.05", "2.170")]
+
+
+@pytest.mark.parametrize("valor, esperado", [("32/13/2024", "ADMISSÃO"), ("", None), (None, None)])
+def test_planilha_com_admissao_escrita_errada_e_erro(valor, esperado):
+    dados, erro = normalizar_linha_colaborador({
+        "CHAPA": "1", "NOME": "ANA", "TIPO_FUNÇÃO": "DIRETO", "ADMISSÃO": valor, "RATEIO_FUNCIONARIO": None})
+    assert (esperado in erro) if esperado else (erro is None and dados["ADMISSÃO"] is None)

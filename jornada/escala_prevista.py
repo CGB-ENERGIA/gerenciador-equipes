@@ -1,9 +1,9 @@
 """O que a Escala do mês prevê para cada pessoa em cada dia.
 
-É o motor da tela Controle de Jornada (jornada.html: slot, base, horDia, hor,
+É o motor da tela Controle de Jornada (frontend/src/utils/jornada/motor.js: slot, base, horDia, hor,
 turnoH) escrito em Python, para o Ponto Diário ler o previsto da própria
 Escala, e não do arquivo de ponto. Só funções puras: quem lê o banco é
-ponto_diario.py. Se a regra mudar na Escala, muda aqui também; os testes
+ponto/ponto_diario.py. Se a regra mudar na Escala, muda aqui também; os testes
 (tests/test_escala_prevista.py) trazem os mesmos casos da tela.
 
     emp   documento emps/<chapa>: ciclo, off, h1..h4, tA, tB, hsx, saida, base

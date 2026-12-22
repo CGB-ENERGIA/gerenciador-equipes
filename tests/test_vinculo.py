@@ -1,7 +1,7 @@
 """O vínculo da Jornada e das HE sai do Gerenciador: o que muda na he_base."""
 
-import he_regras as regras
-import vinculo
+from he import he_regras as regras
+from he import vinculo
 
 
 def linha(chapa, grupo="Alocado", equipe="E1", **extra):

@@ -7,7 +7,7 @@ from flask import jsonify, request, send_file
 from sqlalchemy.orm import joinedload
 
 import auth
-import planilhas_estilo
+from nucleo import planilhas_estilo
 from auth import exige_permissao
 from database.database import SessionLocal
 from database.models import (
@@ -18,7 +18,7 @@ from database.models import (
     MembroEquipe,
     Rateio,
 )
-from indiretos import subsetor_efetivo, topo_do_setor
+from rotas.indiretos import subsetor_efetivo, topo_do_setor
 from nucleo.comum import (
     DE_PARA_BASES,
     ORDEM_FUNCOES,
