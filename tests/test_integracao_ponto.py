@@ -187,3 +187,75 @@ def test_falha_no_banco_da_500_sem_detalhes(monkeypatch):
     monkeypatch.setattr(ip, "_ler_do_banco", quebra)
     r = chamar(monkeypatch)
     assert r.status_code == 500 and "segredo" not in r.get_data(as_text=True)
+
+
+# ------------------------------------------------------------ hora extra de cada pessoa
+
+def test_por_pessoa_diz_quanto_cada_um_gerou_em_cada_dia():
+    pessoas = [pessoa("2", nome="BIA SOUZA"), pessoa("1")]
+    linhas = [
+        linha("1", SEG, [H(7), H(12), H(14), H(19)]),
+        linha("2", SEG, [H(7), H(12), H(14), H(17, 40)]),
+    ]
+    saida = ip.por_pessoa(pessoas, linhas, {}, {}, SEG, SEG)
+    assert saida == [
+        {"nome": "ANA SILVA", "funcao": "ELETRICISTA", "dias": [
+            {"data": "2026-12-14", "entrada": "07:00", "saida": "19:00", "vira_a_noite": False, "completo": True,
+             "trabalhado_min": 600, "extra_min": 90}]},
+        {"nome": "BIA SOUZA", "funcao": "ELETRICISTA", "dias": [
+            {"data": "2026-12-14", "entrada": "07:00", "saida": "17:40", "vira_a_noite": False, "completo": True,
+             "trabalhado_min": 520, "extra_min": 0}]},
+    ]
+
+
+def test_por_pessoa_a_saida_da_madrugada_fica_no_dia_em_que_a_jornada_comecou():
+    terca = SEG + timedelta(days=1)
+    linhas = [linha("1", SEG, [H(8), H(12), H(14)]), linha("1", terca, [H(2, 9)])]
+    [ana] = ip.por_pessoa([pessoa("1")], linhas, {}, {}, SEG, terca)
+    assert ana["dias"] == [{"data": "2026-12-14", "entrada": "08:00", "saida": "02:09", "vira_a_noite": True, "completo": True,
+                            "trabalhado_min": 969, "extra_min": 459}]
+
+
+def test_por_pessoa_batida_sem_par_sai_como_incompleta():
+    [ana] = ip.por_pessoa([pessoa("1")], [linha("1", SEG, [H(7), H(12), H(14)])], {}, {}, SEG, SEG)
+    [dia] = ana["dias"]
+    assert dia["completo"] is False and dia["saida"] is None and dia["entrada"] == "07:00"
+
+
+def test_por_pessoa_quem_nao_bateu_aparece_sem_dias():
+    saida = ip.por_pessoa([pessoa("1"), pessoa("2", nome="BIA SOUZA")], [linha("1", SEG, [H(7), H(12), H(14), H(19)])], {}, {}, SEG, SEG)
+    assert [(p["nome"], len(p["dias"])) for p in saida] == [("ANA SILVA", 1), ("BIA SOUZA", 0)]
+
+
+def test_a_soma_das_pessoas_e_o_total_da_equipe():
+    pessoas = [pessoa(str(n), nome=f"P{n}") for n in range(1, 5)]
+    dias = [SEG + timedelta(days=n) for n in range(3)]
+    linhas = [linha(p["chapa"], d, [H(7), H(12), H(14), H(17, 30) + 7 * int(p["chapa"]) * (i + 1)]) for p in pessoas for i, d in enumerate(dias)]
+    totais = ip.calcular(pessoas, linhas, {}, {}, dias[0], dias[-1])
+    cada = ip.por_pessoa(pessoas, linhas, {}, {}, dias[0], dias[-1])
+    for total in totais:
+        assert total["extras_total_min"] == sum(d["extra_min"] for p in cada for d in p["dias"] if d["data"] == total["data"])
+
+
+def chamar_pessoas(monkeypatch, enviada=CHAVE, configurada=CHAVE):
+    if configurada is None:
+        monkeypatch.delenv("INTEGRACAO_TOKEN_PEGASUS", raising=False)
+    else:
+        monkeypatch.setenv("INTEGRACAO_TOKEN_PEGASUS", configurada)
+    return modulo_app.app.test_client().get(
+        "/api/integracao/ponto-pessoas?prefixo=MA-BCB-O006M&de=2026-12-14&ate=2026-12-14", headers={"Authorization": f"Bearer {enviada}"})
+
+
+def test_a_rota_por_pessoa_exige_a_mesma_chave(monkeypatch):
+    assert chamar_pessoas(monkeypatch, configurada=None).status_code == 503
+    assert chamar_pessoas(monkeypatch, enviada="outra").status_code == 401
+
+
+def test_a_rota_por_pessoa_nao_leva_chapa_nem_motivo_de_ausencia(monkeypatch):
+    material = ([pessoa("0123456")], [linha("0123456", SEG, [H(7), H(12), H(14), H(19)])], {}, {"123456": "AFASTADO"}, date(2026, 12, 14), None)
+    monkeypatch.setattr(ip, "_material", lambda session, prefixo, de, ate: material)
+    r = chamar_pessoas(monkeypatch)
+    corpo = r.get_data(as_text=True)
+    assert r.status_code == 200 and r.headers["Cache-Control"] == "no-store"
+    assert "123456" not in corpo and "chapa" not in corpo and "AFASTADO" not in corpo
+    assert r.get_json()["ponto_ate"] == "2026-12-14" and r.get_json()["pessoas"][0]["dias"][0]["extra_min"] == 90
