@@ -1,7 +1,7 @@
 <!-- Alocação em massa por planilha. -->
 <template>
-  <q-dialog v-model="dialogPlanilhaAlocacoes" full-width>
-    <q-card style="width: 1100px; max-width: 96vw">
+  <q-dialog v-model="dialogPlanilhaAlocacoes">
+    <q-card :style="{ width: temDetalhe ? '1100px' : '520px', maxWidth: '94vw' }">
       <q-card-section class="row items-center">
         <div class="text-h6">Alocação em massa por planilha</div>
         <q-space />
@@ -226,6 +226,11 @@ const conflitosConfirmados = ref(new Set())
 
 const conflitosPendentes = computed(() =>
   (planoAlocacoes.value?.alocar || []).filter(item => item.conflito)
+)
+
+// o diálogo só alarga quando a prévia traz tabela para conferir
+const temDetalhe = computed(() =>
+  Boolean(planoAlocacoes.value?.erros?.length || conflitosPendentes.value.length)
 )
 
 // ------------------------------------------------------------
