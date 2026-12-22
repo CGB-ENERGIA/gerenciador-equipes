@@ -1,13 +1,13 @@
 <template>
   <section id="vCarga">
     <div class="card">
-      <h2>Importar planilhas</h2>
+      <h2>Importar arquivos</h2>
       <div
         id="drop"
         :class="{ over: sobre }"
         tabindex="0"
         role="button"
-        aria-label="Selecionar planilhas para importar"
+        aria-label="Selecionar arquivos para importar"
         @click="entrada.click()"
         @keydown.enter.prevent="entrada.click()"
         @keydown.space.prevent="entrada.click()"
@@ -16,10 +16,10 @@
         @dragleave.prevent="sobre = false"
         @drop.prevent="soltou"
       >
-        <b>Clique aqui ou arraste as planilhas (.xlsx)</b><br />
-        <span class="note">Pode selecionar vários arquivos ao mesmo tempo. O sistema reconhece o tipo pela aba: Batidas, Cadastro (Pessoas alocadas, Indiretos, Colaboradores) ou Banco Dinâmica.</span>
+        <b>Clique aqui ou arraste as planilhas (.xlsx) ou o arquivo do relógio (.zip ou .txt)</b><br />
+        <span class="note">Pode selecionar vários arquivos ao mesmo tempo. O sistema reconhece o tipo pela aba: Batidas, Cadastro (Pessoas alocadas, Indiretos, Colaboradores) ou Banco Dinâmica. O arquivo do relógio (AFD) vai para o quadro Ponto bruto, logo abaixo.</span>
       </div>
-      <input ref="entrada" type="file" accept=".xlsx,.xlsm,.xls" multiple class="hidden" @change="escolheu" />
+      <input ref="entrada" type="file" accept=".xlsx,.xlsm,.xls,.zip,.txt,.afd,.aftd" multiple class="hidden" @change="escolheu" />
       <div class="row" style="margin-top: 12px; align-items: center; gap: 8px; flex-wrap: wrap">
         <span class="note">Precisa do formato certo? Baixe o modelo (colunas, exemplo e instruções):</span>
         <button type="button" @click="baixarModelo('batidas')">Modelo de batidas</button>
@@ -27,13 +27,13 @@
       </div>
     </div>
 
-    <div class="card" id="pontoBruto">
+    <div id="pontoBruto" ref="quadroBruto" class="card">
       <h2>Ponto bruto (arquivo do relógio)</h2>
       <div class="note" style="margin-bottom: 8px">
-        Envie o arquivo AFD (.txt) exportado do Genyos. Os dias que ainda não têm o ponto tratado entram como <b>provisórios</b>; quando o tratado do dia chegar pela planilha de batidas, ele substitui o provisório e a diferença fica em "Últimos ajustes". O turno que passa da meia-noite fica no dia em que começou. Reenviar o mesmo arquivo não duplica nada.
+        Envie o arquivo AFD exportado do Genyos: o .zip como foi baixado ou o .txt extraído. Os dias que ainda não têm o ponto tratado entram como <b>provisórios</b>; quando o tratado do dia chegar pela planilha de batidas, ele substitui o provisório e a diferença fica em "Últimos ajustes". O turno que passa da meia-noite fica no dia em que começou. Reenviar o mesmo arquivo não duplica nada.
       </div>
       <div class="row" style="align-items: center; gap: 8px; flex-wrap: wrap">
-        <input ref="entradaBruto" type="file" accept=".txt,.afd,.aftd,.AFD,.AFTD" class="hidden" @change="escolheuBruto" />
+        <input ref="entradaBruto" type="file" accept=".zip,.txt,.afd,.aftd" class="hidden" @change="escolheuBruto" />
         <button type="button" :disabled="brutoOcupado" @click="entradaBruto.click()">Escolher arquivo do relógio</button>
         <button v-if="brutoLido" class="pri" type="button" :disabled="brutoOcupado" @click="importarBruto">Importar e atualizar os dias provisórios</button>
         <span class="note">{{ brutoMsg }}</span>
@@ -234,7 +234,7 @@
 import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
 import { apiHE } from '../../composables/useAnaliseHE'
 import { N, dbr, fmt, quando } from '../../utils/he/formato'
-import { faixaDe, lerAFD } from '../../utils/he/afd'
+import { faixaDe, lerAFD, textoAFD } from '../../utils/he/afd'
 import { mesDe, metaDoMes, pessoasPorCoord } from '../../utils/he/metas'
 import { carregarXLSX, lerWorkbook, montarModelo } from '../../utils/he/planilhas'
 
@@ -272,7 +272,21 @@ const lerArq = f => new Promise((ok, err) => {
   fr.readAsArrayBuffer(f)
 })
 
-async function lerArquivos(files) {
+// O arquivo do relógio solto na área das planilhas vai para o quadro Ponto bruto; o resto segue como planilha
+async function separarAFD(files) {
+  const planilhas = []
+  for (const f of files) {
+    if (/\.(zip|txt|afd|aftd|p7s)$/i.test(f.name)) {
+      quadroBruto.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      await lerBruto(f)
+    } else planilhas.push(f)
+  }
+  return planilhas
+}
+
+async function lerArquivos(escolhidos) {
+  const files = await separarAFD(escolhidos)
+  if (!files.length) return
   UP = { batidas: null, banco: null, premissas: null }
   for (const k of Object.keys(periodos)) delete periodos[k]
   lidos.value = true
@@ -459,6 +473,7 @@ async function carregarCarga() {
 
 // ---- ponto bruto (AFD do relógio)
 const entradaBruto = ref(null)
+const quadroBruto = ref(null)
 const brutoLido = ref(null)
 const brutoFaixa = ref(['', ''])
 const brutoMsg = ref('')
@@ -478,16 +493,20 @@ async function carregarBruto() {
 async function escolheuBruto(ev) {
   const f = ev.target.files[0]
   ev.target.value = ''
-  if (!f) return
+  if (f) await lerBruto(f)
+}
+async function lerBruto(f) {
   brutoResultado.value = null
   brutoMsg.value = 'Lendo o arquivo…'
   brutoOcupado.value = true
   try {
-    const r = lerAFD(await f.text())
-    if (!r.marcacoes.length) throw new Error('nenhuma marcação encontrada. É o arquivo AFD (.txt) do relógio?')
+    const texto = await textoAFD(new Uint8Array(await lerArq(f)), f.name)
+    if (texto === null) throw new Error('este não é o arquivo AFD do relógio. Escolha o .zip ou o .txt exportado do Genyos.')
+    const r = lerAFD(texto)
+    if (!r.marcacoes.length) throw new Error('o arquivo é do relógio, mas não tem nenhuma marcação.')
     brutoLido.value = r
     brutoFaixa.value = faixaDe(r.marcacoes)
-    brutoMsg.value = ''
+    brutoMsg.value = 'Arquivo reconhecido. Agora clique em "Importar e atualizar os dias provisórios".'
   } catch (e) {
     brutoLido.value = null
     brutoMsg.value = 'Não foi possível ler: ' + e.message
