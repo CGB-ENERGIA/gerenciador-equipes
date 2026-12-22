@@ -164,6 +164,10 @@ NIVEIS = {
 # tela de niveis (senao dá pra alguem se trancar fora do proprio sistema).
 NIVEIS_PERMISSOES_FIXAS = {NIVEL_ADMINISTRADOR}
 
+# So o Administrador tem, mesmo que apareca gravada para outro nivel: a aba
+# "Carga da base" das Horas Extras muda a base de todo mundo.
+PERMISSOES_SO_DO_ADMINISTRADOR = {GERENCIAR_HORAS_EXTRAS}
+
 
 # ============================================================
 # VÍNCULOS
@@ -354,7 +358,7 @@ def permissoes_do_nivel(nivel, session=None):
     if session is not None:
         personalizado = _permissoes_customizadas(session, nivel)
         if personalizado is not None:
-            return personalizado
+            return personalizado if nivel in NIVEIS_PERMISSOES_FIXAS else personalizado - PERMISSOES_SO_DO_ADMINISTRADOR
 
     return set(NIVEIS.get(nivel, {}).get("permissoes", ()))
 
@@ -370,7 +374,7 @@ def substituir_permissoes_nivel(session, nivel, permissoes):
     if nivel in NIVEIS_PERMISSOES_FIXAS:
         raise ValueError("As permissões deste nível não podem ser alteradas.")
 
-    validas = {p for p in (permissoes or []) if p in TODAS_PERMISSOES}
+    validas = {p for p in (permissoes or []) if p in TODAS_PERMISSOES} - PERMISSOES_SO_DO_ADMINISTRADOR
     if not validas:
         # sem nenhuma linha gravada o nivel volta ao padrao do codigo: gravar
         # "nada" devolveria as permissoes em vez de tirar

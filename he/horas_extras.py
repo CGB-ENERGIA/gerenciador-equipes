@@ -6,7 +6,7 @@ Administrativa, com os mesmos parâmetros e respostas).
     /api/he-carga     cargas de planilha em lotes (gerenciar)
 
 Ler respeita o escopo da conta (jornada/jornada_escopo.py). Gravar é trabalho de quem
-tem gerenciar_horas_extras, que vale para a base toda.
+tem gerenciar_horas_extras (só o Administrador), que vale para a base toda.
 """
 
 import json

@@ -43,7 +43,7 @@ Os arquivos ficam em `frontend/src/pages/`.
 | Jornada (Escala e Configuração) | `jornada.vue` | `ver_jornada`; gravar pede `editar_escala` ou `configurar_jornada` |
 | Ponto Diário | `ponto-diario.vue` | `ver_jornada` |
 | Folgas e Férias | `folgas.vue` | `ver_jornada` |
-| Horas Extras | `horas-extras.vue` | `ver_horas_extras`; cargas e metas pedem `gerenciar_horas_extras` |
+| Horas Extras | `horas-extras.vue` | `ver_horas_extras`; a aba Carga da base (cargas e metas) é só do Administrador |
 | Colaboradores | `cadastro-colaboradores.vue` | `gerenciar_colaboradores` |
 | Usuários | `usuarios.vue` | `gerenciar_usuarios` |
 

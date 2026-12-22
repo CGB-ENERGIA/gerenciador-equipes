@@ -439,6 +439,19 @@ def test_nivel_sem_nenhuma_permissao_e_recusado(Sessao):
     assert r.status_code == 400
 
 
+def test_carga_da_base_e_so_do_administrador(Sessao):
+    """Nem personalizando o nível, nem com a permissão já gravada no banco."""
+    todas = list(auth.TODAS_PERMISSOES)
+    assert cliente(1).put("/api/niveis/GERENTE/permissoes", json={"permissoes": todas}).status_code == 200
+    s = Sessao()
+    s.add(NivelPermissao(NIVEL="GERENTE", PERMISSAO=auth.GERENCIAR_HORAS_EXTRAS))
+    s.commit()
+    s.close()
+    permissoes = ler(Sessao, lambda s: auth.permissoes_do_nivel("GERENTE", s))
+    assert auth.CONFIGURAR_JORNADA in permissoes and auth.GERENCIAR_HORAS_EXTRAS not in permissoes
+    assert auth.GERENCIAR_HORAS_EXTRAS in ler(Sessao, lambda s: auth.permissoes_do_nivel("ADMINISTRADOR", s))
+
+
 def test_planilha_de_usuarios_sem_a_coluna_responsavel_nao_mexe_nele(Sessao):
     s = Sessao()
     s.get(Usuario, 2).RESPONSAVEL_ID = 4
