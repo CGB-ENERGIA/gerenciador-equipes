@@ -212,3 +212,44 @@ def test_derivar_separa_os_dias_pela_troca(consultas):  # noqa: F811
     linhas = json.loads([p for t, p in feitas if "insert into he_batidas" in t][0][0])
     # o turno da noite que cruza a troca fica na chapa do dia em que começou
     assert {(x["chapa"], x["data"]) for x in linhas} == {("10", "2026-12-14"), ("20", "2026-12-15")}
+
+
+# ---- pessoa nova (só no cadastro) e ligar várias
+
+def test_liga_pelo_cadastro_quem_ainda_nao_tem_ponto():
+    fontes = [{"chapa": "1", "nome": "ANA SOUZA"}, {"chapa": "1", "nome": "Ana  Souza"}, {"chapa": "2", "nome": "RUI LIMA"},
+              {"chapa": "3", "nome": "RUI LIMA"}, {"chapa": "4", "nome": "EVA REIS"}, {"chapa": "5", "nome": "LIA DIAS"}]
+    pendentes = [{"cpf": "a", "nome": "ANA SOUZA"}, {"cpf": "b", "nome": "RUI LIMA"}, {"cpf": "c", "nome": "EVA REIS"},
+                 {"cpf": "d", "nome": "LIA DIAS"}, {"cpf": "e", "nome": "LIA DIAS"}, {"cpf": "f", "nome": None}]
+    # duas chapas, chapa de outro CPF e dois CPFs com o mesmo nome ficam para a pessoa resolver
+    assert bruto.ligar_por_nome(pendentes, fontes, {"4"}) == [{"cpf": "a", "chapa": "1"}]
+
+
+def test_sugestao_diz_quando_veio_do_cadastro():
+    s = bruto.sugerir_chapas([{"cpf": "1", "nome": "ANA MARIA SOUZA LIMA"}],
+                             [{"chapa": "7", "nome": "ANA MARIA SOUZA", "data": "2026-12-21", "cadastro": True}], set())
+    assert s["1"]["chapa"] == "7" and "cadastro" in s["1"]["motivo"]
+
+
+def test_ligar_varios_liga_as_boas_e_explica_as_outras(consultas):  # noqa: F811
+    feitas, respostas = consultas
+    respostas["select cpf, chapa, anteriores, recusadas"] = [{"cpf": "9" * 11, "chapa": "50", "anteriores": []}]
+    respostas["select 1 from he_cadastro"] = [{"x": 1}]
+    par = [("1", "10"), ("2", "20"), ("3", "20"), ("4", "50"), ("5", "")]
+    r = cliente(ADMIN).post("/api/he-bruto", json={
+        "acao": "ligar_varios", "pares": [{"cpf": n * 11, "chapa": c} for n, c in par]})
+    assert r.status_code == 200 and r.get_json()["ligadas"] == 1
+    assert set(r.get_json()["erros"]) == {n * 11 for n in "2345"}
+    assert [p for t, p in feitas if "insert into he_cpf" in t] == [["1" * 11, "10"]]
+    assert cliente(ADMIN).post("/api/he-bruto", json={"acao": "ligar_varios", "pares": []}).status_code == 400
+
+
+def test_batida_solta_some_quando_vira_saida_da_vespera(consultas):  # noqa: F811
+    feitas, respostas = consultas
+    respostas["from he_marcacoes m"] = [
+        {"cpf": "1", "chapa": "10", "marcada_em": dt(m), "gravada_em": dt(m)} for m in ("2026-12-15T19:00", "2026-12-16T05:00")]
+    respostas["origem = 'bruto' and chapa = any"] = [{"chapa": "10", "data": "2026-12-15"}, {"chapa": "10", "data": "2026-12-16"}]
+    respostas["insert into he_batidas"] = [{"novas": 0, "alteradas": 1}]
+    assert cliente(ADMIN).post("/api/he-bruto", json={"acao": "derivar", "de": "2026-12-14", "ate": "2026-12-17"}).status_code == 200
+    [(sql, [apagados])] = [(t, p) for t, p in feitas if "delete from he_batidas" in t]
+    assert json.loads(apagados) == [{"chapa": "10", "data": "2026-12-16"}] and "b.origem = 'bruto'" in sql

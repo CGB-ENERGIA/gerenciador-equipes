@@ -54,21 +54,21 @@
       </div>
       <div v-if="brutoStatus && brutoStatus.total_pendentes" style="margin-top: 10px">
         <b>{{ N(brutoStatus.total_pendentes) }} pessoa(s) do relógio sem chapa.</b>
-        <span class="note"> O sistema liga pelo nome quando ele é único no ponto tratado. Para as demais, confira a sugestão (ou digite outra chapa) e clique em Ligar.</span>
+        <span class="note"> O sistema liga pelo nome quando ele é único no ponto tratado ou em Colaboradores. Para as demais, confira a sugestão (ou digite outra chapa) e ligue uma a uma ou todas de uma vez; quem ficar com a chapa em branco não é ligado.</span>
         <div class="tbl" style="margin-top: 6px; max-height: 280px">
           <table>
             <thead><tr><th>Nome no relógio</th><th>CPF</th><th>Sugestão</th><th>Chapa</th><th /></tr></thead>
             <tbody>
               <tr v-for="x in brutoStatus.pendentes" :key="x.cpf">
                 <td>{{ x.nome }}</td><td>***.{{ x.cpf.slice(3, 6) }}.***-{{ x.cpf.slice(9) }}</td>
-                <td><template v-if="x.sugestao"><b>{{ x.sugestao.chapa }}</b> · {{ x.sugestao.nome }}<br /><span class="note">{{ x.sugestao.motivo }}</span></template><span v-else class="note">nenhum nome parecido no ponto</span></td>
-                <td><input v-model="chapasManuais[x.cpf]" type="text" maxlength="20" style="width: 120px" :aria-label="'Chapa de ' + x.nome" /></td>
-                <td><button type="button" :disabled="!chapasManuais[x.cpf]" @click="ligarCpf(x.cpf)">Ligar</button></td>
+                <td><template v-if="x.sugestao"><b>{{ x.sugestao.chapa }}</b> · {{ x.sugestao.nome }}<br /><span class="note">{{ x.sugestao.motivo }}</span></template><span v-else class="note">nenhum nome parecido no ponto nem em Colaboradores</span></td>
+                <td><input v-model="chapasManuais[x.cpf]" type="text" maxlength="20" style="width: 120px" :aria-label="'Chapa de ' + x.nome" /><div v-if="errosLigar[x.cpf]" class="note bad-txt" style="max-width: 200px">{{ errosLigar[x.cpf] }}</div></td>
+                <td><button type="button" :disabled="brutoOcupado || !chapasManuais[x.cpf]" @click="ligarCpf(x.cpf)">Ligar</button></td>
               </tr>
             </tbody>
           </table>
         </div>
-        <div style="margin-top: 6px"><button type="button" :disabled="brutoOcupado" @click="reaplicarBruto">Atualizar os dias provisórios</button></div>
+        <div class="row" style="margin-top: 6px; gap: 8px"><button class="pri" type="button" :disabled="brutoOcupado || !preenchidas.length" @click="ligarTodas">Ligar todas as preenchidas ({{ N(preenchidas.length) }})</button><button type="button" :disabled="brutoOcupado" @click="reaplicarBruto">Atualizar os dias provisórios</button></div>
       </div>
       <div v-if="brutoStatus && brutoStatus.trocas.length" id="trocasChapa" style="margin-top: 14px">
         <b>{{ N(brutoStatus.trocas.length) }} possível(is) troca(s) de chapa.</b>
@@ -503,12 +503,15 @@ const brutoOcupado = ref(false)
 const brutoResultado = ref(null)
 const brutoStatus = ref(null)
 const chapasManuais = reactive({})
+const errosLigar = ref({})
+const preenchidas = computed(() => (brutoStatus.value?.pendentes || [])
+  .map(x => ({ cpf: x.cpf, chapa: (chapasManuais[x.cpf] || '').trim() })).filter(x => x.chapa))
 
 async function carregarBruto() {
   try {
     brutoStatus.value = await apiHE('/api/he-bruto', 'POST', { acao: 'status' })
     // a sugestão já vem no campo; só liga quando a pessoa clica
-    for (const x of brutoStatus.value.pendentes) if (x.sugestao && !chapasManuais[x.cpf]) chapasManuais[x.cpf] = x.sugestao.chapa
+    for (const x of brutoStatus.value.pendentes) if (x.sugestao && chapasManuais[x.cpf] === undefined) chapasManuais[x.cpf] = x.sugestao.chapa
   } catch (e) {
     brutoStatus.value = null
     brutoMsg.value = 'Ponto bruto indisponível: ' + e.message
@@ -580,6 +583,20 @@ async function ligarCpf(cpf) {
     brutoMsg.value = 'Ligado. Clique em "Atualizar os dias provisórios" para refazer os dias.'
   } catch (e) {
     brutoMsg.value = e.message
+  }
+}
+async function ligarTodas() {
+  brutoOcupado.value = true
+  try {
+    const r = await apiHE('/api/he-bruto', 'POST', { acao: 'ligar_varios', pares: preenchidas.value })
+    errosLigar.value = r.erros
+    if (r.ligadas) await reaplicarBruto()
+    const n = Object.keys(r.erros).length
+    brutoMsg.value = `${N(r.ligadas)} ligada(s)` + (n ? `; ${N(n)} não: veja o motivo ao lado da chapa.` : '.')
+  } catch (e) {
+    brutoMsg.value = e.message
+  } finally {
+    brutoOcupado.value = false
   }
 }
 async function responderTroca(x, acao) {

@@ -11,6 +11,7 @@ tem gerenciar_horas_extras (só o Administrador), que vale para a base toda.
 
 import json
 import re
+from collections import Counter
 from datetime import date, timedelta
 
 from flask import Blueprint, request
@@ -444,6 +445,12 @@ def _chapas_do_ponto(session):
         from he_batidas where nome is not null and origem = 'tratado' group by chapa""")
 
 
+def _chapas_do_cadastro(session):
+    """[{chapa, nome, data}] de Colaboradores, com a admissão no lugar do último dia de ponto."""
+    return [{**x, "cadastro": True} for x in consulta(session, """select trim("CHAPA"::text) as chapa, "NOME" as nome,
+        coalesce("ADMISSÃO"::date::text, '') as data from colaboradores where "NOME" is not null""")]
+
+
 def _ligados(session):
     return consulta(session, "select cpf, chapa, anteriores, recusadas from he_cpf where chapa is not null")
 
@@ -452,9 +459,35 @@ def _chapas_da_pessoa(p):
     return {p["chapa"], *(x["chapa"] for x in p.get("anteriores") or [])} - {None}
 
 
-def _sugestoes_de_chapa(pendentes, ponto, ligados):
+def _sugestoes_de_chapa(session, pendentes, ponto, ligados):
+    if not pendentes:
+        return {}
     ligadas = set().union(*(_chapas_da_pessoa(p) for p in ligados))
-    return bruto.sugerir_chapas(pendentes, ponto, ligadas)
+    no_ponto = {x["chapa"] for x in ponto}
+    novas = [x for x in _chapas_do_cadastro(session) if x["chapa"] not in no_ponto]
+    return bruto.sugerir_chapas(pendentes, [*ponto, *novas], ligadas)
+
+
+def _ligar_cpf(session, cpf, chapa):
+    """Liga o CPF à chapa informada; devolve a mensagem de erro, ou None. Sem commit."""
+    if not re.fullmatch(r"\d{11}", cpf) or not chapa:
+        return "Informe o CPF e a chapa."
+    existe = consulta(session, "select 1 from he_batidas where chapa = $1 limit 1", [chapa]) or consulta(
+        session, "select 1 from he_cadastro where chapa = $1 limit 1", [chapa]) or consulta(
+        session, 'select 1 from colaboradores where trim("CHAPA"::text) = $1 limit 1', [chapa])
+    if not existe:
+        return "Chapa não encontrada no ponto nem no cadastro."
+    antes = (consulta(session, "select cpf, chapa, anteriores from he_cpf where cpf = $1", [cpf]) or [{"chapa": None}])[0]
+    consulta(session, """insert into he_cpf (cpf, chapa, origem) values ($1, $2, 'manual')
+        on conflict (cpf) do update set chapa = excluded.chapa, anteriores = '[]', origem = 'manual', atualizado_em = now()""", [cpf, chapa])
+    _apagar_provisorios_fora_de_lugar(session, cpf, _chapas_da_pessoa(antes) | {chapa}, chapa, [])
+    return None
+
+
+def _apagar_provisorios(session, dias):
+    if dias:
+        consulta(session, """delete from he_batidas b using jsonb_to_recordset($1::jsonb) as e(chapa text, data date)
+            where b.origem = 'bruto' and b.chapa = e.chapa and b.data = e.data""", [json.dumps(dias)])
 
 
 def _apagar_provisorios_fora_de_lugar(session, cpf, chapas, atual, anteriores):
@@ -465,22 +498,17 @@ def _apagar_provisorios_fora_de_lugar(session, cpf, chapas, atual, anteriores):
     dias = consulta(session, """select chapa, data::text as data from he_batidas
         where origem = 'bruto' and chapa = any($1::text[])""", [alvo]) if alvo else []
     errados = [x for x in dias if bruto.chapa_do_dia(x["data"], atual, anteriores) != x["chapa"]]
-    if errados:
-        consulta(session, """delete from he_batidas b using jsonb_to_recordset($1::jsonb) as e(chapa text, data date)
-            where b.origem = 'bruto' and b.chapa = e.chapa and b.data = e.data""", [json.dumps(errados)])
+    _apagar_provisorios(session, errados)
     return len(errados)
 
 
 def _ligar_por_nome(session):
-    """CPF sem chapa recebe a chapa de quem tem o mesmo nome no ponto tratado, se for um só."""
+    """CPF sem chapa recebe a chapa de quem tem o mesmo nome no ponto tratado ou no cadastro, se for um só."""
     pendentes = consulta(session, "select cpf, nome from he_cpf where chapa is null")
     if not pendentes:
         return 0
-    chapas = {}
-    for x in consulta(session, "select distinct on (chapa) chapa, nome from he_batidas where nome is not null order by chapa, data desc"):
-        chapas.setdefault(regras.normalizar_nome(x["nome"]), set()).add(x["chapa"])
-    achados = [{"cpf": x["cpf"], "chapa": next(iter(chapas[regras.normalizar_nome(x["nome"])]))}
-               for x in pendentes if len(chapas.get(regras.normalizar_nome(x["nome"]), ())) == 1]
+    ligadas = set().union(*(_chapas_da_pessoa(p) for p in _ligados(session)))
+    achados = bruto.ligar_por_nome(pendentes, [*_chapas_do_ponto(session), *_chapas_do_cadastro(session)], ligadas)
     if achados:
         consulta(session, """update he_cpf f set chapa = a.chapa, atualizado_em = now()
             from jsonb_to_recordset($1::jsonb) as a(cpf text, chapa text) where f.cpf = a.cpf and f.chapa is null""",
@@ -520,6 +548,11 @@ def _derivar_bruto(session, de, ate):
             # dois turnos começando no mesmo dia: fica o mais completo (uma marcação solta não vale)
             if linha and len(linha["p"]) > len((novas.get((chapa, dia)) or {"p": []})["p"]):
                 novas[(chapa, dia)] = linha
+    # dia provisório que as marcações não formam mais: a batida solta da manhã passa a ser a
+    # saída da véspera quando chega o arquivo com a entrada
+    antigos = consulta(session, """select chapa, data::text as data from he_batidas
+        where origem = 'bruto' and chapa = any($1::text[]) and data between $2::date and $3::date""", [chapas, de, ate])
+    _apagar_provisorios(session, [x for x in antigos if (x["chapa"], x["data"]) not in novas])
     novas = list(novas.values())
     criados = alterados = 0
     for i in range(0, len(novas), 1000):
@@ -544,7 +577,7 @@ def ponto_bruto():
             pendentes = _pendentes_de_chapa(session)
             mostrados = pendentes[:300]
             ponto, ligados = _chapas_do_ponto(session), _ligados(session)
-            sugestoes = _sugestoes_de_chapa(mostrados, ponto, ligados)
+            sugestoes = _sugestoes_de_chapa(session, mostrados, ponto, ligados)
             return responder({**_resumo_bruto(session),
                               "pendentes": [{"cpf": x["cpf"], "nome": x["nome"], "sugestao": sugestoes.get(x["cpf"])} for x in mostrados],
                               "total_pendentes": len(pendentes),
@@ -586,19 +619,34 @@ def ponto_bruto():
             return responder(_derivar_bruto(session, de, ate))
 
         if acao == "ligar":
-            cpf, chapa = str(c.get("cpf") or ""), regras.texto(c.get("chapa"), 20)
-            if not re.fullmatch(r"\d{11}", cpf) or not chapa:
-                return erro("Informe o CPF e a chapa.", 400)
-            existe = consulta(session, "select 1 from he_batidas where chapa = $1 limit 1", [chapa]) or consulta(
-                session, "select 1 from he_cadastro where chapa = $1 limit 1", [chapa])
-            if not existe:
-                return erro("Chapa não encontrada no ponto nem no cadastro.", 404)
-            antes = (consulta(session, "select cpf, chapa, anteriores from he_cpf where cpf = $1", [cpf]) or [{"chapa": None}])[0]
-            consulta(session, """insert into he_cpf (cpf, chapa, origem) values ($1, $2, 'manual')
-                on conflict (cpf) do update set chapa = excluded.chapa, anteriores = '[]', origem = 'manual', atualizado_em = now()""", [cpf, chapa])
-            _apagar_provisorios_fora_de_lugar(session, cpf, _chapas_da_pessoa(antes) | {chapa}, chapa, [])
+            falha = _ligar_cpf(session, str(c.get("cpf") or ""), regras.texto(c.get("chapa"), 20))
+            if falha:
+                return erro(falha, 404 if "não encontrada" in falha else 400)
             session.commit()
             return responder({"ok": True})
+
+        # as linhas preenchidas de uma vez: liga as boas e devolve o motivo das outras
+        if acao == "ligar_varios":
+            pares = c.get("pares")
+            if not isinstance(pares, list) or not 0 < len(pares) <= 300 or not all(isinstance(x, dict) for x in pares):
+                return erro("Informe as pessoas e as chapas.", 400)
+            pares = [(str(x.get("cpf") or ""), regras.texto(x.get("chapa"), 20)) for x in pares]
+            repetidas = {chapa for chapa, n in Counter(chapa for _, chapa in pares).items() if n > 1}
+            donos = {chapa: p["cpf"] for p in _ligados(session) for chapa in _chapas_da_pessoa(p)}
+            erros, ligadas = {}, 0
+            for cpf, chapa in pares:
+                if chapa in repetidas:
+                    falha = "A mesma chapa foi informada para mais de uma pessoa."
+                elif donos.get(chapa, cpf) != cpf:
+                    falha = "Esta chapa já está ligada a outra pessoa do relógio."
+                else:
+                    falha = _ligar_cpf(session, cpf, chapa)
+                if falha:
+                    erros[cpf] = falha
+                else:
+                    ligadas += 1
+            session.commit()
+            return responder({"ligadas": ligadas, "erros": erros})
 
         # resposta ao aviso "possível troca de chapa"
         if acao in ("trocar", "recusar_troca"):

@@ -90,11 +90,28 @@ def linha_do_turno(chapa, nome, funcao, turno):
 SEMELHANCA_MINIMA = 0.8
 
 
+def ligar_por_nome(pendentes, fontes, ligadas):
+    """[{cpf, chapa}] de quem tem uma chapa só com o mesmo nome, no ponto tratado ou no
+    cadastro ('fontes' é [{chapa, nome}] dos dois). Nome repetido, em chapas ou em CPFs, e
+    chapa que já é de outro CPF ficam para a pessoa resolver."""
+    chapas, cpfs = {}, {}
+    for x in fontes:
+        chapas.setdefault(regras.normalizar_nome(x["nome"]), set()).add(x["chapa"])
+    for x in pendentes:
+        cpfs.setdefault(regras.normalizar_nome(x["nome"]), []).append(x["cpf"])
+    achados = []
+    for nome, lista in cpfs.items():
+        candidatas = chapas.get(nome, set()) if nome else set()
+        if len(lista) == 1 and len(candidatas) == 1 and not candidatas & ligadas:
+            achados.append({"cpf": lista[0], "chapa": next(iter(candidatas))})
+    return achados
+
+
 def sugerir_chapas(pendentes, ponto, ligadas):
     """{cpf: {chapa, nome, motivo}} para a pessoa conferir; nada é ligado sozinho.
 
     'pendentes' é [{cpf, nome}]; 'ponto' é [{chapa, nome, data}] com o último dia de cada
-    chapa; 'ligadas' são as chapas que já têm CPF (não são sugeridas de novo)."""
+    chapa (ou a admissão, com 'cadastro': True, de quem ainda não tem ponto); 'ligadas' são as chapas que já têm CPF (não são sugeridas de novo)."""
     por_nome = {}
     for x in ponto:
         nome = regras.normalizar_nome(x["nome"])
@@ -123,7 +140,8 @@ def sugerir_chapas(pendentes, ponto, ligadas):
                 achado = notas[0][1]
         if achado:
             melhor = max(por_nome[achado], key=lambda x: (x["data"], x["chapa"]))
-            sugestoes[pessoa["cpf"]] = {"chapa": melhor["chapa"], "nome": melhor["nome"], "motivo": motivo}
+            sugestoes[pessoa["cpf"]] = {"chapa": melhor["chapa"], "nome": melhor["nome"],
+                                        "motivo": motivo + (" (cadastro de Colaboradores)" if melhor.get("cadastro") else "")}
     return sugestoes
 
 
