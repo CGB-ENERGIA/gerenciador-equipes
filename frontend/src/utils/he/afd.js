@@ -1,6 +1,6 @@
 // Leitura do arquivo AFD do relógio de ponto (Portaria 671).
 // Tipo 5 = empregado (NSR 9, tipo 1, data 24, operação 1, CPF 12, nome 52);
-// tipo 7 = marcação REP-P (NSR 9, tipo 1, gravação 24, CPF 12, marcação 24, coletor 2, online 1).
+// tipo 7 = marcação REP-P (NSR 9, tipo 1, marcação 24, CPF 12, gravação 24, coletor 2, online 1).
 const ISO = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}[-+]\d{4}$/
 
 const cpfDe = campo => {
@@ -32,8 +32,8 @@ export function lerAFD(texto) {
       if (cpf && 'IAE'.includes(linha[34])) funcionarios.set(cpf, linha.slice(47, 99).trim().replace(/\s+/g, ' '))
     } else if (tipo === '7') {
       const cpf = cpfDe(linha.slice(34, 46))
-      const g = quando(linha.slice(10, 34))
-      const m = quando(linha.slice(46, 70))
+      const m = quando(linha.slice(10, 34))
+      const g = quando(linha.slice(46, 70))
       if (!cpf || !g || !m) {
         invalidas++
         continue

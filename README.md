@@ -107,6 +107,7 @@ nada. Cada arquivo traz no cabeçalho o que conferir antes de rodar.
 - `033_sexo_e_limite_de_ferias.sql`: colunas SEXO e DATA_LIMITE_FERIAS no cadastro (rode antes de publicar).
 - `034_ponto_bruto.sql`: tabelas do ponto bruto (arquivo do relógio) nas Horas Extras (rode antes de publicar).
 - `035_troca_de_chapa_no_ponto_bruto.sql`: guarda as chapas anteriores de cada CPF no ponto bruto (rode antes de publicar).
+- `036_reler_ponto_bruto.sql`: apaga as marcações do relógio lidas com os horários trocados (rode uma vez, depois de publicar, e importe o arquivo de novo).
 
 Para ensaiar num segundo projeto do Supabase (nunca na produção), crie `.env.teste`
 só com a `DATABASE_URL` desse projeto e use:

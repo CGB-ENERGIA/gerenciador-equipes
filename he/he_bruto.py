@@ -13,8 +13,8 @@ from difflib import SequenceMatcher
 
 from he import he_regras as regras
 
-# Medidos contra o ponto tratado de 16/11 a 15/12/2026: acertam o mesmo dia em cerca de três
-# quartos dos dias (as demais diferenças são ajustes feitos no tratado).
+# Medidos contra o ponto tratado de 16/11 a 15/12/2026: as batidas saem idênticas em
+# cerca de 88% dos dias (as demais diferenças são ajustes feitos no tratado).
 # só a entrada marcada: a saída ainda é dele até este intervalo (turnos de 12 a 13 horas)
 LIMITE_SO_ENTRADA = timedelta(hours=16)
 # turno com outras marcações em número ímpar: a próxima ainda é dele até este intervalo
