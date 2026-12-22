@@ -253,3 +253,19 @@ def test_batida_solta_some_quando_vira_saida_da_vespera(consultas):  # noqa: F81
     assert cliente(ADMIN).post("/api/he-bruto", json={"acao": "derivar", "de": "2026-12-14", "ate": "2026-12-17"}).status_code == 200
     [(sql, [apagados])] = [(t, p) for t, p in feitas if "delete from he_batidas" in t]
     assert json.loads(apagados) == [{"chapa": "10", "data": "2026-12-16"}] and "b.origem = 'bruto'" in sql
+
+
+def test_previa_nao_acusa_mudanca_em_dia_que_fica_com_o_relogio(consultas):  # noqa: F811
+    _, respostas = consultas
+    existente = {"chapa": "10", "data": "2026-12-17", "p": [420, 1020], "s": [0, 0, 0, 0], "ht": 600, "hb": None,
+                 "xe": 0, "xa": 0, "xs": 0, "xe2": 0, "xs2": 0, "origem": "bruto"}
+    respostas["x_sai2 as xs2, origem"] = [existente]
+
+    def previa(p, ht=0):
+        linha = {"chapa": "10", "data": "2026-12-17", "p": p, "s": [0, 0, 0, 0], "ht": ht, "hb": 480}
+        j = cliente(ADMIN).post("/api/he-carga", json={"acao": "previa", "tipo": "batidas", "linhas": [linha]}).get_json()
+        return j["iguais"], j["alteradas"]
+    assert previa([]) == (1, 0)
+    assert previa([420]) == (1, 0)  # só a entrada, sem horas: dia ainda aberto
+    assert previa([1140], 600) == (0, 1)  # turno da noite fechado: a saída está no dia seguinte
+    assert previa([425, 1015], 590) == (0, 1)

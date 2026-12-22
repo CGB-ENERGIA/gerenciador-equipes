@@ -335,7 +335,7 @@ COM_PERIODO = ("banco", "bancodin")
 def _existentes(session, tipo, linhas, periodo):
     chapas = [o.get("chapa") for o in linhas]
     if tipo == "batidas":
-        return consulta(session, """select chapa, data::text as data, batidas as p, previsto as s, htrab as ht, hbase as hb, x_ent as xe, x_alm as xa, x_sai as xs, x_ent2 as xe2, x_sai2 as xs2
+        return consulta(session, """select chapa, data::text as data, batidas as p, previsto as s, htrab as ht, hbase as hb, x_ent as xe, x_alm as xa, x_sai as xs, x_ent2 as xe2, x_sai2 as xs2, origem
             from he_batidas where (chapa, data) in (select * from unnest($1::text[], $2::date[]))""", [chapas, [o["data"] for o in linhas]])
     if tipo == "banco":
         return consulta(session, """select chapa, codccusto, ccusto, secao, perc_rat as perc, extra_ant as ea, falta_ant as fa, atraso_ant as aa, saldo_ant as sa, extra_atu as ee, falta_atu as fe, atraso_atu as ae, saldo as s
@@ -404,6 +404,10 @@ def _previa(session, c):
         if tipo == "cadastro" and atual.get("manual"):
             r["protegidas"] += 1
             continue
+        # dia incompleto no tratado não troca as batidas do relógio (SQL.RELOGIO_FICA)
+        if tipo == "batidas" and atual.get("origem") == "bruto" and len(atual["p"]) > len(o["p"]) and bruto.tratado_incompleto(o["p"], o["ht"]):
+            r["iguais"] += 1
+            continue
         mudancas = regras.mudancas_da_carga(tipo, o, atual)
         if not mudancas:
             r["iguais"] += 1
@@ -442,7 +446,7 @@ def _chapas_do_ponto(session):
     """[{chapa, nome, primeiro, data}]: nome mais recente, primeiro e último dia tratado."""
     return consulta(session, """select chapa, (array_agg(nome order by data desc))[1] as nome,
         min(data)::text as primeiro, max(data)::text as data
-        from he_batidas where nome is not null and origem = 'tratado' group by chapa""")
+        from he_batidas where nome is not null and (origem = 'tratado' or carga_id is not null) group by chapa""")
 
 
 def _chapas_do_cadastro(session):
@@ -485,7 +489,11 @@ def _ligar_cpf(session, cpf, chapa):
 
 
 def _apagar_provisorios(session, dias):
+    """O dia que só o relógio tinha é apagado; o que o tratado trouxe incompleto volta a ficar em branco."""
     if dias:
+        consulta(session, """update he_batidas b set batidas = '[]', htrab = 0, hash = '', origem = 'tratado', atualizado_em = now()
+            from jsonb_to_recordset($1::jsonb) as e(chapa text, data date)
+            where b.origem = 'bruto' and b.carga_id is not null and b.chapa = e.chapa and b.data = e.data""", [json.dumps(dias)])
         consulta(session, """delete from he_batidas b using jsonb_to_recordset($1::jsonb) as e(chapa text, data date)
             where b.origem = 'bruto' and b.chapa = e.chapa and b.data = e.data""", [json.dumps(dias)])
 
@@ -530,7 +538,7 @@ def _derivar_bruto(session, de, ate):
         por_pessoa.setdefault(x["cpf"], (x, []))[1].append(x["marcada_em"])
     chapas = sorted(set().union(*(_chapas_da_pessoa(p) for p, _ in por_pessoa.values())))
     tratados = {(x["chapa"], x["data"]) for x in consulta(
-        session, "select chapa, data::text as data from he_batidas where origem = 'tratado' and data between $1::date and $2::date", [de, ate])}
+        session, f"select chapa, data::text as data from he_batidas where origem = 'tratado' and {SQL.TRATADO_FECHADO} and data between $1::date and $2::date", [de, ate])}
     nomes = {x["chapa"]: x for x in consulta(
         session, "select distinct on (chapa) chapa, nome, funcao from he_batidas where chapa = any($1::text[]) order by chapa, data desc", [chapas])}
     novas, mantidos = {}, 0

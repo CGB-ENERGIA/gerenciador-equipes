@@ -344,12 +344,31 @@ bk as (
 )
 select bk.chapa, bk.nome, bk.funcao, bk.ea, bk.aa, bk.ee, bk.ae, sis.he_ate, sis.he_apos from bk left join sis on sis.chapa = bk.chapa order by bk.nome"""
 
+# O tratado tem prioridade, menos no dia que ainda não fechou nele: sem nenhuma batida, ou com
+# batidas em número ímpar e nenhuma hora apurada (falta a saída). Ímpar COM horas é dia fechado:
+# no turno da noite o tratado guarda a saída no dia seguinte. Mesma regra em
+# he_bruto.tratado_incompleto.
+def _incompleto(batidas, htrab):
+    return (f"(jsonb_array_length({batidas}) = 0 or"
+            f" (jsonb_array_length({batidas}) % 2 = 1 and coalesce({htrab}, 0) = 0))")
+
+
+# o dia incompleto fica com as batidas do relógio quando ele tem mais (o previsto e a jornada
+# base são sempre os do tratado)
+def _relogio_fica(atual, novo_p, novo_ht):
+    return (f"({atual}.origem = 'bruto' and jsonb_array_length({atual}.batidas) > jsonb_array_length({novo_p})"
+            f" and {_incompleto(novo_p, novo_ht)})")
+
+
+RELOGIO_FICA = _relogio_fica("he_batidas", "excluded.batidas", "excluded.htrab")
+
 SQL_BATIDAS = r"""
 with novos as (
   select * from jsonb_to_recordset($1::jsonb) as r(chapa text, data date, nome text, funcao text, p jsonb, s jsonb,
     ht int, hb int, xe int, xa int, xs int, xe2 int, xs2 int, hash text)
 ), antigos as (
   select b.* from he_batidas b join novos n on n.chapa = b.chapa and n.data = b.data where b.hash <> n.hash
+    and not {antigo_fica}
 ), aj as (
   insert into he_ajustes (carga_id, chapa, data, antes, depois, campos)
   select $2::bigint, a.chapa, a.data,
@@ -371,16 +390,23 @@ with novos as (
 ), up as (
   insert into he_batidas (chapa, data, nome, funcao, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2, hash, carga_id)
   select chapa, data, nome, funcao, p, s, ht, hb, xe, xa, xs, xe2, xs2, hash, $2::bigint from novos
-  on conflict (chapa, data) do update set nome = excluded.nome, funcao = excluded.funcao, batidas = excluded.batidas, previsto = excluded.previsto,
-    htrab = excluded.htrab, hbase = excluded.hbase, x_ent = excluded.x_ent, x_alm = excluded.x_alm, x_sai = excluded.x_sai,
-    x_ent2 = excluded.x_ent2, x_sai2 = excluded.x_sai2, hash = excluded.hash, carga_id = excluded.carga_id, atualizado_em = now(), origem = 'tratado'
-  where he_batidas.hash <> excluded.hash or he_batidas.origem <> 'tratado'
+  on conflict (chapa, data) do update set nome = excluded.nome, funcao = excluded.funcao,
+    batidas = case when {fica} then he_batidas.batidas else excluded.batidas end, previsto = excluded.previsto,
+    htrab = case when {fica} then he_batidas.htrab else excluded.htrab end, hbase = excluded.hbase, x_ent = excluded.x_ent, x_alm = excluded.x_alm, x_sai = excluded.x_sai,
+    x_ent2 = excluded.x_ent2, x_sai2 = excluded.x_sai2, hash = case when {fica} then he_batidas.hash else excluded.hash end,
+    carga_id = excluded.carga_id, atualizado_em = now(), origem = case when {fica} then 'bruto' else 'tratado' end
+  where case when {fica}
+    then he_batidas.carga_id is null or (he_batidas.previsto, he_batidas.hbase) is distinct from (excluded.previsto, excluded.hbase)
+    else he_batidas.hash <> excluded.hash or he_batidas.origem <> 'tratado' end
   returning (xmax = 0) as inserido
 )
-select count(*) filter (where inserido)::int as novas, count(*) filter (where not inserido)::int as alteradas from up"""
+select count(*) filter (where inserido)::int as novas, count(*) filter (where not inserido)::int as alteradas from up""".replace("{fica}", RELOGIO_FICA).replace(
+    "{antigo_fica}", _relogio_fica("b", "n.p", "n.ht"))
 
-# dia do ponto bruto (provisório): entra onde não há dia, e só atualiza outro dia bruto.
-# Nunca toca num dia tratado.
+# dia do ponto bruto (provisório): entra onde não há dia ou onde o tratado está incompleto e o
+# relógio tem mais batidas, e atualiza outro dia bruto. Nunca toca num dia tratado já fechado.
+TRATADO_FECHADO = "not " + _incompleto("batidas", "htrab")
+
 SQL_BRUTO = r"""
 with novos as (
   select * from jsonb_to_recordset($1::jsonb) as r(chapa text, data date, nome text, funcao text, p jsonb, s jsonb,
@@ -388,11 +414,12 @@ with novos as (
 ), up as (
   insert into he_batidas (chapa, data, nome, funcao, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2, hash, origem)
   select chapa, data, nome, funcao, p, s, ht, hb, xe, xa, xs, xe2, xs2, hash, 'bruto' from novos
-  on conflict (chapa, data) do update set batidas = excluded.batidas, htrab = excluded.htrab, hash = excluded.hash, atualizado_em = now()
-  where he_batidas.origem = 'bruto' and he_batidas.hash <> excluded.hash
+  on conflict (chapa, data) do update set batidas = excluded.batidas, htrab = excluded.htrab, hash = excluded.hash, atualizado_em = now(), origem = 'bruto'
+  where case when he_batidas.origem = 'bruto' then he_batidas.hash <> excluded.hash else {incompleto} and jsonb_array_length(excluded.batidas) > jsonb_array_length(he_batidas.batidas) end
   returning (xmax = 0) as inserido
 )
-select count(*) filter (where inserido)::int as novas, count(*) filter (where not inserido)::int as alteradas from up"""
+select count(*) filter (where inserido)::int as novas, count(*) filter (where not inserido)::int as alteradas from up""".replace(
+    "{incompleto}", _incompleto("he_batidas.batidas", "he_batidas.htrab"))
 
 SQL_CADASTRO = r"""
 with novos as (

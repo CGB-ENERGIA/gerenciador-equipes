@@ -5,8 +5,9 @@ puras: agrupar as marcações em turnos e montar a linha do dia
 no mesmo formato da planilha de batidas (he_regras.normalizar_batida). O dia de um
 turno é o do início dele, mesmo que a saída passe da meia-noite.
 
-O bruto entra em he_batidas como 'bruto' (provisório) só onde ainda não há o tratado;
-quando o tratado do dia chega, ele substitui e a diferença fica em he_ajustes."""
+O tratado tem prioridade: o bruto entra em he_batidas como 'bruto' (provisório) só onde
+ele ainda não fechou o dia (tratado_incompleto); quando fecha, ele substitui e a
+diferença fica em he_ajustes."""
 
 from datetime import date, timedelta
 from difflib import SequenceMatcher
@@ -31,6 +32,13 @@ ABRE_NOVO_APOS = timedelta(hours=10)
 ABRE_NOVO_SE_PAR_EM = timedelta(hours=8)
 # marcação com hora muito depois da gravação não existe: data errada do relógio ou lançamento manual
 FOLGA_FUTURO = timedelta(hours=12)
+
+
+def tratado_incompleto(batidas, htrab):
+    """O tratado ainda não fechou o dia: nenhuma batida, ou número ímpar delas sem hora apurada.
+    Ímpar com horas é turno da noite (a saída fica no dia seguinte). Mesma regra do SQL."""
+    return not batidas or (len(batidas) % 2 == 1 and not htrab)
+
 
 def marcacao_valida(marcada, gravada):
     """False para marcação com data/hora depois da gravação (não pode ter acontecido)."""

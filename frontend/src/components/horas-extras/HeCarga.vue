@@ -30,7 +30,7 @@
     <div id="pontoBruto" ref="quadroBruto" class="card">
       <h2>Ponto bruto (arquivo do relógio)</h2>
       <div class="note" style="margin-bottom: 8px">
-        Envie o arquivo AFD exportado do Genyos: o .zip como foi baixado ou o .txt extraído. Os dias que ainda não têm o ponto tratado entram como <b>provisórios</b>; quando o tratado do dia chegar pela planilha de batidas, ele substitui o provisório e a diferença fica em "Últimos ajustes". O turno que passa da meia-noite fica no dia em que começou. Reenviar o mesmo arquivo não duplica nada.
+        Envie o arquivo AFD exportado do Genyos: o .zip como foi baixado ou o .txt extraído. O ponto tratado tem prioridade: o relógio só vale nos dias em que o tratado ainda não fechou (sem nenhuma batida, ou com a saída faltando), e esses dias ficam como <b>provisórios</b>. Quando o tratado fechar o dia, ele substitui o provisório e a diferença fica em "Últimos ajustes". O turno que passa da meia-noite fica no dia em que começou. Reenviar o mesmo arquivo não duplica nada.
       </div>
       <div class="row" style="align-items: center; gap: 8px; flex-wrap: wrap">
         <input ref="entradaBruto" type="file" accept=".zip,.txt,.afd,.aftd" class="hidden" @change="escolheuBruto" />
@@ -44,7 +44,7 @@
       <div v-if="brutoResultado" class="fi info" style="margin-top: 8px; --k: var(--pos)">
         <b>Importado.</b>
         <div class="d">
-          {{ N(brutoResultado.novas) }} marcações novas · {{ N(brutoResultado.dias_novos) }} dias provisórios criados · {{ N(brutoResultado.dias_atualizados) }} atualizados · {{ N(brutoResultado.dias_tratados_mantidos) }} dias mantidos porque já têm o tratado<template v-if="brutoResultado.marcacoes_com_data_futura"> · {{ N(brutoResultado.marcacoes_com_data_futura) }} marcação(ões) com data depois da gravação ignorada(s)</template>.
+          {{ N(brutoResultado.novas) }} marcações novas · {{ N(brutoResultado.dias_novos) }} dias provisórios criados · {{ N(brutoResultado.dias_atualizados) }} atualizados · {{ N(brutoResultado.dias_tratados_mantidos) }} dias mantidos porque o tratado já fechou<template v-if="brutoResultado.marcacoes_com_data_futura"> · {{ N(brutoResultado.marcacoes_com_data_futura) }} marcação(ões) com data depois da gravação ignorada(s)</template>.
         </div>
       </div>
       <div v-if="brutoStatus" class="note" style="margin-top: 8px">
@@ -70,6 +70,7 @@
         </div>
         <div class="row" style="margin-top: 6px; gap: 8px"><button class="pri" type="button" :disabled="brutoOcupado || !preenchidas.length" @click="ligarTodas">Ligar todas as preenchidas ({{ N(preenchidas.length) }})</button><button type="button" :disabled="brutoOcupado" @click="reaplicarBruto">Atualizar os dias provisórios</button></div>
       </div>
+      <div v-if="brutoStatus && brutoStatus.marcacoes && !brutoStatus.total_pendentes" style="margin-top: 6px"><button type="button" :disabled="brutoOcupado" @click="reaplicarBruto">Atualizar os dias provisórios</button></div>
       <div v-if="brutoStatus && brutoStatus.trocas.length" id="trocasChapa" style="margin-top: 14px">
         <b>{{ N(brutoStatus.trocas.length) }} possível(is) troca(s) de chapa.</b>
         <span class="note"> O mesmo nome aparece no ponto tratado com duas chapas. Se for a mesma pessoa, confira o dia em que a nova começou e confirme: as marcações anteriores ficam na chapa antiga e as seguintes vão para a nova. O ponto tratado não muda.</span>
