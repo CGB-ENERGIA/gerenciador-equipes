@@ -33,3 +33,8 @@ CREATE TABLE IF NOT EXISTS he_cpf (
 -- de onde veio o dia: 'tratado' (planilha de batidas) ou 'bruto' (provisório, do relógio)
 ALTER TABLE he_batidas ADD COLUMN IF NOT EXISTS origem text NOT NULL DEFAULT 'tratado'
     CHECK (origem IN ('tratado', 'bruto'));
+
+-- fecha as tabelas novas para a API do Supabase, como as demais (há CPF nelas):
+-- RLS ligada e sem política; o sistema conecta como dono e continua acessando
+ALTER TABLE he_marcacoes ENABLE ROW LEVEL SECURITY;
+ALTER TABLE he_cpf ENABLE ROW LEVEL SECURITY;
