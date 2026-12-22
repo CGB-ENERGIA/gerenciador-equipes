@@ -620,7 +620,6 @@ function responsavelPorChapa(chapa) {
   return responsaveisPorChapa.value.get(chapa) || null
 }
 
-// Primeiro e segundo nome ("CAMILA CORREA ARAUJO" -> "CAMILA CORREA")
 // v-caber-na-linha: diminui a fonte do texto (até 70% do tamanho normal) para
 // ele caber numa linha só; acompanha a largura do cartão. Se nem assim
 // couber, corta com reticências.
@@ -654,7 +653,7 @@ const vCaberNaLinha = {
 }
 
 // Dois primeiros nomes; se o segundo for partícula (DA, DE, DOS...), entra
-// também o seguinte: "JUNIEL DA SILVA", e não "JUNIEL DA".
+// também o seguinte: "JOSE DA SILVA", e não "JOSE DA".
 const PARTICULAS = new Set(['DA', 'DE', 'DO', 'DAS', 'DOS', 'E', "D'"])
 
 function nomeCurto(nome) {

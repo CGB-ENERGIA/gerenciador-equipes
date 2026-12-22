@@ -12,7 +12,7 @@
     "vue",
     "vuejs"
   ],
-  "author": "Igor Carvalho <igorcarvalh0@hotmail.com>",
+  "author": "Igor Carvalho",
   "type": "module",
   "scripts": {
     "lint": "oxfmt && oxlint --fix",
