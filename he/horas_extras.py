@@ -437,6 +437,40 @@ def _pendentes_de_chapa(session):
         and cpf in (select distinct cpf from he_marcacoes) order by nome""")
 
 
+def _chapas_do_ponto(session):
+    """[{chapa, nome, primeiro, data}]: nome mais recente, primeiro e último dia tratado."""
+    return consulta(session, """select chapa, (array_agg(nome order by data desc))[1] as nome,
+        min(data)::text as primeiro, max(data)::text as data
+        from he_batidas where nome is not null and origem = 'tratado' group by chapa""")
+
+
+def _ligados(session):
+    return consulta(session, "select cpf, chapa, anteriores, recusadas from he_cpf where chapa is not null")
+
+
+def _chapas_da_pessoa(p):
+    return {p["chapa"], *(x["chapa"] for x in p.get("anteriores") or [])} - {None}
+
+
+def _sugestoes_de_chapa(pendentes, ponto, ligados):
+    ligadas = set().union(*(_chapas_da_pessoa(p) for p in ligados))
+    return bruto.sugerir_chapas(pendentes, ponto, ligadas)
+
+
+def _apagar_provisorios_fora_de_lugar(session, cpf, chapas, atual, anteriores):
+    """Dias provisórios que ficaram numa chapa que não era a da pessoa naquele dia. O
+    tratado nunca é tocado, nem a chapa que também está ligada a outro CPF."""
+    de_outros = set().union(*(_chapas_da_pessoa(p) for p in _ligados(session) if p["cpf"] != cpf))
+    alvo = sorted(set(chapas) - de_outros - {None})
+    dias = consulta(session, """select chapa, data::text as data from he_batidas
+        where origem = 'bruto' and chapa = any($1::text[])""", [alvo]) if alvo else []
+    errados = [x for x in dias if bruto.chapa_do_dia(x["data"], atual, anteriores) != x["chapa"]]
+    if errados:
+        consulta(session, """delete from he_batidas b using jsonb_to_recordset($1::jsonb) as e(chapa text, data date)
+            where b.origem = 'bruto' and b.chapa = e.chapa and b.data = e.data""", [json.dumps(errados)])
+    return len(errados)
+
+
 def _ligar_por_nome(session):
     """CPF sem chapa recebe a chapa de quem tem o mesmo nome no ponto tratado, se for um só."""
     pendentes = consulta(session, "select cpf, nome from he_cpf where chapa is null")
@@ -457,26 +491,28 @@ def _ligar_por_nome(session):
 def _derivar_bruto(session, de, ate):
     """Remonta os dias provisórios entre 'de' e 'ate' (dia do turno) a partir das marcações."""
     ligadas = _ligar_por_nome(session)
-    linhas = consulta(session, """select m.cpf, f.chapa, m.marcada_em, m.gravada_em from he_marcacoes m
+    linhas = consulta(session, """select m.cpf, f.chapa, f.anteriores, m.marcada_em, m.gravada_em from he_marcacoes m
         join he_cpf f on f.cpf = m.cpf and f.chapa is not null
         where m.marcada_em >= ($1::date - 1) and m.marcada_em < ($2::date + 2)""", [de, ate])
-    por_chapa, futuras = {}, 0
+    por_pessoa, futuras = {}, 0
     for x in linhas:
         if not bruto.marcacao_valida(x["marcada_em"], x["gravada_em"]):
             futuras += 1
             continue
-        por_chapa.setdefault(x["chapa"], []).append(x["marcada_em"])
+        por_pessoa.setdefault(x["cpf"], (x, []))[1].append(x["marcada_em"])
+    chapas = sorted(set().union(*(_chapas_da_pessoa(p) for p, _ in por_pessoa.values())))
     tratados = {(x["chapa"], x["data"]) for x in consulta(
         session, "select chapa, data::text as data from he_batidas where origem = 'tratado' and data between $1::date and $2::date", [de, ate])}
     nomes = {x["chapa"]: x for x in consulta(
-        session, "select distinct on (chapa) chapa, nome, funcao from he_batidas where chapa = any($1::text[]) order by chapa, data desc", [list(por_chapa)])}
+        session, "select distinct on (chapa) chapa, nome, funcao from he_batidas where chapa = any($1::text[]) order by chapa, data desc", [chapas])}
     novas, mantidos = {}, 0
-    for chapa, marcas in por_chapa.items():
-        ficha = nomes.get(chapa) or {}
+    for pessoa, marcas in por_pessoa.values():
         for turno in bruto.agrupar_turnos(marcas):
             dia = turno[0].date().isoformat()
             if not de <= dia <= ate:
                 continue
+            chapa = bruto.chapa_do_dia(dia, pessoa["chapa"], pessoa.get("anteriores"))
+            ficha = nomes.get(chapa) or {}
             if (chapa, dia) in tratados:
                 mantidos += 1
                 continue
@@ -506,8 +542,13 @@ def ponto_bruto():
     def executar(session):
         if acao == "status":
             pendentes = _pendentes_de_chapa(session)
-            return responder({**_resumo_bruto(session), "pendentes": [{"cpf": x["cpf"], "nome": x["nome"]} for x in pendentes[:300]],
-                              "total_pendentes": len(pendentes)})
+            mostrados = pendentes[:300]
+            ponto, ligados = _chapas_do_ponto(session), _ligados(session)
+            sugestoes = _sugestoes_de_chapa(mostrados, ponto, ligados)
+            return responder({**_resumo_bruto(session),
+                              "pendentes": [{"cpf": x["cpf"], "nome": x["nome"], "sugestao": sugestoes.get(x["cpf"])} for x in mostrados],
+                              "total_pendentes": len(pendentes),
+                              "trocas": bruto.possiveis_trocas(ligados, ponto)})
 
         if acao == "lote":
             marcacoes, funcionarios = c.get("marcacoes") or [], c.get("funcionarios") or []
@@ -552,10 +593,41 @@ def ponto_bruto():
                 session, "select 1 from he_cadastro where chapa = $1 limit 1", [chapa])
             if not existe:
                 return erro("Chapa não encontrada no ponto nem no cadastro.", 404)
+            antes = (consulta(session, "select cpf, chapa, anteriores from he_cpf where cpf = $1", [cpf]) or [{"chapa": None}])[0]
             consulta(session, """insert into he_cpf (cpf, chapa, origem) values ($1, $2, 'manual')
-                on conflict (cpf) do update set chapa = excluded.chapa, origem = 'manual', atualizado_em = now()""", [cpf, chapa])
+                on conflict (cpf) do update set chapa = excluded.chapa, anteriores = '[]', origem = 'manual', atualizado_em = now()""", [cpf, chapa])
+            _apagar_provisorios_fora_de_lugar(session, cpf, _chapas_da_pessoa(antes) | {chapa}, chapa, [])
             session.commit()
             return responder({"ok": True})
+
+        # resposta ao aviso "possível troca de chapa"
+        if acao in ("trocar", "recusar_troca"):
+            cpf = str(c.get("cpf") or "")
+            pessoa = consulta(session, "select cpf, chapa, anteriores, recusadas from he_cpf where cpf = $1 and chapa is not null for update", [cpf])
+            aviso = next((x for x in bruto.possiveis_trocas(_ligados(session), _chapas_do_ponto(session))
+                          if x["cpf"] == cpf and x["antiga"] == c.get("antiga") and x["nova"] == c.get("nova")), None) if pessoa else None
+            if not aviso:
+                return erro("Este aviso mudou. Atualize a página e confira de novo.", 409)
+            pessoa = pessoa[0]
+            if acao == "recusar_troca":
+                consulta(session, "update he_cpf set recusadas = recusadas || $2::jsonb, atualizado_em = now() where cpf = $1",
+                         [cpf, json.dumps([aviso["outra"]])])
+                session.commit()
+                return responder({"ok": True})
+            desde = regras.data_real(c.get("desde"))
+            if not desde:
+                return erro("Informe o dia em que a chapa nova começou.", 400)
+            anteriores = bruto.registrar_troca(pessoa["anteriores"], aviso["antiga"], aviso["nova"], desde)
+            # a chapa que veio depois da antiga pode não ser a última que a pessoa teve
+            atual = aviso["nova"] if aviso["antiga"] == pessoa["chapa"] else pessoa["chapa"]
+            if atual != aviso["nova"]:
+                anteriores = sorted([*anteriores, *(x for x in pessoa["anteriores"] if x["chapa"] == aviso["nova"])], key=lambda x: x["ate"])
+            consulta(session, "update he_cpf set chapa = $2, anteriores = $3::jsonb, origem = 'manual', atualizado_em = now() where cpf = $1",
+                     [cpf, atual, json.dumps(anteriores)])
+            apagados = _apagar_provisorios_fora_de_lugar(
+                session, cpf, _chapas_da_pessoa({"chapa": atual, "anteriores": anteriores}), atual, anteriores)
+            session.commit()
+            return responder({"ok": True, "provisorios_apagados": apagados})
         return erro("Ação inválida.", 400)
 
     return _com_sessao(executar)

@@ -54,13 +54,14 @@
       </div>
       <div v-if="brutoStatus && brutoStatus.total_pendentes" style="margin-top: 10px">
         <b>{{ N(brutoStatus.total_pendentes) }} pessoa(s) do relógio sem chapa.</b>
-        <span class="note"> O sistema liga pelo nome quando ele é único no ponto tratado. Informe a chapa das demais para entrarem nos dias provisórios.</span>
+        <span class="note"> O sistema liga pelo nome quando ele é único no ponto tratado. Para as demais, confira a sugestão (ou digite outra chapa) e clique em Ligar.</span>
         <div class="tbl" style="margin-top: 6px; max-height: 280px">
           <table>
-            <thead><tr><th>Nome no relógio</th><th>CPF</th><th>Chapa</th><th /></tr></thead>
+            <thead><tr><th>Nome no relógio</th><th>CPF</th><th>Sugestão</th><th>Chapa</th><th /></tr></thead>
             <tbody>
               <tr v-for="x in brutoStatus.pendentes" :key="x.cpf">
                 <td>{{ x.nome }}</td><td>***.{{ x.cpf.slice(3, 6) }}.***-{{ x.cpf.slice(9) }}</td>
+                <td><template v-if="x.sugestao"><b>{{ x.sugestao.chapa }}</b> · {{ x.sugestao.nome }}<br /><span class="note">{{ x.sugestao.motivo }}</span></template><span v-else class="note">nenhum nome parecido no ponto</span></td>
                 <td><input v-model="chapasManuais[x.cpf]" type="text" maxlength="20" style="width: 120px" :aria-label="'Chapa de ' + x.nome" /></td>
                 <td><button type="button" :disabled="!chapasManuais[x.cpf]" @click="ligarCpf(x.cpf)">Ligar</button></td>
               </tr>
@@ -68,6 +69,27 @@
           </table>
         </div>
         <div style="margin-top: 6px"><button type="button" :disabled="brutoOcupado" @click="reaplicarBruto">Atualizar os dias provisórios</button></div>
+      </div>
+      <div v-if="brutoStatus && brutoStatus.trocas.length" id="trocasChapa" style="margin-top: 14px">
+        <b>{{ N(brutoStatus.trocas.length) }} possível(is) troca(s) de chapa.</b>
+        <span class="note"> O mesmo nome aparece no ponto tratado com duas chapas. Se for a mesma pessoa, confira o dia em que a nova começou e confirme: as marcações anteriores ficam na chapa antiga e as seguintes vão para a nova. O ponto tratado não muda.</span>
+        <div class="tbl" style="margin-top: 6px; max-height: 280px">
+          <table>
+            <thead><tr><th>Nome</th><th>Chapa antiga</th><th>Chapa nova</th><th>Nova vale desde</th><th /></tr></thead>
+            <tbody>
+              <tr v-for="x in brutoStatus.trocas" :key="x.cpf + x.antiga + x.nova">
+                <td>{{ x.nome }}<template v-if="x.juntas"><br /><span class="note">as duas têm ponto nos mesmos dias: confira se não é outra pessoa</span></template></td>
+                <td><b>{{ x.antiga }}</b><br /><span class="note">até {{ dbr(x.antiga_ate) }}</span></td>
+                <td><b>{{ x.nova }}</b></td>
+                <td><input v-model="x.desde" type="date" :aria-label="'Dia em que a chapa ' + x.nova + ' começou'" /></td>
+                <td style="white-space: nowrap">
+                  <button type="button" :disabled="brutoOcupado || !x.desde" @click="responderTroca(x, 'trocar')">É a mesma pessoa</button>
+                  <button type="button" style="margin-left: 6px" :disabled="brutoOcupado" @click="responderTroca(x, 'recusar_troca')">É outra pessoa</button>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
       </div>
     </div>
 
@@ -485,6 +507,8 @@ const chapasManuais = reactive({})
 async function carregarBruto() {
   try {
     brutoStatus.value = await apiHE('/api/he-bruto', 'POST', { acao: 'status' })
+    // a sugestão já vem no campo; só liga quando a pessoa clica
+    for (const x of brutoStatus.value.pendentes) if (x.sugestao && !chapasManuais[x.cpf]) chapasManuais[x.cpf] = x.sugestao.chapa
   } catch (e) {
     brutoStatus.value = null
     brutoMsg.value = 'Ponto bruto indisponível: ' + e.message
@@ -556,6 +580,19 @@ async function ligarCpf(cpf) {
     brutoMsg.value = 'Ligado. Clique em "Atualizar os dias provisórios" para refazer os dias.'
   } catch (e) {
     brutoMsg.value = e.message
+  }
+}
+async function responderTroca(x, acao) {
+  brutoOcupado.value = true
+  try {
+    await apiHE('/api/he-bruto', 'POST', { acao, cpf: x.cpf, antiga: x.antiga, nova: x.nova, desde: x.desde })
+    // os dias que saíram da chapa errada voltam na certa
+    if (acao === 'trocar') await reaplicarBruto()
+    else await carregarBruto()
+  } catch (e) {
+    brutoMsg.value = e.message
+  } finally {
+    brutoOcupado.value = false
   }
 }
 async function reaplicarBruto() {

@@ -8,7 +8,8 @@ turno é o do início dele, mesmo que a saída passe da meia-noite.
 O bruto entra em he_batidas como 'bruto' (provisório) só onde ainda não há o tratado;
 quando o tratado do dia chega, ele substitui e a diferença fica em he_ajustes."""
 
-from datetime import timedelta
+from datetime import date, timedelta
+from difflib import SequenceMatcher
 
 from he import he_regras as regras
 
@@ -80,3 +81,104 @@ def linha_do_turno(chapa, nome, funcao, turno):
         "ht": htrab, "hb": None, "x": {},
     })
 
+
+# ------------------------------------------------------------
+# Sugestão de chapa para quem não foi ligado sozinho
+# ------------------------------------------------------------
+
+# semelhança mínima entre o nome do relógio e o do ponto (1 = igual)
+SEMELHANCA_MINIMA = 0.8
+
+
+def sugerir_chapas(pendentes, ponto, ligadas):
+    """{cpf: {chapa, nome, motivo}} para a pessoa conferir; nada é ligado sozinho.
+
+    'pendentes' é [{cpf, nome}]; 'ponto' é [{chapa, nome, data}] com o último dia de cada
+    chapa; 'ligadas' são as chapas que já têm CPF (não são sugeridas de novo)."""
+    por_nome = {}
+    for x in ponto:
+        nome = regras.normalizar_nome(x["nome"])
+        if nome and x["chapa"] not in ligadas:
+            por_nome.setdefault(nome, []).append(x)
+    # só compara quem tem o primeiro ou o último nome em comum
+    por_ponta = {}
+    for nome in por_nome:
+        partes = nome.split()
+        for ponta in {partes[0], partes[-1]}:
+            por_ponta.setdefault(ponta, set()).add(nome)
+
+    sugestoes = {}
+    for pessoa in pendentes:
+        nome = regras.normalizar_nome(pessoa["nome"])
+        if not nome:
+            continue
+        motivo = "mesmo nome, chapa mais recente"
+        achado = nome if nome in por_nome else None
+        if not achado:
+            motivo = "nome parecido"
+            partes = nome.split()
+            candidatos = por_ponta.get(partes[0], set()) | por_ponta.get(partes[-1], set())
+            notas = sorted(((SequenceMatcher(None, nome, x).ratio(), x) for x in candidatos), reverse=True)
+            if notas and notas[0][0] >= SEMELHANCA_MINIMA:
+                achado = notas[0][1]
+        if achado:
+            melhor = max(por_nome[achado], key=lambda x: (x["data"], x["chapa"]))
+            sugestoes[pessoa["cpf"]] = {"chapa": melhor["chapa"], "nome": melhor["nome"], "motivo": motivo}
+    return sugestoes
+
+
+# ------------------------------------------------------------
+# Troca de chapa: a mesma pessoa (CPF) com chapas diferentes ao longo do tempo
+# ------------------------------------------------------------
+
+def chapa_do_dia(dia, atual, anteriores):
+    """A chapa que valia no dia (AAAA-MM-DD). 'anteriores' é [{chapa, ate}]."""
+    for x in sorted(anteriores or [], key=lambda x: x["ate"]):
+        if dia <= x["ate"]:
+            return x["chapa"]
+    return atual
+
+
+def registrar_troca(anteriores, antiga, nova, desde):
+    """'anteriores' com a chapa antiga valendo até a véspera de 'desde'."""
+    vespera = (date.fromisoformat(desde) - timedelta(days=1)).isoformat()
+    outras = [x for x in anteriores or [] if x["chapa"] not in (antiga, nova)]
+    return sorted([*outras, {"chapa": antiga, "ate": vespera}], key=lambda x: x["ate"])
+
+
+def possiveis_trocas(ligados, ponto):
+    """Quem já tem chapa e aparece no ponto tratado, com o mesmo nome, em outra que
+    ninguém explicou: [{cpf, nome, antiga, nova, desde, antiga_ate, juntas}]. É só um
+    aviso (pode ser homônimo); a pessoa confirma ou recusa.
+
+    'ligados' é [{cpf, chapa, anteriores, recusadas}]; 'ponto' é [{chapa, nome, primeiro, data}]
+    com o primeiro e o último dia tratado de cada chapa."""
+    ficha, por_nome, em_uso = {}, {}, set()
+    for x in ponto:
+        nome = regras.normalizar_nome(x["nome"])
+        ficha[x["chapa"]] = nome
+        if nome:
+            por_nome.setdefault(nome, []).append(x)
+    for p in ligados:
+        em_uso |= {p["chapa"], *(x["chapa"] for x in p.get("anteriores") or [])}
+
+    avisos = []
+    for p in ligados:
+        recusadas = set(p.get("recusadas") or [])
+        # da mais antiga para a mais nova, sem as recusadas
+        fila = sorted((x for x in por_nome.get(ficha.get(p["chapa"]), []) if x["chapa"] not in recusadas),
+                      key=lambda x: (x["data"], x["primeiro"], x["chapa"]))
+        atual = next((i for i, x in enumerate(fila) if x["chapa"] == p["chapa"]), None)
+        novas = [i for i, x in enumerate(fila) if x["chapa"] not in em_uso]
+        if atual is None or not novas:
+            continue
+        # uma por vez, a mais próxima da atual; as outras aparecem depois desta
+        i = min(novas, key=lambda i: abs(i - atual))
+        antiga, nova = (fila[atual], fila[i]) if i > atual else (fila[i], fila[i + 1])
+        avisos.append({
+            "cpf": p["cpf"], "nome": nova["nome"], "outra": fila[i]["chapa"],
+            "antiga": antiga["chapa"], "nova": nova["chapa"],
+            "desde": nova["primeiro"], "antiga_ate": antiga["data"],
+            "juntas": antiga["data"] >= nova["primeiro"],
+        })
+    return sorted(avisos, key=lambda x: x["nome"])

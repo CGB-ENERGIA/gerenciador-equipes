@@ -1,6 +1,7 @@
 """Ponto bruto (AFD): turnos que viram a noite, dias provisórios e as rotas.
 A leitura do arquivo é no navegador (frontend/tests/afd.test.js)."""
 
+import json
 from datetime import datetime
 
 import pytest
@@ -117,3 +118,97 @@ def test_derivar_cria_dia_provisorio_so_onde_nao_ha_tratado(consultas):  # noqa:
     assert j["dias_novos"] == 1 and j["dias_tratados_mantidos"] == 1 and j["marcacoes_com_data_futura"] == 1
     enviado = [p for t, p in feitas if "insert into he_batidas" in t][0][0]
     assert '"data": "2026-12-14"' in enviado and "2026-12-15" not in enviado
+
+
+def test_sugestao_de_chapa_por_nome_parecido_ou_chapa_mais_recente():
+    ponto = [
+        {"chapa": "10", "nome": "JOAO PEDRO LIMA", "data": "2026-12-15"},
+        {"chapa": "20", "nome": "ANA MARIA COSTA", "data": "2026-11-15"},
+        {"chapa": "21", "nome": "ANA MARIA COSTA", "data": "2026-12-15"},
+        {"chapa": "30", "nome": "RITA ALVES SANTOS", "data": "2026-12-15"},
+    ]
+    pendentes = [
+        {"cpf": "1", "nome": "João  Pedro Lima Rocha"},
+        {"cpf": "2", "nome": "ANA MARIA COSTA"},
+        {"cpf": "3", "nome": "RITA ALVES DOS SANTOS"},
+        {"cpf": "4", "nome": "CARLOS TEIXEIRA"},
+        {"cpf": "5", "nome": None},
+    ]
+    s = bruto.sugerir_chapas(pendentes, ponto, ligadas={"30"})
+    assert s["1"] == {"chapa": "10", "nome": "JOAO PEDRO LIMA", "motivo": "nome parecido"}
+    assert s["2"]["chapa"] == "21" and "mais recente" in s["2"]["motivo"]
+    # chapa já ligada a outro CPF não é sugerida, e sem parecido não há palpite
+    assert set(s) == {"1", "2"}
+
+
+# ---- troca de chapa
+
+PONTO_TROCA = [
+    {"chapa": "10", "nome": "ANA SOUZA", "primeiro": "2026-10-16", "data": "2026-11-15"},
+    {"chapa": "20", "nome": "ANA SOUZA", "primeiro": "2026-11-16", "data": "2026-12-15"},
+    {"chapa": "30", "nome": "RUI LIMA", "primeiro": "2026-10-16", "data": "2026-12-15"},
+]
+
+
+def test_chapa_do_dia_segue_a_data_da_troca():
+    ant = bruto.registrar_troca([], "10", "20", "2026-11-16")
+    assert ant == [{"chapa": "10", "ate": "2026-11-15"}]
+    ant = bruto.registrar_troca(ant, "20", "25", "2026-12-01")
+    dias = ["2026-11-15", "2026-11-16", "2026-11-30", "2026-12-01"]
+    assert [bruto.chapa_do_dia(d, "25", ant) for d in dias] == ["10", "20", "20", "25"]
+    assert bruto.chapa_do_dia("2026-01-01", "7", None) == "7"
+
+
+@pytest.mark.parametrize("ligada", ["10", "20"])
+def test_aviso_de_troca_ligado_na_antiga_ou_na_nova(ligada):
+    [a] = bruto.possiveis_trocas([{"cpf": "1", "chapa": ligada}], PONTO_TROCA)
+    assert (a["antiga"], a["nova"], a["desde"], a["juntas"]) == ("10", "20", "2026-11-16", False)
+    assert a["outra"] == ("20" if ligada == "10" else "10")
+
+
+def test_sem_aviso_quando_ja_explicado_recusado_ou_de_outro_cpf():
+    def avisos(*p):
+        return bruto.possiveis_trocas(list(p), PONTO_TROCA)
+    assert avisos({"cpf": "1", "chapa": "20", "anteriores": [{"chapa": "10", "ate": "2026-11-15"}]}) == []
+    assert avisos({"cpf": "1", "chapa": "10", "recusadas": ["20"]}) == []
+    assert avisos({"cpf": "1", "chapa": "10"}, {"cpf": "2", "chapa": "20"}) == []
+    assert avisos({"cpf": "3", "chapa": "30"}) == []
+
+
+def test_tres_chapas_viram_dois_avisos_seguidos():
+    ponto = [*PONTO_TROCA[:2], {"chapa": "25", "nome": "ANA SOUZA", "primeiro": "2026-12-16", "data": "2026-12-20"}]
+    [a] = bruto.possiveis_trocas([{"cpf": "1", "chapa": "25"}], ponto)
+    assert (a["antiga"], a["nova"]) == ("20", "25")
+    [b] = bruto.possiveis_trocas([{"cpf": "1", "chapa": "25", "anteriores": [{"chapa": "20", "ate": "2026-12-15"}]}], ponto)
+    assert (b["antiga"], b["nova"], b["desde"]) == ("10", "20", "2026-11-16")
+
+
+def test_confirmar_troca_grava_e_apaga_so_o_provisorio_fora_de_lugar(consultas):  # noqa: F811
+    feitas, respostas = consultas
+    respostas["from he_cpf where"] = [{"cpf": "1", "chapa": "10", "anteriores": [], "recusadas": []}]
+    respostas["group by chapa"] = PONTO_TROCA
+    respostas["where origem = 'bruto' and chapa = any"] = [
+        {"chapa": "10", "data": "2026-11-15"}, {"chapa": "10", "data": "2026-12-16"}]
+    corpo = {"acao": "trocar", "cpf": "1", "antiga": "10", "nova": "20", "desde": "2026-11-16"}
+    adm = cliente(ADMIN)
+    assert adm.post("/api/he-bruto", json={**corpo, "nova": "30"}).status_code == 409
+    assert adm.post("/api/he-bruto", json={**corpo, "desde": "x"}).status_code == 400
+    assert not any("update he_cpf" in t or "delete" in t for t, _ in feitas)
+    r = adm.post("/api/he-bruto", json=corpo)
+    assert r.status_code == 200 and r.get_json()["provisorios_apagados"] == 1
+    [gravado] = [p for t, p in feitas if "update he_cpf" in t]
+    assert gravado[1] == "20" and '"ate": "2026-11-15"' in gravado[2]
+    [apagado] = [(t, p[0]) for t, p in feitas if "delete from he_batidas" in t]
+    assert "b.origem = 'bruto'" in apagado[0] and "2026-12-16" in apagado[1] and "2026-11-15" not in apagado[1]
+
+
+def test_derivar_separa_os_dias_pela_troca(consultas):  # noqa: F811
+    feitas, respostas = consultas
+    respostas["from he_marcacoes m"] = [
+        {"cpf": "1", "chapa": "20", "anteriores": [{"chapa": "10", "ate": "2026-12-14"}], "marcada_em": dt(m), "gravada_em": dt(m)}
+        for m in ("2026-12-14T20:00", "2026-12-15T05:00", "2026-12-15T20:00", "2026-12-16T05:00")]
+    respostas["insert into he_batidas"] = [{"novas": 2, "alteradas": 0}]
+    assert cliente(ADMIN).post("/api/he-bruto", json={"acao": "derivar", "de": "2026-12-01", "ate": "2026-12-20"}).status_code == 200
+    linhas = json.loads([p for t, p in feitas if "insert into he_batidas" in t][0][0])
+    # o turno da noite que cruza a troca fica na chapa do dia em que começou
+    assert {(x["chapa"], x["data"]) for x in linhas} == {("10", "2026-12-14"), ("20", "2026-12-15")}
