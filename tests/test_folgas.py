@@ -387,3 +387,32 @@ def test_excel_com_corpo_malformado_e_recusado(base, corpo):
 def test_excel_mantem_numero_negativo_como_numero(base):
     r = cliente(ADMIN).post("/api/folgas/excel", json={"colunas": ["DIAS"], "linhas": [[-5]]})
     assert load_workbook(BytesIO(r.data)).active["A2"].value == -5
+
+
+def test_abono_conta_os_dez_dias_vendidos_no_periodo():
+    antiga, ferias = date(2025, 5, 1), (date(2025, 9, 1), date(2025, 9, 20))
+    sem = folgas.situacao_das_ferias(HOJE, date(2020, 1, 1), antiga, [ferias])
+    com = folgas.situacao_das_ferias(HOJE, date(2020, 1, 1), antiga, [(*ferias, True)])
+    assert (sem["aquisitivo"], sem["gozados"]) == ("2025-05-01", 20)
+    assert (com["aquisitivo"], com["gozados"]) == ("2026-05-01", 0)
+
+
+def test_ferias_com_abono_sao_gravadas_e_limitadas_a_20_dias(base):
+    marcar = lambda fim, **extra: cadastrar(SUP_BACABAL, "ausencia", chapa="0010", tipo="FER", inicio="2027-09-06", fim=fim, **extra)
+    ficha = lambda: next(p for p in ler(SUP_BACABAL).get_json()["pessoas"] if p["chapa"] == "0010")["ferias"]
+    assert marcar("2027-10-05", abono=True).status_code == 400
+    assert marcar("2027-09-25", abono=True).status_code == 200
+    assert ficha()["abono"] is True and ficha()["volta"] == "2027-09-26"
+    assert marcar("2027-09-25").status_code == 200 and ficha()["abono"] is True
+    assert marcar("2027-10-05", abono=False).status_code == 200 and ficha()["abono"] is False
+
+
+def test_planilha_de_ferias_mantem_o_abono_ja_marcado():
+    gravadas = {"1001|2027-04-05|FER": {"chapa": "1001", "tipo": "FER", "inicio": "2027-04-05", "fim": "2027-04-24", "abono": True}}
+    def docs(inicio, fim):
+        novas = [("1001", inicio, fim)]
+        return list(folgas.ferias_da_planilha(gravadas, novas, folgas.ferias_trocadas(gravadas, novas)).values())[0]
+    assert docs("2027-04-05", "2027-04-24")["abono"] is True
+    assert docs("2027-04-12", "2027-05-01")["abono"] is True
+    assert "abono" not in docs("2027-04-12", "2027-05-11")  # 30 dias: não há mais o que vender
+    assert "abono" not in docs("2027-09-06", "2027-09-25")

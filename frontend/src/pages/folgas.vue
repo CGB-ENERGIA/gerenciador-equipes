@@ -271,7 +271,7 @@
     </q-dialog>
 
     <q-dialog v-model="dialogo.aberto">
-      <q-card style="width: 460px; max-width: 95vw">
+      <q-card :style="{ width: dialogo.tipo === 'ferias' ? '560px' : '460px', maxWidth: '95vw' }">
         <q-form @submit="salvar">
           <q-card-section class="text-h6">{{ TITULOS[dialogo.tipo] }}</q-card-section>
           <q-card-section class="q-gutter-sm q-pt-none">
@@ -290,7 +290,7 @@
               :options="pessoasFiltradas"
               :max-values="['baixada', 'programar'].includes(dialogo.tipo) ? undefined : 1"
               @filter="filtrarPessoas"
-              @update:model-value="seletorDePessoas?.hidePopup()"
+              @update:model-value="escolheuPessoa"
             />
             <template v-if="dialogo.tipo === 'baixada'">
               <q-input v-model="dialogo.retorno" dense outlined type="date" stack-label label="Último retorno" hint="Vazio: fica sem dados até informar" />
@@ -324,26 +324,64 @@
               :hint="dialogo.tipo === 'saiu' ? 'O ciclo recomeça na volta' : 'Vazio apaga a programação'"
             />
             <template v-else-if="dialogo.tipo === 'ferias'">
-              <div class="row q-col-gutter-sm">
+              <div v-if="pessoaDoDialogo" class="ficha">
+                <div class="ficha__topo">
+                  <div>
+                    <div class="ficha__nome">{{ pessoaDoDialogo.nome }}</div>
+                    <div class="text-caption">
+                      Chapa {{ pessoaDoDialogo.chapa }} · {{ pessoaDoDialogo.funcao || 'Sem função' }} · {{ pessoaDoDialogo.base || 'Sem base' }}
+                    </div>
+                  </div>
+                  <SeloSituacao painel="ferias" :situacao="pessoaDoDialogo.ferias.situacao" />
+                </div>
+                <dl class="ficha__dados">
+                  <div><dt>Data limite</dt><dd>{{ data(pessoaDoDialogo.ferias.limite) }}</dd></div>
+                  <div><dt>Programar até</dt><dd>{{ data(pessoaDoDialogo.ferias.programar) }}</dd></div>
+                  <div><dt>Dias restantes</dt><dd>{{ pessoaDoDialogo.ferias.dias ?? '—' }}</dd></div>
+                  <div><dt>Admissão</dt><dd>{{ data(pessoaDoDialogo.admissao) }}</dd></div>
+                  <div class="ficha__largo"><dt>Supervisor / responsável</dt><dd>{{ pessoaDoDialogo.supervisor || '—' }}</dd></div>
+                  <div v-if="pessoaDoDialogo.ferias.inicio" class="ficha__largo">
+                    <dt>{{ pessoaDoDialogo.ferias.situacao === 'em_ferias' ? 'Em férias' : 'Já marcadas' }}</dt>
+                    <dd>{{ data(pessoaDoDialogo.ferias.inicio) }}, volta em {{ data(pessoaDoDialogo.ferias.volta) }}{{ pessoaDoDialogo.ferias.abono ? ', com abono' : '' }}</dd>
+                  </div>
+                </dl>
+              </div>
+              <div class="campos-ferias">
+                <q-input v-model="dialogo.inicio" dense outlined type="date" stack-label label="Data de início" />
                 <q-input
-                  v-model="dialogo.inicio"
-                  class="col"
+                  v-model.number="dialogo.dias"
                   dense
                   outlined
-                  type="date"
+                  type="number"
+                  min="1"
+                  :max="maximoDeDias"
                   stack-label
-                  label="Entra de férias"
-                />
-                <q-input
-                  v-model="dialogo.volta"
-                  class="col"
-                  dense
-                  outlined
-                  type="date"
-                  stack-label
-                  label="Volta ao trabalho"
+                  label="Quantidade de dias"
                 />
               </div>
+              <div class="row items-center q-gutter-xs">
+                <q-btn
+                  v-for="n in [30, 20, 15, 10].filter(n => n <= maximoDeDias)"
+                  :key="n"
+                  dense
+                  no-caps
+                  unelevated
+                  class="q-px-sm"
+                  :outline="dialogo.dias !== n"
+                  color="primary"
+                  :label="`${n} dias`"
+                  @click="dialogo.dias = n"
+                />
+              </div>
+              <q-toggle
+                :model-value="dialogo.abono"
+                label="Vai haver abono (vende 10 dias e goza até 20)"
+                @update:model-value="mudarAbono"
+              />
+              <div v-if="voltaDasFerias" class="resumo-ferias" role="status">
+                Último dia de férias: <b>{{ data(vespera(voltaDasFerias)) }}</b> · Volta ao trabalho: <b>{{ data(voltaDasFerias) }}</b>
+              </div>
+              <div v-if="avisoDasFerias" class="aviso-ferias" role="status">{{ avisoDasFerias }}</div>
             </template>
             <q-input
               v-else
@@ -431,11 +469,14 @@ const COLUNAS = {
     coluna('dias', 'Dias restantes', r => r.ferias.dias ?? '—'),
     coluna('inicio', 'Início', r => r.ferias.inicio, { format: data }),
     coluna('volta', 'Volta em', r => r.ferias.volta, { format: data }),
+    coluna('abono', 'Abono', r => (r.ferias.abono ? 'Sim' : 'Não')),
     coluna('programacao', 'Programação', r => rotuloDaProgramacao(r.ferias.prog_sit)),
     coluna('acao', 'Ação sugerida', r => acaoDe(r, 'ferias')),
     { name: 'acoes', label: '', field: 'chapa', align: 'right' }
   ]
 }
+// o que sai no Excel de férias, nesta ordem
+const EXCEL_DE_FERIAS = ['chapa', 'nome', 'base', 'funcao', 'limite', 'programar', 'dias', 'inicio', 'volta', 'abono', 'programacao', 'acao']
 const COLUNAS_DO_GRUPO = [
   coluna('nome', 'Nome', 'nome'),
   coluna('limite', 'Data limite', r => r.ferias.limite, { format: data }),
@@ -729,19 +770,45 @@ function abrirProgramar(pessoas) {
 function abrirSaida(pessoa) {
   abrir('saiu', { chapas: [pessoa.chapa], saida: dados.value.hoje })
 }
-function abrirFerias(pessoa) {
+// o que o diálogo mostra e sugere para a pessoa
+function feriasDe(pessoa) {
   // quem já tem a saída marcada para a frente: o diálogo traz essa data e a nova substitui a antiga
   const f = pessoa?.ferias
   // (inclusive a marcada para depois do prazo, que não aparece como "programada")
   const marcada = Boolean(f?.inicio) && f.inicio > dados.value.hoje
-  abrir('ferias', {
-    chapas: pessoa ? [pessoa.chapa] : [],
+  return {
     inicio: marcada ? f.inicio : '',
-    volta: marcada ? f.volta : '',
+    dias: marcada ? diasEntre(f.inicio, f.volta) : 30,
+    abono: marcada && f.abono,
     substitui: marcada ? `${pessoa.chapa}|${f.inicio}|FER` : '',
     // as que podem ser excluídas: a próxima ou a que está em curso
     lancada: f?.inicio ? `${pessoa.chapa}|${f.inicio}|FER` : ''
-  })
+  }
+}
+function abrirFerias(pessoa) {
+  abrir('ferias', { chapas: pessoa ? [pessoa.chapa] : [], ...feriasDe(pessoa) })
+}
+// trocar a pessoa dentro do diálogo traz as férias que ela já tem
+function escolheuPessoa() {
+  seletorDePessoas.value?.hidePopup()
+  if (dialogo.tipo === 'ferias') Object.assign(dialogo, feriasDe(pessoaDoDialogo.value))
+}
+
+const pessoaDoDialogo = computed(() => dados.value.pessoas.find(p => p.chapa === dialogo.chapas?.[0]))
+const maximoDeDias = computed(() => (dialogo.abono ? 20 : 30))
+const diasValidos = computed(() => Number.isInteger(dialogo.dias) && dialogo.dias >= 1 && dialogo.dias <= maximoDeDias.value)
+const voltaDasFerias = computed(() => (dialogo.inicio && diasValidos.value ? somarDias(dialogo.inicio, dialogo.dias) : ''))
+const avisoDasFerias = computed(() => {
+  if (dialogo.dias && !diasValidos.value) return `Informe de 1 a ${maximoDeDias.value} dias.`
+  const limite = pessoaDoDialogo.value?.ferias.limite
+  if (!voltaDasFerias.value || !limite) return ''
+  if (dialogo.inicio > limite) return `Começa depois da data limite (${data(limite)}).`
+  return vespera(voltaDasFerias.value) > limite ? `Termina depois da data limite (${data(limite)}).` : ''
+})
+function mudarAbono(sim) {
+  dialogo.abono = sim
+  if (sim && dialogo.dias > 20) dialogo.dias = 20
+  else if (!sim && dialogo.dias === 20) dialogo.dias = 30
 }
 function abrirLimite(pessoa) {
   abrir('limite', { chapas: [pessoa.chapa], limite: pessoa.ferias.limite || '' })
@@ -751,16 +818,18 @@ const podeSalvar = computed(() => {
   if (!dialogo.chapas?.length) return false
   if (dialogo.tipo === 'baixada') return dialogo.trabalho > 0 && dialogo.folga > 0
   if (dialogo.tipo === 'saiu') return Boolean(dialogo.saida)
-  if (dialogo.tipo === 'ferias') return Boolean(dialogo.inicio && dialogo.volta > dialogo.inicio)
+  if (dialogo.tipo === 'ferias') return Boolean(voltaDasFerias.value)
   return true
 })
 
-// o cadastro guarda o último dia de férias; a tela pergunta o dia da volta
-function vespera(iso) {
+// o cadastro guarda o último dia de férias; a volta é o dia seguinte
+function somarDias(iso, n) {
   const dia = new Date(`${iso}T12:00:00Z`)
-  dia.setUTCDate(dia.getUTCDate() - 1)
+  dia.setUTCDate(dia.getUTCDate() + n)
   return dia.toISOString().slice(0, 10)
 }
+const vespera = iso => somarDias(iso, -1)
+const diasEntre = (inicio, volta) => Math.round((Date.parse(volta) - Date.parse(inicio)) / 864e5)
 
 const salvando = ref(false)
 async function salvar() {
@@ -787,7 +856,8 @@ async function gravarDoDialogo() {
       chapa: [chapas].flat()[0],
       tipo: 'FER',
       inicio: dialogo.inicio,
-      fim: vespera(dialogo.volta),
+      fim: vespera(voltaDasFerias.value),
+      abono: dialogo.abono,
       substitui: dialogo.substitui || ''
     })
   } else {
@@ -881,14 +951,18 @@ async function importar(evento) {
 }
 
 async function excel() {
-  const colunas = COLUNAS[painel.value].filter(c => c.name !== 'acoes')
+  const todas = COLUNAS[painel.value]
+  const colunas = painel.value === 'ferias'
+    ? EXCEL_DE_FERIAS.map(nome => todas.find(c => c.name === nome))
+    : todas.filter(c => c.name !== 'acoes')
   const corpo = {
     painel: painel.value,
     colunas: colunas.map(c => c.label),
     linhas: linhas.value.map(r =>
       colunas.map(c => {
         const valor = typeof c.field === 'function' ? c.field(r) : r[c.field]
-        return String((c.format ? c.format(valor) : valor) ?? '')
+        // número vai como número, para o Excel ordenar e somar
+        return typeof valor === 'number' ? valor : String((c.format ? c.format(valor) : valor) ?? '')
       })
     )
   }
@@ -927,6 +1001,50 @@ async function excel() {
 .filtros .filtro {
   width: 100%;
   min-width: 0;
+}
+.ficha {
+  padding: 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--q-primary, #711424) 7%, transparent);
+}
+.campos-ferias {
+  display: grid;
+  grid-template-columns: 3fr 2fr;
+  gap: 8px;
+}
+.aviso-ferias {
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: #ffe8b3;
+  color: #5c3b00;
+  font-weight: 600;
+}
+.ficha__topo {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+.ficha__nome {
+  font-size: 16px;
+  font-weight: 700;
+}
+.ficha__dados {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+  gap: 8px 12px;
+  margin: 10px 0 0;
+}
+.ficha__largo {
+  grid-column: 1 / -1;
+}
+.ficha__dados dt {
+  font-size: 12px;
+  color: var(--tinta-fraca);
+}
+.ficha__dados dd {
+  margin: 0;
+  font-weight: 600;
 }
 /* no celular a barra ocuparia a tela toda */
 @media (max-width: 599px) {

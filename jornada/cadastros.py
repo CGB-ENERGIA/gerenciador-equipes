@@ -88,6 +88,11 @@ def ausencia(session, c, usuario):
     identificador = f"{chapa}|{inicio}|{tipo}"
     doc = {"chapa": chapa, "tipo": tipo, "inicio": inicio, "fim": fim}
     antes = folgas.ler_um(session, "ausencia", identificador)
+    # quem não manda o abono (a tela da Jornada) não apaga o que estava marcado
+    if tipo == "FER" and (c["abono"] if "abono" in c else (antes or {}).get("abono")):
+        if not folgas.cabe_abono(inicio, fim):
+            raise folgas.Recusa("Com abono, as férias têm no máximo 20 dias (os outros 10 são vendidos).")
+        doc["abono"] = True
     folgas.gravar(session, "ausencia", identificador, doc, usuario["nome"])
     registros = [folgas._registrar(usuario, "ausencia", identificador, antes, doc)]
     # reprogramação: as férias que estavam marcadas saem, para não ficarem duas na pessoa

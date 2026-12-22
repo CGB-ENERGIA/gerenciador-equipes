@@ -217,13 +217,26 @@ def dados():
         if tipo == "resumo":
             r = consulta(session, "select count(*)::int as linhas, count(distinct chapa)::int as colaboradores, "
                                   "min(data)::text as de, max(data)::text as ate from he_batidas")[0]
-            cargas = consulta(session, """select id::text as id, tipo, arquivo, usuario_nome, iniciada_em, concluida_em, linhas, novas, alteradas, iguais,
-                periodo_ini::text as periodo_ini, periodo_fim::text as periodo_fim from he_cargas order by id desc limit 15""")
             cadastro = consulta(session, "select count(*)::int as chapas from he_cadastro")[0]
             bancos = consulta(session, "select periodo::text as periodo, count(*)::int as linhas, count(distinct chapa)::int as colaboradores from he_banco group by periodo order by periodo desc")
             dins = consulta(session, "select referencia::text as periodo, count(*)::int as colaboradores from he_banco_din group by referencia order by referencia desc")
-            meses = consulta(session, "select to_char(data, 'YYYY-MM') as mes, count(*)::int as linhas, count(distinct chapa)::int as colaboradores, count(distinct data)::int as dias, min(data)::text as de, max(data)::text as ate from he_batidas group by 1 order by 1")
-            return responder({**r, "cadastro": cadastro["chapas"], "cargas": cargas, "bancos": bancos, "dins": dins, "meses": meses})
+            return responder({**r, "cadastro": cadastro["chapas"], "bancos": bancos, "dins": dins})
+
+        if tipo == "bases":
+            # por mês o que há no relógio e no ponto tratado; a linha sem mês é o total
+            colunas = """count(*)::int as registros, count(distinct pessoa)::int as pessoas, count(distinct dia)::int as dias,
+                min(dia)::text as de, max(dia)::text as ate"""
+            por_mes = f"select to_char(dia, 'YYYY-MM') as mes, {colunas} from x group by grouping sets ((1), ()) order by 1 desc nulls last"
+
+            def base(origem):
+                linhas = consulta(session, f"with x as ({origem}) {por_mes}")
+                return {"total": next((x for x in linhas if x["mes"] is None), None), "meses": [x for x in linhas if x["mes"]]}
+
+            return responder({
+                # marcação com data depois da gravação não aconteceu (bruto.marcacao_valida)
+                "bruto": base("select cpf as pessoa, marcada_em::date as dia from he_marcacoes where marcada_em <= gravada_em + interval '12 hours'"),
+                # dia em aberto no tratado que hoje mostra o relógio também veio na planilha
+                "tratado": base("select chapa as pessoa, data as dia from he_batidas where origem = 'tratado' or carga_id is not null")})
 
         if tipo == "bruto_resumo":
             return responder(_resumo_bruto(session))
@@ -670,10 +683,8 @@ def ponto_bruto():
                          [cpf, json.dumps([aviso["outra"]])])
                 session.commit()
                 return responder({"ok": True})
-            desde = regras.data_real(c.get("desde"))
-            if not desde:
-                return erro("Informe o dia em que a chapa nova começou.", 400)
-            anteriores = bruto.registrar_troca(pessoa["anteriores"], aviso["antiga"], aviso["nova"], desde)
+            # a chapa nova vale desde o primeiro dia em que aparece no ponto tratado
+            anteriores = bruto.registrar_troca(pessoa["anteriores"], aviso["antiga"], aviso["nova"], aviso["desde"])
             # a chapa que veio depois da antiga pode não ser a última que a pessoa teve
             atual = aviso["nova"] if aviso["antiga"] == pessoa["chapa"] else pessoa["chapa"]
             if atual != aviso["nova"]:

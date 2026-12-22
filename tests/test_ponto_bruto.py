@@ -189,10 +189,9 @@ def test_confirmar_troca_grava_e_apaga_so_o_provisorio_fora_de_lugar(consultas):
     respostas["group by chapa"] = PONTO_TROCA
     respostas["where origem = 'bruto' and chapa = any"] = [
         {"chapa": "10", "data": "2026-11-15"}, {"chapa": "10", "data": "2026-12-16"}]
-    corpo = {"acao": "trocar", "cpf": "1", "antiga": "10", "nova": "20", "desde": "2026-11-16"}
+    corpo = {"acao": "trocar", "cpf": "1", "antiga": "10", "nova": "20", "desde": "2026-12-01"}  # a data enviada não conta: vale a do ponto
     adm = cliente(ADMIN)
     assert adm.post("/api/he-bruto", json={**corpo, "nova": "30"}).status_code == 409
-    assert adm.post("/api/he-bruto", json={**corpo, "desde": "x"}).status_code == 400
     assert not any("update he_cpf" in t or "delete" in t for t, _ in feitas)
     r = adm.post("/api/he-bruto", json=corpo)
     assert r.status_code == 200 and r.get_json()["provisorios_apagados"] == 1

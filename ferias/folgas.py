@@ -55,6 +55,7 @@ DIAS_DE_TRABALHO, DIAS_DE_BAIXADA = 60, 7
 LIMITES_DA_BAIXADA = (15, 30, 45)
 CRITICO, PROXIMO = 90, 180  # dias para acabar o prazo das férias
 DIAS_DE_FERIAS = 30
+DIAS_DE_ABONO = 10  # abono pecuniário: um terço vendido, sobram 20 para gozar (art. 143 da CLT)
 PROGRAMAR_ANTES = 30  # dias antes da data limite em que a programação vence
 MAX_PESSOAS = 2000
 GRUPOS_DE_FUNCAO = (
@@ -168,23 +169,23 @@ def situacao_da_baixada(hoje, marcacao):
 
 def situacao_das_ferias(hoje, admissao, aquisitivo, lancamentos):
     """'aquisitivo' é o fim do período em aberto informado (ou None) e
-    'lancamentos' as férias da pessoa, como (início, último dia)."""
+    'lancamentos' as férias da pessoa, como (início, último dia[, abono])."""
     fim = aquisitivo
     if not fim and admissao and mais_anos(admissao, 1) > hoje:
         fim = mais_anos(admissao, 1) - timedelta(days=1)  # primeiro período: dá para saber
-    lancamentos = sorted(lancamentos)
+    lancamentos = sorted((x[0], x[1], len(x) > 2 and bool(x[2])) for x in lancamentos)
 
-    # cada 30 dias já gozados depois do fim de um período quitam esse período
+    # cada 30 dias já gozados (os vendidos no abono contam) depois do fim de um período quitam esse período
     gozados = 0
-    for inicio, ultimo in lancamentos:
+    for inicio, ultimo, abono in lancamentos:
         if fim and inicio > fim and ultimo < hoje:
-            gozados += (ultimo - inicio).days + 1
+            gozados += (ultimo - inicio).days + 1 + (DIAS_DE_ABONO if abono else 0)
             while gozados >= DIAS_DE_FERIAS:
                 gozados -= DIAS_DE_FERIAS
                 fim = mais_anos(fim, 1)
 
-    atual = next(((i, u) for i, u in lancamentos if i <= hoje <= u), None)
-    seguinte = next(((i, u) for i, u in lancamentos if i > hoje), None)
+    atual = next((x for x in lancamentos if x[0] <= hoje <= x[1]), None)
+    seguinte = next((x for x in lancamentos if x[0] > hoje), None)
     limite = mais_anos(fim, 1) if fim else None
     dias = (limite - hoje).days if limite else None
 
@@ -224,6 +225,7 @@ def situacao_das_ferias(hoje, admissao, aquisitivo, lancamentos):
         "gozados": gozados,
         "inicio": periodo[0].isoformat() if periodo else None,
         "volta": (periodo[1] + timedelta(days=1)).isoformat() if periodo else None,
+        "abono": bool(periodo and periodo[2]),
     }
 
 
@@ -341,7 +343,7 @@ def _pessoas_com_ferias(session, usuario, hoje):
     ferias = {}
     for a in ler_colecao(session, "ausencia").values():
         if a["tipo"] == "FER":
-            ferias.setdefault(a["chapa"], []).append((_dia(a["inicio"]), _dia(a["fim"])))
+            ferias.setdefault(a["chapa"], []).append((_dia(a["inicio"]), _dia(a["fim"]), bool(a.get("abono"))))
 
     pessoas = []
     for p in roster(session, com_livres=True):
@@ -356,7 +358,7 @@ def _pessoas_com_ferias(session, usuario, hoje):
         p["ferias"] = situacao_das_ferias(
             hoje, _dia(p["admissao"]), mais_anos(limite, -1) if limite else None, marcadas)
         # todas as férias lançadas, para o horizonte do ano: [saída, volta]
-        p["lancamentos"] = [[i.isoformat(), (u + timedelta(days=1)).isoformat()] for i, u in marcadas]
+        p["lancamentos"] = [[i.isoformat(), (u + timedelta(days=1)).isoformat()] for i, u, _ in marcadas]
         pessoas.append(p)
     return pessoas
 
@@ -563,6 +565,9 @@ def _celula(valor):
     return f"'{texto_}" if texto_[:1] in ("=", "+", "-", "@") else texto_
 
 
+LARGURAS = {"NOME": 40, "FUNÇÃO": 34, "AÇÃO SUGERIDA": 44, "PROGRAMAÇÃO": 28}
+
+
 def _planilha(titulo, colunas, linhas):
     livro = Workbook()
     aba = livro.active
@@ -577,7 +582,7 @@ def _planilha(titulo, colunas, linhas):
             if isinstance(c.value, date):
                 c.number_format = "DD/MM/YYYY"
     for i, nome in enumerate(colunas, 1):
-        aba.column_dimensions[aba.cell(1, i).column_letter].width = 40 if nome == "NOME" else max(len(nome) + 4, 14)
+        aba.column_dimensions[aba.cell(1, i).column_letter].width = LARGURAS.get(str(nome).upper(), max(len(str(nome)) + 4, 14))
     aba.freeze_panes = "A2"
     saida = BytesIO()
     livro.save(saida)
@@ -638,6 +643,28 @@ def ler_planilha(arquivo, chapas):
     return limites, ferias, recusadas
 
 
+def cabe_abono(inicio, fim):
+    """Quem vende um terço goza no máximo 20 dias."""
+    return (date.fromisoformat(fim) - date.fromisoformat(inicio)).days + 1 <= DIAS_DE_FERIAS - DIAS_DE_ABONO
+
+
+def ferias_da_planilha(gravadas, novas, trocadas):
+    """{id: documento} das férias da planilha. Ela não traz o abono: o que já estava
+    marcado no período (ou no que ele substituiu) continua."""
+    documentos = {}
+    for chapa, inicio, fim in novas:
+        identificador = f"{chapa}|{inicio}|FER"
+        doc = {"chapa": chapa, "tipo": "FER", "inicio": inicio, "fim": fim}
+        antigos = [gravadas.get(identificador) or {}] + [
+            gravadas[i] for i in trocadas
+            if escopos.chp(str(gravadas[i].get("chapa"))) == escopos.chp(chapa)
+            and inicio <= (gravadas[i].get("fim") or "") and (gravadas[i].get("inicio") or "9999") <= fim]
+        if any(a.get("abono") for a in antigos) and cabe_abono(inicio, fim):
+            doc["abono"] = True
+        documentos[identificador] = doc
+    return documentos
+
+
 def ferias_trocadas(gravadas, novas):
     """Ids das férias já gravadas que a planilha remarcou: mesma pessoa, com dias
     em comum com um período novo. Sem isto a pessoa ficava com as duas. Período
@@ -677,11 +704,11 @@ def importar():
             return erro("Não consegui abrir o arquivo. Envie um .xlsx.", 400)
         autor = usuario["nome"]
         gravar_limites(session, limites)
-        for identificador in ferias_trocadas(ler_colecao(session, "ausencia"), ferias):
+        gravadas = ler_colecao(session, "ausencia")
+        trocadas = ferias_trocadas(gravadas, ferias)
+        for identificador in trocadas:
             apagar(session, "ausencia", identificador)
-        gravar_varios(session, "ausencia", {
-            f"{c}|{i}|FER": {"chapa": c, "tipo": "FER", "inicio": i, "fim": f} for c, i, f in ferias
-        }, autor)
+        gravar_varios(session, "ausencia", ferias_da_planilha(gravadas, ferias, trocadas), autor)
         session.commit()
     finally:
         session.close()

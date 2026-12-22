@@ -146,8 +146,9 @@ body.body--dark .he-raiz{--prof:0 1px 2px rgba(0,0,0,.35),0 4px 10px rgba(0,0,0,
 .he-raiz .note a,.he-raiz .ok-txt{color:var(--pos)}
 .he-raiz .bad-txt{color:var(--bad)}
 .he-raiz #drop{border-radius:var(--raio)}
-.he-raiz #drop{border:2px dashed var(--line);cursor:pointer;text-align:center;color:var(--mut);padding:22px 16px}
-.he-raiz #drop.over{border-color:var(--acc);color:var(--acc)}
+.he-raiz #drop{border:2px dashed var(--acc);background:color-mix(in srgb,var(--acc) 9%,var(--card));cursor:pointer;text-align:center;color:var(--mut);padding:32px 16px}
+.he-raiz #drop:hover,.he-raiz #drop.over{background:color-mix(in srgb,var(--acc) 17%,var(--card))}
+.he-raiz #drop.over{border-style:solid}
 .he-raiz #drop b{color:var(--ink);font-size:15px}
 .he-raiz .ok-txt{color:var(--sai)}
 .he-raiz .bad-txt{color:var(--bad)}

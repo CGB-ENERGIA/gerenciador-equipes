@@ -17,163 +17,130 @@
         @drop.prevent="soltou"
       >
         <b>Clique aqui ou arraste as planilhas (.xlsx) ou o arquivo do relógio (.zip ou .txt)</b><br />
-        <span class="note">Pode selecionar vários arquivos ao mesmo tempo. O sistema reconhece o tipo pela aba: Batidas, Cadastro (Pessoas alocadas, Indiretos, Colaboradores) ou Banco Dinâmica. O arquivo do relógio (AFD) vai para o quadro Ponto bruto, logo abaixo.</span>
+        <span class="note">Pode selecionar vários arquivos ao mesmo tempo. O sistema reconhece sozinho o que é cada um: ponto tratado (Batidas), Banco Dinâmica ou arquivo do relógio exportado do Genyos.</span>
       </div>
       <input ref="entrada" type="file" accept=".xlsx,.xlsm,.xls,.zip,.txt,.afd,.aftd" multiple class="hidden" @change="escolheu" />
-      <div class="row" style="margin-top: 12px; align-items: center; gap: 8px; flex-wrap: wrap">
-        <span class="note">Precisa do formato certo? Baixe o modelo (colunas, exemplo e instruções):</span>
-        <button type="button" @click="baixarModelo('batidas')">Modelo de batidas</button>
-        <button type="button" @click="baixarModelo('bancodin')">Modelo do banco dinâmica</button>
-      </div>
-    </div>
 
-    <div id="pontoBruto" ref="quadroBruto" class="card">
-      <h2>Ponto bruto (arquivo do relógio)</h2>
-      <div class="note" style="margin-bottom: 8px">
-        Envie o arquivo AFD exportado do Genyos: o .zip como foi baixado ou o .txt extraído. O ponto tratado tem prioridade: o relógio só vale nos dias em que o tratado ainda não fechou (sem nenhuma batida, ou com a saída faltando), e esses dias ficam como <b>provisórios</b>. Quando o tratado fechar o dia, ele substitui o provisório e a diferença fica em "Últimos ajustes". O turno que passa da meia-noite fica no dia em que começou. Reenviar o mesmo arquivo não duplica nada.
-      </div>
-      <div class="row" style="align-items: center; gap: 8px; flex-wrap: wrap">
-        <input ref="entradaBruto" type="file" accept=".zip,.txt,.afd,.aftd" class="hidden" @change="escolheuBruto" />
-        <button type="button" :disabled="brutoOcupado" @click="entradaBruto.click()">Escolher arquivo do relógio</button>
-        <button v-if="brutoLido" class="pri" type="button" :disabled="brutoOcupado" @click="importarBruto">Importar e atualizar os dias provisórios</button>
-        <span class="note">{{ brutoMsg }}</span>
-      </div>
-      <div v-if="brutoLido" class="note" style="margin-top: 6px">
-        Arquivo: <b>{{ N(brutoLido.marcacoes.length) }}</b> marcações de <b>{{ N(brutoLido.funcionarios.length) }}</b> pessoas, de {{ dbr(brutoFaixa[0]) }} a {{ dbr(brutoFaixa[1]) }}<template v-if="brutoLido.invalidas"> · <span class="bad-txt">{{ N(brutoLido.invalidas) }} linha(s) ilegível(is) ignorada(s)</span></template>.
-      </div>
-      <div v-if="brutoResultado" class="fi info" style="margin-top: 8px; --k: var(--pos)">
-        <b>Importado.</b>
-        <div class="d">
-          {{ N(brutoResultado.novas) }} marcações novas · {{ N(brutoResultado.dias_novos) }} dias provisórios criados · {{ N(brutoResultado.dias_atualizados) }} atualizados · {{ N(brutoResultado.dias_tratados_mantidos) }} dias mantidos porque o tratado já fechou<template v-if="brutoResultado.marcacoes_com_data_futura"> · {{ N(brutoResultado.marcacoes_com_data_futura) }} marcação(ões) com data depois da gravação ignorada(s)</template>.
-        </div>
-      </div>
-      <div v-if="brutoStatus" class="note" style="margin-top: 8px">
-        No banco: {{ N(brutoStatus.marcacoes) }} marcações<template v-if="brutoStatus.marcacoes_ate"> até {{ dbr(brutoStatus.marcacoes_ate) }}</template>.
-        Dias provisórios: {{ N(brutoStatus.dias_bruto) }}<template v-if="brutoStatus.bruto_ate"> ({{ dbr(brutoStatus.bruto_de) }} a {{ dbr(brutoStatus.bruto_ate) }})</template>.
-        Ponto tratado até {{ brutoStatus.tratado_ate ? dbr(brutoStatus.tratado_ate) : '—' }}.
-      </div>
-      <div v-if="brutoStatus && brutoStatus.total_pendentes" style="margin-top: 10px">
-        <b>{{ N(brutoStatus.total_pendentes) }} pessoa(s) do relógio sem chapa.</b>
-        <span class="note"> O sistema liga pelo nome quando ele é único no ponto tratado ou em Colaboradores. Para as demais, confira a sugestão (ou digite outra chapa) e ligue uma a uma ou todas de uma vez; quem ficar com a chapa em branco não é ligado.</span>
-        <div class="tbl" style="margin-top: 6px; max-height: 280px">
-          <table>
-            <thead><tr><th>Nome no relógio</th><th>CPF</th><th>Sugestão</th><th>Chapa</th><th /></tr></thead>
-            <tbody>
-              <tr v-for="x in brutoStatus.pendentes" :key="x.cpf">
-                <td>{{ x.nome }}</td><td>***.{{ x.cpf.slice(3, 6) }}.***-{{ x.cpf.slice(9) }}</td>
-                <td><template v-if="x.sugestao"><b>{{ x.sugestao.chapa }}</b> · {{ x.sugestao.nome }}<br /><span class="note">{{ x.sugestao.motivo }}</span></template><span v-else class="note">nenhum nome parecido no ponto nem em Colaboradores</span></td>
-                <td><input v-model="chapasManuais[x.cpf]" type="text" maxlength="20" style="width: 120px" :aria-label="'Chapa de ' + x.nome" /><div v-if="errosLigar[x.cpf]" class="note bad-txt" style="max-width: 200px">{{ errosLigar[x.cpf] }}</div></td>
-                <td><button type="button" :disabled="brutoOcupado || !chapasManuais[x.cpf]" @click="ligarCpf(x.cpf)">Ligar</button></td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="row" style="margin-top: 6px; gap: 8px"><button class="pri" type="button" :disabled="brutoOcupado || !preenchidas.length" @click="ligarTodas">Ligar todas as preenchidas ({{ N(preenchidas.length) }})</button><button type="button" :disabled="brutoOcupado" @click="reaplicarBruto">Atualizar os dias provisórios</button></div>
-      </div>
-      <div v-if="brutoStatus && brutoStatus.marcacoes && !brutoStatus.total_pendentes" style="margin-top: 6px"><button type="button" :disabled="brutoOcupado" @click="reaplicarBruto">Atualizar os dias provisórios</button></div>
-      <div v-if="brutoStatus && brutoStatus.trocas.length" id="trocasChapa" style="margin-top: 14px">
-        <b>{{ N(brutoStatus.trocas.length) }} possível(is) troca(s) de chapa.</b>
-        <span class="note"> O mesmo nome aparece no ponto tratado com duas chapas. Se for a mesma pessoa, confira o dia em que a nova começou e confirme: as marcações anteriores ficam na chapa antiga e as seguintes vão para a nova. O ponto tratado não muda.</span>
-        <div class="tbl" style="margin-top: 6px; max-height: 280px">
-          <table>
-            <thead><tr><th>Nome</th><th>Chapa antiga</th><th>Chapa nova</th><th>Nova vale desde</th><th /></tr></thead>
-            <tbody>
-              <tr v-for="x in brutoStatus.trocas" :key="x.cpf + x.antiga + x.nova">
-                <td>{{ x.nome }}<template v-if="x.juntas"><br /><span class="note">as duas têm ponto nos mesmos dias: confira se não é outra pessoa</span></template></td>
-                <td><b>{{ x.antiga }}</b><br /><span class="note">até {{ dbr(x.antiga_ate) }}</span></td>
-                <td><b>{{ x.nova }}</b></td>
-                <td><input v-model="x.desde" type="date" :aria-label="'Dia em que a chapa ' + x.nova + ' começou'" /></td>
-                <td style="white-space: nowrap">
-                  <button type="button" :disabled="brutoOcupado || !x.desde" @click="responderTroca(x, 'trocar')">É a mesma pessoa</button>
-                  <button type="button" style="margin-left: 6px" :disabled="brutoOcupado" @click="responderTroca(x, 'recusar_troca')">É outra pessoa</button>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>
-
-    <div v-if="lidos" id="prev" class="card">
-      <h2>Arquivos lidos</h2>
-      <div id="prevtxt">
-        <div v-if="lendo">Lendo os arquivos… (planilhas grandes levam alguns segundos)</div>
-        <div v-for="(m, i) in mensagens" :key="i" style="margin-bottom: 6px">
-          <span v-if="m.erro" class="bad-txt">{{ m.nome }}: {{ m.erro }}</span>
-          <template v-else-if="m.tipo === 'batidas'">
-            <b>Batidas</b> · {{ m.nome }} · {{ N(m.linhas) }} registros de {{ N(m.colabs) }} colaboradores · {{ dbr(m.de) }} a {{ dbr(m.ate) }}<template v-if="m.ignoradas"> · <span class="bad-txt">{{ N(m.ignoradas) }} linhas sem data foram ignoradas</span></template>
-          </template>
-          <template v-else>
-            <b>Banco de horas / premissas</b> · {{ m.nome }}
-            <template v-if="m.abas.length">
-              <div class="note">Informe a <b>data de referência</b> de cada aba que deseja enviar (a data até a qual o banco foi atualizado, por exemplo 01/11, ou o dia 15 de um fechamento). Deixe em branco a que não quer enviar.</div>
-              <div v-for="(a, k) in m.abas" :key="k" style="margin: 4px 0">
-                {{ a.aba }} · {{ a.tipo === 'bancodin' ? 'banco dinâmica' : 'exportação do RM' }} · {{ N(a.linhas.length) }} linhas · referência
-                <input v-model="periodos[a.id]" type="date" @input="limparPrevia" />
-              </div>
+      <div v-if="lidos" id="prev" class="etapa">
+        <h3>Planilhas lidas</h3>
+        <div id="prevtxt">
+          <div v-if="lendo">Lendo os arquivos… (planilhas grandes levam alguns segundos)</div>
+          <div v-for="(m, i) in mensagens" :key="i" style="margin-bottom: 6px">
+            <span v-if="m.erro" class="bad-txt">{{ m.nome }}: {{ m.erro }}</span>
+            <template v-else-if="m.tipo === 'batidas'">
+              <b>Batidas</b> · {{ m.nome }} · {{ N(m.linhas) }} registros de {{ N(m.colabs) }} colaboradores · {{ dbr(m.de) }} a {{ dbr(m.ate) }}<template v-if="m.ignoradas"> · <span class="bad-txt">{{ N(m.ignoradas) }} linhas sem data foram ignoradas</span></template>
             </template>
-            <div v-if="m.premissas">Premissas: {{ N(m.premissas.filter(x => x.tipo === 'processo').length) }} centros de custo e {{ N(m.premissas.filter(x => x.tipo === 'base').length) }} seções</div>
-          </template>
+            <template v-else>
+              <b>Banco de horas / premissas</b> · {{ m.nome }}
+              <template v-if="m.abas.length">
+                <div class="note">Informe a <b>data de referência</b> de cada aba que deseja enviar (a data até a qual o banco foi atualizado, por exemplo 01/11, ou o dia 15 de um fechamento). Deixe em branco a que não quer enviar.</div>
+                <div v-for="(a, k) in m.abas" :key="k" style="margin: 4px 0">
+                  {{ a.aba }} · {{ a.tipo === 'bancodin' ? 'banco dinâmica' : 'exportação do RM' }} · {{ N(a.linhas.length) }} linhas · referência
+                  <input v-model="periodos[a.id]" type="date" @input="limparPrevia" />
+                </div>
+              </template>
+              <div v-if="m.premissas">Premissas: {{ N(m.premissas.filter(x => x.tipo === 'processo').length) }} centros de custo e {{ N(m.premissas.filter(x => x.tipo === 'base').length) }} seções</div>
+            </template>
+          </div>
+        </div>
+        <div class="row" style="margin-top: 10px">
+          <button class="pri" type="button" :disabled="!podeAnalisar || analisando" @click="analisar">Analisar planilha</button>
+          <button type="button" :disabled="!podeEnviar || enviando" @click="enviar">Confirmar e aplicar</button>
+          <span class="note">{{ msg }}</span>
+        </div>
+        <div v-if="RES" id="chips">
+          <div class="note" style="margin: 8px 0 4px">Prévia: nada foi gravado ainda. Clique num resumo para ver os detalhes.</div>
+          <div class="row" style="gap: 8px">
+            <button v-for="c in chips" :key="c.d" class="chip" :style="{ '--cc': `var(${c.cor})` }" :disabled="!c.n || !['criados', 'atualizados', 'erros'].includes(c.d)" @click="abrirPrev(c.d)">{{ N(c.n) }} {{ c.rot }}</button>
+          </div>
+          <div v-if="RES.duplicadas" class="note" style="margin-top: 6px">{{ N(RES.duplicadas) }} linha(s) repetida(s) na planilha (mesma chave): vale a última.</div>
+          <div v-if="RES.totalErros" class="fi alta" style="margin-top: 8px"><b>{{ N(RES.totalErros) }} linha(s) com erro impedem a aplicação.</b><div class="d">Clique no resumo vermelho para ver quais. Corrija a planilha e analise de novo.</div></div>
+          <div v-else class="fi info" style="margin-top: 8px; --k: var(--pos)"><b>Sem erros. Pronto para aplicar.</b><div class="d">Clique em “Confirmar e aplicar” para gravar. Linha que não vier na planilha é mantida.</div></div>
+        </div>
+        <div class="note" style="margin-top: 8px">Primeiro o sistema <b>analisa</b> sem gravar nada e mostra o que é novo, o que muda (de → para) e as linhas com erro. Só depois de analisar, e sem erros, dá para confirmar. Linha nova entra; linha que mudou é atualizada e o antes/depois fica registrado; linha igual não muda nada; linha que não vier no arquivo é mantida.</div>
+      </div>
+
+      <div v-if="resultado.length" id="resul" class="etapa">
+        <h3 class="ok-txt">Planilha importada</h3>
+        <div v-for="[n, r] in resultado" :key="n">
+          <b>{{ n }}</b> · {{ r.arquivo }}: {{ N(r.linhas) }} linhas · <b>{{ N(r.novas) }} novas</b> · <b>{{ N(r.alteradas) }} alteradas</b> · {{ N(r.iguais) }} iguais<template v-if="r.periodo_ini"> · período {{ dbr(r.periodo_ini) }} a {{ dbr(r.periodo_fim) }}</template>
         </div>
       </div>
-      <div class="row" style="margin-top: 10px">
-        <button class="pri" type="button" :disabled="!podeAnalisar || analisando" @click="analisar">Analisar planilha</button>
-        <button type="button" :disabled="!podeEnviar || enviando" @click="enviar">Confirmar e aplicar</button>
-        <span class="note">{{ msg }}</span>
-      </div>
-      <div v-if="RES" id="chips">
-        <div class="note" style="margin: 8px 0 4px">Prévia: nada foi gravado ainda. Clique num resumo para ver os detalhes.</div>
-        <div class="row" style="gap: 8px">
-          <button v-for="c in chips" :key="c.d" class="chip" :style="{ '--cc': `var(${c.cor})` }" :disabled="!c.n || !['criados', 'atualizados', 'erros'].includes(c.d)" @click="abrirPrev(c.d)">{{ N(c.n) }} {{ c.rot }}</button>
+
+      <div id="pontoBruto" class="etapa">
+        <h3>Ponto do relógio</h3>
+        <div v-if="brutoLido" class="note" style="margin-top: 6px">
+          Arquivo: <b>{{ N(brutoLido.marcacoes.length) }}</b> marcações de <b>{{ N(brutoLido.funcionarios.length) }}</b> pessoas, de {{ dbr(brutoFaixa[0]) }} a {{ dbr(brutoFaixa[1]) }}<template v-if="brutoLido.invalidas"> · <span class="bad-txt">{{ N(brutoLido.invalidas) }} linha(s) ilegível(is) ignorada(s)</span></template>.
         </div>
-        <div v-if="RES.duplicadas" class="note" style="margin-top: 6px">{{ N(RES.duplicadas) }} linha(s) repetida(s) na planilha (mesma chave): vale a última.</div>
-        <div v-if="RES.totalErros" class="fi alta" style="margin-top: 8px"><b>{{ N(RES.totalErros) }} linha(s) com erro impedem a aplicação.</b><div class="d">Clique no resumo vermelho para ver quais. Corrija a planilha e analise de novo.</div></div>
-        <div v-else class="fi info" style="margin-top: 8px; --k: var(--pos)"><b>Sem erros. Pronto para aplicar.</b><div class="d">Clique em “Confirmar e aplicar” para gravar. Linha que não vier na planilha é mantida.</div></div>
-      </div>
-      <div class="note" style="margin-top: 8px">Primeiro o sistema <b>analisa</b> sem gravar nada e mostra o que é novo, o que muda (de → para) e as linhas com erro. Só depois de analisar, e sem erros, dá para confirmar. Linha nova entra; linha que mudou é atualizada e o antes/depois fica registrado; linha igual não muda nada; linha que não vier no arquivo é mantida.</div>
-    </div>
-
-    <div v-if="resultado.length" id="resul" class="card">
-      <h2 class="ok-txt">Carga concluída</h2>
-      <div v-for="[n, r] in resultado" :key="n">
-        <b>{{ n }}</b> · {{ r.arquivo }}: {{ N(r.linhas) }} linhas · <b>{{ N(r.novas) }} novas</b> · <b>{{ N(r.alteradas) }} alteradas</b> · {{ N(r.iguais) }} iguais<template v-if="r.periodo_ini"> · período {{ dbr(r.periodo_ini) }} a {{ dbr(r.periodo_fim) }}</template>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>O que o banco tem</h2>
-      <div id="resumo" class="note">
-        <template v-if="erroCarga">{{ erroCarga }}</template>
-        <template v-else-if="!dados">Carregando…</template>
-        <template v-else-if="!dados.res.linhas">O banco ainda está vazio.</template>
-        <template v-else>
-          <b>Período das batidas no banco: {{ dbr(dados.res.de) }} a {{ dbr(dados.res.ate) }}</b> · {{ N(dados.res.linhas) }} registros de {{ N(dados.res.colaboradores) }} colaboradores. Cadastro: {{ N(dados.res.cadastro) }} chapas.
-          <div class="tbl" style="max-height: none; margin-top: 8px">
+        <div v-if="brutoLido || brutoMsg" class="row" style="margin-top: 6px; align-items: center; gap: 8px; flex-wrap: wrap">
+          <button v-if="brutoLido" class="pri" type="button" :disabled="brutoOcupado" @click="importarBruto">Importar arquivo do relógio</button>
+          <span class="note" role="status">{{ brutoMsg }}</span>
+        </div>
+        <div v-if="brutoResultado" class="fi info" style="margin-top: 8px; --k: var(--pos)">
+          <b>Importado.</b>
+          <div class="d">
+            {{ N(brutoResultado.novas) }} marcações novas · {{ N(brutoResultado.dias_novos) }} dias provisórios criados · {{ N(brutoResultado.dias_atualizados) }} atualizados · {{ N(brutoResultado.dias_tratados_mantidos) }} dias mantidos porque o tratado já fechou<template v-if="brutoResultado.marcacoes_com_data_futura"> · {{ N(brutoResultado.marcacoes_com_data_futura) }} marcação(ões) com data depois da gravação ignorada(s)</template>.
+          </div>
+        </div>
+        <div v-if="brutoStatus" class="note" style="margin-top: 8px">
+          No banco: {{ N(brutoStatus.marcacoes) }} marcações<template v-if="brutoStatus.marcacoes_ate"> até {{ dbr(brutoStatus.marcacoes_ate) }}</template>.
+          Dias provisórios: {{ N(brutoStatus.dias_bruto) }}<template v-if="brutoStatus.bruto_ate"> ({{ dbr(brutoStatus.bruto_de) }} a {{ dbr(brutoStatus.bruto_ate) }})</template>.
+          Ponto tratado até {{ brutoStatus.tratado_ate ? dbr(brutoStatus.tratado_ate) : '—' }}.
+        </div>
+        <div v-if="brutoStatus && brutoStatus.marcacoes && !brutoLido" class="row" style="margin-top: 6px; align-items: center; gap: 8px"><button type="button" :disabled="brutoOcupado" @click="reaplicarBruto">Recalcular dias provisórios</button><span class="note">Use depois de cadastrar uma pessoa nova em Colaboradores. Ao importar ou ligar alguém, isso já é feito sozinho.</span></div>
+        <div v-if="aConferir" id="aConferir" style="margin-top: 12px">
+          <h4>Pessoas para conferir ({{ N(aConferir) }})</h4>
+          <div class="note"><b>Sem chapa:</b> as batidas do relógio só entram depois de ligar. <b>Troca de chapa:</b> o mesmo nome tem duas chapas no ponto tratado; se for a mesma pessoa, a nova vale desde o primeiro dia em que aparece lá.</div>
+          <div class="tbl" style="margin-top: 6px; max-height: 420px">
             <table>
-              <thead><tr><th>Mês</th><th>Período com batidas</th><th class="num">Dias</th><th class="num">Colaboradores</th><th class="num">Registros</th></tr></thead>
+              <thead><tr><th>Nome</th><th>Situação</th><th>Encontrado no sistema</th><th>Chapa</th><th /></tr></thead>
               <tbody>
-                <tr v-for="m in dados.res.meses || []" :key="m.mes"><td>{{ m.mes.slice(5) }}/{{ m.mes.slice(0, 4) }}</td><td>{{ dbr(m.de) }} a {{ dbr(m.ate) }}</td><td class="num">{{ N(m.dias) }}</td><td class="num">{{ N(m.colaboradores) }}</td><td class="num">{{ N(m.linhas) }}</td></tr>
+                <tr v-for="x in brutoStatus.pendentes" :key="x.cpf">
+                  <td>{{ x.nome }}<br /><span class="note">CPF ***.{{ x.cpf.slice(3, 6) }}.***-{{ x.cpf.slice(9) }}</span></td>
+                  <td>Sem chapa</td>
+                  <td><template v-if="x.sugestao"><b>{{ x.sugestao.chapa }}</b> · {{ x.sugestao.nome }}<br /><span class="note">{{ x.sugestao.motivo }}</span></template><span v-else class="note">nenhum nome parecido no ponto nem em Colaboradores</span></td>
+                  <td><input v-model="chapasManuais[x.cpf]" type="text" maxlength="20" style="width: 110px" :aria-label="'Chapa de ' + x.nome" /><div v-if="errosLigar[x.cpf]" class="note bad-txt" style="max-width: 200px">{{ errosLigar[x.cpf] }}</div></td>
+                  <td><button type="button" :disabled="brutoOcupado || !chapasManuais[x.cpf]" @click="ligarCpf(x.cpf)">Ligar</button></td>
+                </tr>
+                <tr v-for="x in brutoStatus.trocas" :key="x.cpf + x.antiga + x.nova">
+                  <td>{{ x.nome }}</td>
+                  <td>Troca de chapa</td>
+                  <td><b>{{ x.antiga }}</b> até {{ dbr(x.antiga_ate) }} · <b>{{ x.nova }}</b> desde {{ dbr(x.desde) }}<template v-if="x.juntas"><br /><span class="note">as duas têm ponto nos mesmos dias: confira se não é outra pessoa</span></template></td>
+                  <td><b>{{ x.nova }}</b></td>
+                  <td>
+                    <div class="acoes">
+                      <button type="button" :disabled="brutoOcupado" @click="responderTroca(x, 'trocar')">É a mesma pessoa</button>
+                      <button type="button" :disabled="brutoOcupado" @click="responderTroca(x, 'recusar_troca')">É outra pessoa</button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <div v-if="brutoStatus.total_pendentes" class="row" style="margin-top: 6px"><button class="pri" type="button" :disabled="brutoOcupado || !preenchidas.length" @click="ligarTodas">Ligar todas as preenchidas ({{ N(preenchidas.length) }})</button></div>
+        </div>
+        <details class="note" style="margin-top: 10px"><summary>Como o relógio e o ponto tratado se combinam</summary>O ponto tratado tem prioridade: o relógio só vale nos dias em que o tratado ainda não fechou (sem nenhuma batida, ou com a saída faltando), e esses dias ficam como <b>provisórios</b>. Quando o tratado fechar o dia, ele substitui o provisório e a diferença fica em "Últimos ajustes". O turno que passa da meia-noite fica no dia em que começou. Reenviar o mesmo arquivo não duplica nada.</details>
+      </div>
+    </div>
+
+    <div v-if="erroCarga || !dados" class="card"><h2>O que o banco tem</h2><div class="note">{{ erroCarga || 'Carregando…' }}</div></div>
+    <div v-else id="resumo" class="bases">
+      <div v-for="b in BASES" :key="b.id" class="card">
+        <h2>{{ b.titulo }}</h2>
+        <div v-if="!dados.bases[b.id].total?.registros" class="note">Ainda está vazio.</div>
+        <template v-else>
+          <div class="note">
+            <b>{{ dbr(dados.bases[b.id].total.de) }} a {{ dbr(dados.bases[b.id].total.ate) }}</b> · {{ N(dados.bases[b.id].total.registros) }} {{ b.registros }} de {{ N(dados.bases[b.id].total.pessoas) }} pessoas.
+          </div>
+          <div class="tbl" style="margin-top: 8px; max-height: 300px">
+            <table>
+              <thead><tr><th>Mês</th><th>Período</th><th class="num">Dias</th><th class="num">Pessoas</th><th class="num">{{ b.coluna }}</th></tr></thead>
+              <tbody>
+                <tr v-for="m in dados.bases[b.id].meses" :key="m.mes"><td>{{ m.mes.slice(5) }}/{{ m.mes.slice(0, 4) }}</td><td>{{ dbr(m.de) }} a {{ dbr(m.ate) }}</td><td class="num">{{ N(m.dias) }}</td><td class="num">{{ N(m.pessoas) }}</td><td class="num">{{ N(m.registros) }}</td></tr>
               </tbody>
             </table>
           </div>
         </template>
-      </div>
-    </div>
-
-    <div class="card">
-      <h2>Últimas cargas</h2>
-      <div id="cargas" class="tbl" style="max-height: none">
-        <table>
-          <thead><tr><th>Quando</th><th>Tipo</th><th>Arquivo</th><th>Enviado por</th><th class="num">Linhas</th><th class="num">Novas</th><th class="num">Alteradas</th><th class="num">Iguais</th><th>Período</th></tr></thead>
-          <tbody>
-            <tr v-if="dados && !dados.res.cargas.length"><td colspan="9">Nenhuma carga ainda.</td></tr>
-            <tr v-for="(c, i) in dados?.res.cargas || []" :key="i">
-              <td>{{ quando(c.iniciada_em) }}</td><td>{{ c.tipo }}</td><td>{{ c.arquivo }}</td><td>{{ c.usuario_nome }}</td>
-              <td class="num">{{ N(c.linhas) }}</td><td class="num">{{ N(c.novas) }}</td><td class="num">{{ N(c.alteradas) }}</td><td class="num">{{ N(c.iguais) }}</td>
-              <td>{{ c.periodo_ini ? dbr(c.periodo_ini) + ' a ' + dbr(c.periodo_fim) : '—' }}<span v-if="!c.concluida_em" class="tag bad"> incompleta</span></td>
-            </tr>
-          </tbody>
-        </table>
       </div>
     </div>
 
@@ -184,24 +151,57 @@
       </div>
       <div v-if="!he.pronta" class="note">Disponível quando a análise estiver carregada (é preciso ter batidas no banco).</div>
       <template v-else>
-        <div class="row" style="align-items: center; gap: 8px; flex-wrap: wrap">
-          <label>Mês da meta <input v-model="mesMeta" type="month" @change="montarLinhasMeta" /></label>
-          <button class="pri" type="button" :disabled="gravandoMeta || !linhasMeta.length" @click="gravarMetas">Salvar metas</button>
-          <span class="note">{{ msgMeta }}</span>
+        <div class="barra-meta">
+          <div class="mes-meta" role="group" aria-label="Mês da meta">
+            <span class="rot">Mês da meta</span>
+            <div class="mes-linha">
+              <button type="button" aria-label="Mês anterior" title="Mês anterior" @click="irParaMes(mesMais(mesMeta, -1))">‹</button>
+              <select :value="mesMeta" aria-label="Mês da meta" @change="irParaMes($event.target.value, $event.target)">
+                <option v-for="m in mesesMeta" :key="m" :value="m">{{ nomeMes(m) }}{{ mesesComMeta.has(m) ? ' · com meta' : '' }}</option>
+              </select>
+              <button type="button" aria-label="Próximo mês" title="Próximo mês" @click="irParaMes(mesMais(mesMeta, 1))">›</button>
+              <button v-if="mesMeta !== mesAtual" type="button" @click="irParaMes(mesAtual)">Mês atual</button>
+            </div>
+          </div>
+          <label v-for="[campo, rotulo] in FILTROS_META" :key="campo">{{ rotulo }}
+            <select v-model="filtroMeta[campo]">
+              <option value="">Todos</option>
+              <option v-for="v in opcoesMeta[campo]" :key="v" :value="v">{{ v }}</option>
+            </select>
+          </label>
+          <button v-if="metaFiltrada" type="button" @click="limparFiltroMeta">Limpar filtros</button>
+        </div>
+        <div class="note" style="margin-top: 6px">
+          {{ nomeMes(mesMeta) }} vai de {{ dbr(periodoMeta[0]) }} a {{ dbr(periodoMeta[1]) }}.
+          <template v-if="metaParcial">A meta é do coordenador inteiro; <b>Meta no filtro</b> é a parte das pessoas filtradas.</template>
         </div>
         <div class="tbl" style="margin-top: 8px">
           <table>
-            <thead><tr><th>Coordenador</th><th class="num">Pessoas</th><th class="num">Meta do mês (horas)</th><th class="num">Por pessoa</th></tr></thead>
+            <thead><tr><th>Coordenador</th><th class="num">Pessoas</th><th class="num">Meta do mês (horas)</th><th v-if="metaParcial" class="num">Meta no filtro</th><th class="num">Por pessoa</th></tr></thead>
             <tbody>
-              <tr v-if="!linhasMeta.length"><td colspan="4">Nenhum coordenador com pessoas na análise.</td></tr>
-              <tr v-for="l in linhasMeta" :key="l.coord">
+              <tr v-if="!linhasVisiveis.length"><td :colspan="metaParcial ? 5 : 4">Nenhum coordenador com pessoas {{ metaFiltrada ? 'neste filtro' : 'na análise' }}.</td></tr>
+              <tr v-for="l in linhasVisiveis" :key="l.coord">
                 <td>{{ l.coord }}<span v-if="l.herdada" class="note"> · valor de {{ l.herdada }}</span></td>
-                <td class="num">{{ N(l.pessoas) }}</td>
-                <td class="num"><input v-model="l.horas" type="number" min="0" max="99999" step="0.5" inputmode="decimal" style="width: 110px; text-align: right" :aria-label="'Meta de ' + l.coord" @input="l.herdada = ''" /></td>
+                <td class="num">{{ N(l.noFiltro) }}<span v-if="l.noFiltro !== l.pessoas" class="note"> de {{ N(l.pessoas) }}</span></td>
+                <td class="num"><input :value="l.horas" type="number" min="0" max="99999" step="0.5" inputmode="decimal" style="width: 110px; text-align: right" :aria-label="'Meta de ' + l.coord" @input="digitarMeta(l.coord, $event.target.value)" /></td>
+                <td v-if="metaParcial" class="num">{{ minutosDaMeta(l) == null ? '—' : fmt(Math.round((minutosDaMeta(l) * l.noFiltro) / l.pessoas)) }}</td>
                 <td class="num">{{ porPessoa(l) }}</td>
               </tr>
             </tbody>
+            <tfoot v-if="linhasVisiveis.length">
+              <tr class="subtotal">
+                <td>{{ metaFiltrada ? 'Subtotal do filtro' : 'Total' }} · {{ N(linhasVisiveis.length) }} coordenador(es)<span v-if="subtotal.semMeta" class="note"> · {{ N(subtotal.semMeta) }} sem meta</span></td>
+                <td class="num">{{ N(subtotal.pessoas) }}</td>
+                <td class="num">{{ fmt(subtotal.meta) }}</td>
+                <td v-if="metaParcial" class="num">{{ fmt(subtotal.parte) }}</td>
+                <td class="num">{{ subtotal.comMeta ? fmt(Math.round(subtotal.parte / subtotal.comMeta)) : '—' }}</td>
+              </tr>
+            </tfoot>
           </table>
+        </div>
+        <div class="row" style="margin-top: 8px; align-items: center; gap: 8px">
+          <button class="pri" type="button" :disabled="gravandoMeta || !linhasMeta.length" @click="gravarMetas">Salvar metas</button>
+          <span class="note" role="status">{{ msgMeta || (metaAlterada ? 'Há metas alteradas e ainda não salvas.' : '') }}</span>
         </div>
       </template>
     </div>
@@ -256,10 +256,11 @@
 <script setup>
 import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
 import { apiHE } from '../../composables/useAnaliseHE'
+import { infoDe } from '../../utils/he/analise'
 import { N, dbr, fmt, quando } from '../../utils/he/formato'
 import { faixaDe, lerAFD, textoAFD } from '../../utils/he/afd'
-import { mesDe, metaDoMes, pessoasPorCoord } from '../../utils/he/metas'
-import { carregarXLSX, lerWorkbook, montarModelo } from '../../utils/he/planilhas'
+import { faixaDoMes, mesMais, metaDoMes, minutosDaMeta, periodosDaMeta, pessoasPorCoord, subtotalDaMeta } from '../../utils/he/metas'
+import { carregarXLSX, lerWorkbook } from '../../utils/he/planilhas'
 
 const emit = defineEmits(['aplicada'])
 const he = inject('he')
@@ -295,12 +296,11 @@ const lerArq = f => new Promise((ok, err) => {
   fr.readAsArrayBuffer(f)
 })
 
-// O arquivo do relógio solto na área das planilhas vai para o quadro Ponto bruto; o resto segue como planilha
+// O arquivo do relógio solto na área das planilhas é lido como ponto bruto; o resto segue como planilha
 async function separarAFD(files) {
   const planilhas = []
   for (const f of files) {
     if (/\.(zip|txt|afd|aftd|p7s)$/i.test(f.name)) {
-      quadroBruto.value?.scrollIntoView({ behavior: 'smooth', block: 'center' })
       await lerBruto(f)
     } else planilhas.push(f)
   }
@@ -461,7 +461,7 @@ async function enviar() {
     mensagens.value = []
     limparPrevia()
     emit('aplicada') // a análise recarrega os dados quando a pessoa voltar a ela
-    await carregarCarga()
+    await Promise.all([carregarCarga(), carregarBruto()])
   } catch (e) {
     msg.value = 'Falha no envio: ' + e.message + '. O que já foi enviado fica gravado; pode enviar o arquivo de novo (linhas iguais não mudam nada).'
   } finally {
@@ -469,15 +469,13 @@ async function enviar() {
   }
 }
 
-async function baixarModelo(tipo) {
-  const X = await carregarXLSX()
-  const { wb, arquivo } = montarModelo(X, tipo)
-  X.writeFile(wb, arquivo)
-}
-
 // ---- o que o banco tem
 const dados = ref(null)
 const erroCarga = ref('')
+const BASES = [
+  { id: 'bruto', titulo: 'Banco bruto (relógio)', registros: 'marcações', coluna: 'Marcações' },
+  { id: 'tratado', titulo: 'Banco tratado', registros: 'dias de ponto', coluna: 'Dias de ponto' }
+]
 
 const CAMPO_AJ = { batidas: 'p', previsto: 's', HTRAB: 'ht', HBASE: 'hb', 'EXTRA ENTRADA': 'xe', 'EXTRA ALMOÇO': 'xa', 'EXTRA SAIDA': 'xs', 'EXTRA ENTRADA2': 'xe2', 'EXTRA SAIDA2': 'xs2' }
 const vAj = (c, o) => {
@@ -486,8 +484,8 @@ const vAj = (c, o) => {
 }
 async function carregarCarga() {
   try {
-    const [res, aj] = await Promise.all([apiHE('/api/he-dados?tipo=resumo'), apiHE('/api/he-dados?tipo=ajustes')])
-    dados.value = { res, aj }
+    const [bases, aj] = await Promise.all([apiHE('/api/he-dados?tipo=bases'), apiHE('/api/he-dados?tipo=ajustes')])
+    dados.value = { bases, aj }
     erroCarga.value = ''
   } catch (e) {
     erroCarga.value = 'Não foi possível carregar: ' + e.message
@@ -495,8 +493,6 @@ async function carregarCarga() {
 }
 
 // ---- ponto bruto (AFD do relógio)
-const entradaBruto = ref(null)
-const quadroBruto = ref(null)
 const brutoLido = ref(null)
 const brutoFaixa = ref(['', ''])
 const brutoMsg = ref('')
@@ -505,6 +501,7 @@ const brutoResultado = ref(null)
 const brutoStatus = ref(null)
 const chapasManuais = reactive({})
 const errosLigar = ref({})
+const aConferir = computed(() => (brutoStatus.value ? brutoStatus.value.total_pendentes + brutoStatus.value.trocas.length : 0))
 const preenchidas = computed(() => (brutoStatus.value?.pendentes || [])
   .map(x => ({ cpf: x.cpf, chapa: (chapasManuais[x.cpf] || '').trim() })).filter(x => x.chapa))
 
@@ -518,11 +515,6 @@ async function carregarBruto() {
     brutoMsg.value = 'Ponto bruto indisponível: ' + e.message
   }
 }
-async function escolheuBruto(ev) {
-  const f = ev.target.files[0]
-  ev.target.value = ''
-  if (f) await lerBruto(f)
-}
 async function lerBruto(f) {
   brutoResultado.value = null
   brutoMsg.value = 'Lendo o arquivo…'
@@ -534,7 +526,7 @@ async function lerBruto(f) {
     if (!r.marcacoes.length) throw new Error('o arquivo é do relógio, mas não tem nenhuma marcação.')
     brutoLido.value = r
     brutoFaixa.value = faixaDe(r.marcacoes)
-    brutoMsg.value = 'Arquivo reconhecido. Agora clique em "Importar e atualizar os dias provisórios".'
+    brutoMsg.value = 'Arquivo reconhecido. Agora clique em "Importar arquivo do relógio".'
   } catch (e) {
     brutoLido.value = null
     brutoMsg.value = 'Não foi possível ler: ' + e.message
@@ -569,7 +561,7 @@ async function importarBruto() {
     brutoLido.value = null
     brutoMsg.value = ''
     emit('aplicada')
-    await carregarBruto()
+    await Promise.all([carregarBruto(), carregarCarga()])
   } catch (e) {
     brutoMsg.value = 'Falha no envio: ' + e.message + '. O que já foi enviado fica gravado; pode enviar o arquivo de novo (marcações repetidas não duplicam).'
   } finally {
@@ -577,13 +569,15 @@ async function importarBruto() {
   }
 }
 async function ligarCpf(cpf) {
+  brutoOcupado.value = true
   try {
     await apiHE('/api/he-bruto', 'POST', { acao: 'ligar', cpf, chapa: chapasManuais[cpf] })
     delete chapasManuais[cpf]
-    await carregarBruto()
-    brutoMsg.value = 'Ligado. Clique em "Atualizar os dias provisórios" para refazer os dias.'
+    if (await reaplicarBruto()) brutoMsg.value = 'Ligada, e os dias já foram recalculados.'
   } catch (e) {
     brutoMsg.value = e.message
+  } finally {
+    brutoOcupado.value = false
   }
 }
 async function ligarTodas() {
@@ -603,7 +597,7 @@ async function ligarTodas() {
 async function responderTroca(x, acao) {
   brutoOcupado.value = true
   try {
-    await apiHE('/api/he-bruto', 'POST', { acao, cpf: x.cpf, antiga: x.antiga, nova: x.nova, desde: x.desde })
+    await apiHE('/api/he-bruto', 'POST', { acao, cpf: x.cpf, antiga: x.antiga, nova: x.nova })
     // os dias que saíram da chapa errada voltam na certa
     if (acao === 'trocar') await reaplicarBruto()
     else await carregarBruto()
@@ -624,6 +618,7 @@ async function reaplicarBruto() {
     brutoMsg.value = ''
     emit('aplicada')
     await carregarBruto()
+    return true
   } catch (e) {
     brutoMsg.value = e.message
   } finally {
@@ -636,9 +631,64 @@ const mesMeta = ref('')
 const linhasMeta = ref([])
 const gravandoMeta = ref(false)
 const msgMeta = ref('')
+const metaAlterada = ref(false)
+
+// o mês da meta vai do dia 16 do anterior ao dia 15 dele
+const HOJE = new Date().toLocaleDateString('sv-SE')
+const mesAtual = periodosDaMeta(HOJE, HOJE)[0].mes
+const periodoMeta = computed(() => faixaDoMes(mesMeta.value))
+const mesesComMeta = computed(() => new Set((he.metas || []).map(m => m[0])))
+const mesesMeta = computed(() => {
+  const l = new Set([...mesesComMeta.value, mesMeta.value])
+  for (let i = -12; i <= 3; i++) l.add(mesMais(mesAtual, i))
+  return [...l].filter(Boolean).sort().reverse()
+})
+const nomeMes = m => {
+  if (!m) return ''
+  const s = new Date(m + '-15T12:00:00').toLocaleDateString('pt-BR', { month: 'long' })
+  return s[0].toUpperCase() + s.slice(1) + '/' + m.slice(0, 4)
+}
+function irParaMes(m, campo) {
+  if (metaAlterada.value && !window.confirm('Há metas alteradas e ainda não salvas neste mês. Trocar de mês e descartar?')) {
+    if (campo) campo.value = mesMeta.value
+    return
+  }
+  mesMeta.value = m
+  montarLinhasMeta()
+}
+
+// filtros do card: só mudam o que aparece; salvar grava todos os coordenadores
+const FILTROS_META = [['setor', 'Processo (setor)'], ['base', 'Base'], ['coord', 'Coordenador']]
+const filtroMeta = reactive({ setor: '', base: '', coord: '' })
+const metaFiltrada = computed(() => FILTROS_META.some(([c]) => filtroMeta[c]))
+const metaParcial = computed(() => linhasVisiveis.value.some(l => l.noFiltro !== l.pessoas))
+const limparFiltroMeta = () => FILTROS_META.forEach(([c]) => (filtroMeta[c] = ''))
+const passaMeta = (chapa, menos) => {
+  const ci = infoDe(he.cad, chapa)
+  return FILTROS_META.every(([c]) => c === menos || !filtroMeta[c] || ci[c] === filtroMeta[c])
+}
+// cada filtro só oferece o que existe com os outros dois já escolhidos
+const opcoesMeta = computed(() => Object.fromEntries(FILTROS_META.map(([campo]) => {
+  const v = new Set(he.colabs.filter(c => infoDe(he.cad, c[0]).coord !== '—' && passaMeta(c[0], campo)).map(c => infoDe(he.cad, c[0])[campo]))
+  if (filtroMeta[campo]) v.add(filtroMeta[campo])
+  return [campo, [...v].filter(Boolean).sort((a, b) => a.localeCompare(b, 'pt-BR'))]
+})))
+const linhasVisiveis = computed(() => {
+  const n = pessoasPorCoord(he.colabs.filter(c => passaMeta(c[0])), he.cad)
+  return linhasMeta.value.filter(l => n.has(l.coord)).map(l => ({ ...l, noFiltro: n.get(l.coord) }))
+})
+const subtotal = computed(() => subtotalDaMeta(linhasVisiveis.value))
+function digitarMeta(coord, valor) {
+  const l = linhasMeta.value.find(x => x.coord === coord)
+  l.horas = valor
+  l.herdada = ''
+  metaAlterada.value = true
+  msgMeta.value = ''
+}
 
 function montarLinhasMeta() {
   msgMeta.value = ''
+  metaAlterada.value = false
   if (!he.pronta || !mesMeta.value) {
     linhasMeta.value = []
     return
@@ -652,8 +702,8 @@ function montarLinhasMeta() {
     })
 }
 const porPessoa = l => {
-  const h = parseFloat(String(l.horas).replace(',', '.'))
-  return Number.isFinite(h) && l.pessoas ? fmt(Math.round((h * 60) / l.pessoas)) : '—'
+  const m = minutosDaMeta(l)
+  return m != null && l.pessoas ? fmt(Math.round(m / l.pessoas)) : '—'
 }
 async function gravarMetas() {
   gravandoMeta.value = true
@@ -672,9 +722,26 @@ async function gravarMetas() {
 watch(() => [he.pronta, he.metas, he.cad], montarLinhasMeta)
 
 onMounted(() => {
-  mesMeta.value = he.mesDaMeta || mesDe(new Date().toISOString())
+  mesMeta.value = mesAtual
   montarLinhasMeta()
   carregarCarga()
   carregarBruto()
 })
 </script>
+
+<style scoped>
+.etapa { margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--linha-forte); }
+.etapa h3 { margin: 0 0 6px; font-size: 14px; line-height: 1.4; font-weight: 700; }
+.etapa h4 { margin: 0 0 2px; font-size: 14px; line-height: 1.4; font-weight: 700; }
+#aConferir td { white-space: normal; }
+#aConferir td:last-child { width: 1%; }
+.acoes { display: flex; gap: 6px; white-space: nowrap; }
+.etapa summary { cursor: pointer; }
+.barra-meta { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: flex-end; }
+.barra-meta label, .mes-meta { display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 600; color: var(--mut); }
+.barra-meta label select { min-width: 150px; max-width: 260px; }
+.mes-linha { display: flex; flex-wrap: wrap; gap: 6px; }
+.mes-linha select { min-width: 190px; }
+.subtotal td { font-weight: 700; border-top: 2px solid var(--linha-forte); position: sticky; bottom: 0; background: var(--card); }
+.bases { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 0 14px; align-items: stretch; }
+</style>

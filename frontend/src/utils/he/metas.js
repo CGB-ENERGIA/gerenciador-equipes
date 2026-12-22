@@ -129,3 +129,37 @@ export function metaDaSemana(metaTotal, d1, d2, segunda) {
   const dias = Math.max(0, (Math.min(fim, s + 6 * DIA) - Math.max(ini, s)) / DIA + 1)
   return Math.round((metaTotal * dias) / ((fim - ini) / DIA + 1))
 }
+
+// 'AAAA-MM' somado de n meses
+export function mesMais(mes, n) {
+  const [a, m] = mes.split('-').map(Number)
+  return new Date(Date.UTC(a, m - 1 + n, 1)).toISOString().slice(0, 7)
+}
+
+// primeiro e último dia do mês da meta (16 do anterior a 15 dele)
+export const faixaDoMes = mes => (mes ? [mesMais(mes, -1) + '-16', mes + '-15'] : ['', ''])
+
+// horas digitadas no card de metas, em minutos; null quando está em branco
+export function minutosDaMeta(linha) {
+  const h = parseFloat(String(linha.horas).replace(',', '.'))
+  return Number.isFinite(h) ? Math.round(h * 60) : null
+}
+
+// soma das linhas {horas, pessoas, noFiltro}, em minutos. meta = a do coordenador inteiro;
+// parte = o que cabe às pessoas do filtro; comMeta = pessoas do filtro com meta
+export function subtotalDaMeta(linhas) {
+  const s = { pessoas: 0, meta: 0, parte: 0, comMeta: 0, semMeta: 0 }
+  for (const l of linhas) {
+    const m = minutosDaMeta(l)
+    s.pessoas += l.noFiltro
+    if (m == null) {
+      s.semMeta++
+      continue
+    }
+    s.meta += m
+    s.parte += (m * l.noFiltro) / l.pessoas
+    s.comMeta += l.noFiltro
+  }
+  s.parte = Math.round(s.parte)
+  return s
+}

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { metaDoMes, partesPorChapa, resumoDaMeta, pessoasPorCoord, periodosDaMeta, metaDosPeriodos, metaPorGrupo, pctDaMeta, metaDaSemana, situacaoDaMeta } from '../src/utils/he/metas.js'
+import { metaDoMes, partesPorChapa, resumoDaMeta, pessoasPorCoord, periodosDaMeta, metaDosPeriodos, metaPorGrupo, pctDaMeta, metaDaSemana, situacaoDaMeta, mesMais, faixaDoMes, subtotalDaMeta } from '../src/utils/he/metas.js'
 
 const cad = new Map([
   ['1', { coord: 'ANA' }], ['2', { coord: 'ANA' }], ['3', { coord: 'ANA' }], ['4', { coord: 'ANA' }],
@@ -57,4 +57,19 @@ test('a meta da semana segue os dias dela dentro do período', () => {
   assert.equal(metaDaSemana(300, '2026-11-16', '2026-12-15', '2026-11-16'), 70)
   assert.equal(metaDaSemana(300, '2026-11-16', '2026-12-15', '2026-12-14'), 20)
   assert.equal(metaDaSemana(300, '2026-11-16', '2026-12-15', '2026-12-21'), 0)
+})
+
+test('mês da meta: soma de meses e faixa de 16 a 15', () => {
+  assert.equal(mesMais('2026-12', 1), '2027-01')
+  assert.equal(mesMais('2026-01', -1), '2025-12')
+  assert.deepEqual(faixaDoMes('2027-01'), ['2026-12-16', '2027-01-15'])
+})
+
+test('subtotal: meta inteira do coordenador e a parte das pessoas filtradas', () => {
+  const s = subtotalDaMeta([
+    { horas: '100', pessoas: 10, noFiltro: 4 },
+    { horas: '20,5', pessoas: 2, noFiltro: 2 },
+    { horas: '', pessoas: 5, noFiltro: 1 }
+  ])
+  assert.deepEqual(s, { pessoas: 7, meta: 7230, parte: 2400 + 1230, comMeta: 6, semMeta: 1 })
 })
