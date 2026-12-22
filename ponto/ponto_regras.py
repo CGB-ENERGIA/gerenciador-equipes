@@ -31,8 +31,7 @@ LIMITES = {
 ARTIGOS = {
     "batida_impar": "Batida sem par",
     "sem_batida": "Dia previsto sem batida",
-    "jornada_longa": "Art. 59: jornada acima de 10h",
-    "extra_acima": "Art. 59: mais de 2h extras no dia",
+    "jornada_longa": "Art. 59: mais de 2h extras ou mais de 10h no dia",
     "sem_intervalo": "Art. 71: sem intervalo acima de 6h",
     "intervalo_curto": "Art. 71: intervalo menor que o mínimo",
     "interjornada": "Art. 66: menos de 11h entre jornadas",
@@ -40,7 +39,7 @@ ARTIGOS = {
     "desvio": "Fora do horário previsto",
     "almoco_curto": "Almoço menor que o previsto de 2h",
 }
-GRAVES = {"jornada_longa", "extra_acima", "sem_intervalo", "interjornada", "dias_seguidos"}
+GRAVES = {"jornada_longa", "sem_intervalo", "interjornada", "dias_seguidos"}
 
 
 def hora(minutos):
@@ -110,10 +109,14 @@ def analisar(dias, limites=LIMITES):
             if len(p) % 2 == 1:
                 lista.append(_alerta("batida_impar", f"{len(p)} batida(s); falta a entrada ou a saída."))
             ht = horas(d)
+            # os dois limites do art. 59 viram um alerta só: num dia de base 8h são o mesmo excesso
+            passou = []
             if ht > limites["jornada_max"]:
-                lista.append(_alerta("jornada_longa", f"{duracao(ht)} trabalhadas (limite {duracao(limites['jornada_max'])})."))
+                passou.append(f"{duracao(ht)} trabalhadas (limite {duracao(limites['jornada_max'])})")
             if base and ht - base > limites["extra_max_dia"]:
-                lista.append(_alerta("extra_acima", f"{duracao(ht - base)} além da jornada base de {duracao(base)}."))
+                passou.append(f"{duracao(ht - base)} além da jornada base de {duracao(base)} (limite {duracao(limites['extra_max_dia'])})")
+            if passou:
+                lista.append(_alerta("jornada_longa", "; ".join(passou) + "."))
             if len(p) >= 4:
                 folga = p[2] - p[1]
                 if ht > 360 and folga < limites["intervalo_min"]:

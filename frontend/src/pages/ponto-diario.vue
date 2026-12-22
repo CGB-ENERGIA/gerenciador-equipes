@@ -447,7 +447,7 @@ const route = useRoute()
 const router = useRouter()
 const { marcarSessaoExpirada } = useSessao()
 
-const GRAVES = new Set(['jornada_longa', 'extra_acima', 'sem_intervalo', 'interjornada', 'dias_seguidos'])
+const GRAVES = new Set(['jornada_longa', 'sem_intervalo', 'interjornada', 'dias_seguidos'])
 const FILTROS = [
   { campo: 'base', rotulo: 'Base' },
   { campo: 'setor', rotulo: 'Setor' },

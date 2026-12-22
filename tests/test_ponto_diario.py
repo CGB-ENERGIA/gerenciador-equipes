@@ -48,9 +48,15 @@ def test_batida_impar_e_dia_previsto_sem_batida():
     assert codigos([dia(0, [], hb=0)]) == []  # folga: sem batida é o esperado
 
 
-def test_jornada_acima_de_dez_horas_e_extras_acima_de_duas():
-    alertas = codigos([dia(0, [H(6), H(11), H(12), H(19)])])  # 12h trabalhadas
-    assert "jornada_longa" in alertas and "extra_acima" in alertas
+def test_art_59_da_um_alerta_so_por_dia():
+    def art59(d):
+        return [a["detalhe"] for a in regras.analisar([d])[d["data"]] if a["codigo"] == "jornada_longa"]
+    [os_dois] = art59(dia(0, [H(6), H(11), H(12), H(19)]))  # 12h trabalhadas, base 8h
+    assert "12h00 trabalhadas" in os_dois and "4h00 além" in os_dois
+    [so_extras] = art59(dia(0, [H(7), H(11), H(12), H(17)], hb=H(6)))  # 9h com base de 6h
+    assert "3h00 além" in so_extras and "trabalhadas" not in so_extras
+    [so_jornada] = art59(dia(0, [H(6), H(11), H(12), H(18)], hb=0))  # 11h numa folga
+    assert "11h00 trabalhadas" in so_jornada and "além" not in so_jornada
     assert "jornada_longa" not in codigos([dia(0, [H(7), H(11), H(12), H(17)])])  # 9h
 
 
@@ -121,7 +127,7 @@ def test_montar_devolve_so_quem_tem_batida_no_dia():
     assert [x["chapa"] for x in saida] == ["0010"]  # chapa sem zeros no ponto, com zeros no cadastro
     ana = saida[0]
     assert ana["trabalhado"] == H(12) and ana["saldo"] == H(4)
-    assert {"jornada_longa", "extra_acima", "desvio"} <= set(resumo)
+    assert {"jornada_longa", "desvio"} <= set(resumo)
     assert len(ana["historico"]) == 2
 
 

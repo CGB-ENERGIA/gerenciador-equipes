@@ -201,7 +201,7 @@ CENARIOS = {
     "saida_antecipada": ("Saiu 40 min antes", _saida_antecipada, {"desvio"}, set(), set()),
     "batida_impar": ("Falta a batida de saída", _batida_impar, {"batida_impar"}, set(), set()),
     "sem_batida": ("Dia previsto sem nenhuma batida", _sem_batida, {"sem_batida"}, set(), set()),
-    "jornada_longa": ("12h trabalhadas (art. 59)", _jornada_longa, {"jornada_longa", "extra_acima", "desvio"}, set(), set()),
+    "jornada_longa": ("12h trabalhadas (art. 59)", _jornada_longa, {"jornada_longa", "desvio"}, set(), set()),
     "sem_intervalo": ("9h30 seguidas, sem intervalo (art. 71)", _sem_intervalo, {"sem_intervalo", "desvio"}, set(), set()),
     "intervalo_curto": ("Intervalo de 30 min (art. 71)", _intervalo_curto, {"intervalo_curto"}, set(), set()),
     "interjornada": ("23:30 na véspera, 07:00 hoje (art. 66)", _interjornada, {"interjornada"}, set(), set()),
