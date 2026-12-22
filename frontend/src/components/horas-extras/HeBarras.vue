@@ -5,7 +5,7 @@
       v-for="i in itens"
       :key="i.k"
       class="ghb"
-      :class="{ sel: marcado(i.k) }"
+      :class="{ sel: marcado(i.k), commeta: i.pct != null }"
       :style="{ '--cc': i.cor }"
       :title="`${i.nome}: ${formato(i.v)}`"
       tabindex="0"
@@ -17,6 +17,7 @@
       <span class="nm">{{ i.nome }}</span>
       <div class="tr"><i :style="{ width: (Math.abs(i.v) / mx) * 100 + '%', minWidth: (i.v ? 8 : 0) + 'px', background: i.cor }" /></div>
       <span class="vv">{{ formato(i.v) }}</span>
+      <span v-if="i.pct != null" class="vv"><span class="tag" :class="situacaoDaMeta(i.pct)" title="Quanto usou da meta">{{ rotuloPct(i.pct) }}</span></span>
     </div>
   </template>
 </template>
@@ -24,6 +25,7 @@
 <script setup>
 import { computed } from 'vue'
 import { fmt } from '../../utils/he/formato'
+import { rotuloPct, situacaoDaMeta } from '../../utils/he/metas'
 
 const props = defineProps({
   itens: { type: Array, required: true },

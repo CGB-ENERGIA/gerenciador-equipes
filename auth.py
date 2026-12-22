@@ -15,6 +15,7 @@ COMO FUNCIONA
 """
 
 import hashlib
+import secrets
 from functools import wraps
 
 from flask import g, jsonify, session
@@ -232,7 +233,25 @@ def gerar_hash_senha(senha):
 def senha_confere(usuario, senha):
     if not usuario or not usuario.SENHA_HASH:
         return False
-    return check_password_hash(usuario.SENHA_HASH, senha)
+    return check_password_hash(usuario.SENHA_HASH.removeprefix(PREFIXO_TEMPORARIA), senha)
+
+
+# Senha definida pelo Administrador no reset: vale para entrar, mas a conta só
+# consegue cadastrar a senha nova. A marca vai no próprio campo do hash, então
+# qualquer gravação normal de senha a apaga (e não precisa de coluna nova).
+PREFIXO_TEMPORARIA = "temporaria$"
+
+# sem 0/O, 1/l/I: a senha é ditada ou copiada à mão
+ALFABETO_TEMPORARIA = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+TAMANHO_TEMPORARIA = 10
+
+
+def gerar_senha_temporaria():
+    return "".join(secrets.choice(ALFABETO_TEMPORARIA) for _ in range(TAMANHO_TEMPORARIA))
+
+
+def senha_e_temporaria(usuario):
+    return (usuario.SENHA_HASH or "").startswith(PREFIXO_TEMPORARIA)
 
 
 SENHA_MINIMA = 6
@@ -460,6 +479,7 @@ def descrever_usuario(usuario, incluir_vinculos=True, session=None):
         "responsavel_id": usuario.RESPONSAVEL_ID,
         "responsavel_nome": usuario.responsavel.NOME if usuario.responsavel else None,
         "chapa": usuario.CHAPA,
+        "trocar_senha": senha_e_temporaria(usuario),
     }
     dados["ve_motivo"] = pode_ver_motivo_fora_de_operacao(dados)
     # só os da própria conta: é o que o formulário de edição mostra e grava.
@@ -535,6 +555,7 @@ def descrever_usuarios(session, usuarios):
             "responsavel_id": usuario.RESPONSAVEL_ID,
             "responsavel_nome": responsavel.NOME if responsavel else None,
             "chapa": usuario.CHAPA,
+            "trocar_senha": senha_e_temporaria(usuario),
         }
         dados["ve_motivo"] = pode_ver_motivo_fora_de_operacao(dados)
         dados["vinculos_proprios"] = _vinculos_por_tipo(usuario)

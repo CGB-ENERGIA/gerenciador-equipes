@@ -56,6 +56,10 @@ def exigir_sessao():
     if not usuario:
         return jsonify({"erro": "Faça login para continuar."}), 401
 
+    # com a senha temporária do reset, só dá para cadastrar a nova (ou sair)
+    if usuario.get("trocar_senha") and request.endpoint != "trocar_propria_senha":
+        return jsonify({"erro": "Cadastre a sua nova senha para continuar.", "trocar_senha": True}), 403
+
     # Visualizador não altera nada. A regra fica aqui, num lugar só, porque
     # várias gravações pedem apenas permissão de ver as equipes
     if (
@@ -435,7 +439,8 @@ def atualizar_permissoes_nivel(nivel):
 @app.route("/api/minha-senha", methods=["PUT"])
 @auth.exige_login
 def trocar_propria_senha():
-    """Qualquer pessoa logada pode trocar a propria senha, informando a atual.
+    """Qualquer pessoa logada pode trocar a propria senha, informando a atual
+    (dispensada quando a senha é a temporária do reset).
 
     Usa exige_login, e nao exige_permissao, porque nao depende de nivel:
     todo usuario logado pode trocar a propria senha.
@@ -465,7 +470,13 @@ def trocar_propria_senha():
             .first()
         )
 
-        if not usuario or not auth.senha_confere(usuario, senha_atual):
+        # com senha temporária a pessoa acabou de entrar com ela: não pede de novo,
+        # mas a nova precisa ser diferente
+        temporaria = bool(usuario) and auth.senha_e_temporaria(usuario)
+        if temporaria and auth.senha_confere(usuario, senha_nova):
+            return jsonify({"erro": "A nova senha precisa ser diferente da temporária."}), 400
+
+        if not usuario or not (temporaria or auth.senha_confere(usuario, senha_atual)):
             registrar_falha_login(chave_senha, None)
             return jsonify({"erro": "Senha atual incorreta."}), 400
 

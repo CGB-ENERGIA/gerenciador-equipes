@@ -1,6 +1,7 @@
 // Estado e carregamento da Análise de Horas Extras (tela nativa em Vue).
 // O servidor calcula tudo por pessoa uma vez por período; filtrar é só escolher as pessoas e somar aqui.
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import { mesDe, partesPorChapa, periodosDaMeta } from '../utils/he/metas'
 import { FIL, LIM, aplicarSel, montarCad, montarView, opcoesDosFiltros, infoDe, chapasFiltradas } from '../utils/he/analise'
 
 export async function apiHE(url, metodo = 'GET', corpo) {
@@ -44,6 +45,30 @@ export function useAnaliseHE() {
   const opcoes = shallowRef({})
   const view0 = shallowRef(null)
   const view = computed(() => aplicarSel(view0.value, periodo.value))
+
+  // metas de HE por coordenador: [[mes, coordenador, horas]]
+  const metas = shallowRef([])
+  const mesDaMeta = computed(() => mesDe(d2.value) || mesDe(new Date().toISOString()))
+  const periodosMeta = computed(() => periodosDaMeta(d1.value, d2.value))
+  const partesMeta = computed(() => partesPorChapa(colabs.value, cad.value, metas.value, periodosMeta.value))
+  async function carregarMetas() {
+    try {
+      metas.value = (await apiHE('/api/he-dados?tipo=metas')).metas || []
+    } catch {
+      metas.value = []
+    }
+  }
+
+  // ponto bruto: dias provisórios (do relógio) ainda sem o tratado
+  const bruto = shallowRef(null)
+  async function carregarBruto() {
+    try {
+      const r = await apiHE('/api/he-dados?tipo=bruto_resumo')
+      bruto.value = r.dias_bruto ? r : null
+    } catch {
+      bruto.value = null
+    }
+  }
 
   const bancos = shallowRef([])
   const focoBanco = ref(null)
@@ -119,6 +144,7 @@ export function useAnaliseHE() {
       const fora = cb.fora ? ` ${cb.fora.toLocaleString('pt-BR')} sem cadastro ou desligados ficam fora da análise.` : ''
       fonte.value = { res, fora }
       bancos.value = res.dins || []
+      await Promise.all([carregarMetas(), carregarBruto()])
       aviso.value = ''
       pronta.value = true
       await atualizar()
@@ -203,6 +229,12 @@ export function useAnaliseHE() {
     view0,
     view,
     bancos,
+    metas,
+    bruto,
+    mesDaMeta,
+    partesMeta,
+    periodosMeta,
+    carregarMetas,
     focoBanco,
     nivelGestor,
     carregar,

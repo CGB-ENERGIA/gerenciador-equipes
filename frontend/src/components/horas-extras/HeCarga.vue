@@ -27,6 +27,50 @@
       </div>
     </div>
 
+    <div class="card" id="pontoBruto">
+      <h2>Ponto bruto (arquivo do relógio)</h2>
+      <div class="note" style="margin-bottom: 8px">
+        Envie o arquivo AFD (.txt) exportado do Genyos. Os dias que ainda não têm o ponto tratado entram como <b>provisórios</b>; quando o tratado do dia chegar pela planilha de batidas, ele substitui o provisório e a diferença fica em "Últimos ajustes". O turno que passa da meia-noite fica no dia em que começou. Reenviar o mesmo arquivo não duplica nada.
+      </div>
+      <div class="row" style="align-items: center; gap: 8px; flex-wrap: wrap">
+        <input ref="entradaBruto" type="file" accept=".txt,.afd,.aftd,.AFD,.AFTD" class="hidden" @change="escolheuBruto" />
+        <button type="button" :disabled="brutoOcupado" @click="entradaBruto.click()">Escolher arquivo do relógio</button>
+        <button v-if="brutoLido" class="pri" type="button" :disabled="brutoOcupado" @click="importarBruto">Importar e atualizar os dias provisórios</button>
+        <span class="note">{{ brutoMsg }}</span>
+      </div>
+      <div v-if="brutoLido" class="note" style="margin-top: 6px">
+        Arquivo: <b>{{ N(brutoLido.marcacoes.length) }}</b> marcações de <b>{{ N(brutoLido.funcionarios.length) }}</b> pessoas, de {{ dbr(brutoFaixa[0]) }} a {{ dbr(brutoFaixa[1]) }}<template v-if="brutoLido.invalidas"> · <span class="bad-txt">{{ N(brutoLido.invalidas) }} linha(s) ilegível(is) ignorada(s)</span></template>.
+      </div>
+      <div v-if="brutoResultado" class="fi info" style="margin-top: 8px; --k: var(--pos)">
+        <b>Importado.</b>
+        <div class="d">
+          {{ N(brutoResultado.novas) }} marcações novas · {{ N(brutoResultado.dias_novos) }} dias provisórios criados · {{ N(brutoResultado.dias_atualizados) }} atualizados · {{ N(brutoResultado.dias_tratados_mantidos) }} dias mantidos porque já têm o tratado<template v-if="brutoResultado.marcacoes_com_data_futura"> · {{ N(brutoResultado.marcacoes_com_data_futura) }} marcação(ões) com data depois da gravação ignorada(s)</template>.
+        </div>
+      </div>
+      <div v-if="brutoStatus" class="note" style="margin-top: 8px">
+        No banco: {{ N(brutoStatus.marcacoes) }} marcações<template v-if="brutoStatus.marcacoes_ate"> até {{ dbr(brutoStatus.marcacoes_ate) }}</template>.
+        Dias provisórios: {{ N(brutoStatus.dias_bruto) }}<template v-if="brutoStatus.bruto_ate"> ({{ dbr(brutoStatus.bruto_de) }} a {{ dbr(brutoStatus.bruto_ate) }})</template>.
+        Ponto tratado até {{ brutoStatus.tratado_ate ? dbr(brutoStatus.tratado_ate) : '—' }}.
+      </div>
+      <div v-if="brutoStatus && brutoStatus.total_pendentes" style="margin-top: 10px">
+        <b>{{ N(brutoStatus.total_pendentes) }} pessoa(s) do relógio sem chapa.</b>
+        <span class="note"> O sistema liga pelo nome quando ele é único no ponto tratado. Informe a chapa das demais para entrarem nos dias provisórios.</span>
+        <div class="tbl" style="margin-top: 6px; max-height: 280px">
+          <table>
+            <thead><tr><th>Nome no relógio</th><th>CPF</th><th>Chapa</th><th /></tr></thead>
+            <tbody>
+              <tr v-for="x in brutoStatus.pendentes" :key="x.cpf">
+                <td>{{ x.nome }}</td><td>***.{{ x.cpf.slice(3, 6) }}.***-{{ x.cpf.slice(9) }}</td>
+                <td><input v-model="chapasManuais[x.cpf]" type="text" maxlength="20" style="width: 120px" :aria-label="'Chapa de ' + x.nome" /></td>
+                <td><button type="button" :disabled="!chapasManuais[x.cpf]" @click="ligarCpf(x.cpf)">Ligar</button></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div style="margin-top: 6px"><button type="button" :disabled="brutoOcupado" @click="reaplicarBruto">Atualizar os dias provisórios</button></div>
+      </div>
+    </div>
+
     <div v-if="lidos" id="prev" class="card">
       <h2>Arquivos lidos</h2>
       <div id="prevtxt">
@@ -110,22 +154,33 @@
       </div>
     </div>
 
-    <div class="card">
-      <h2>Correções do banco de horas</h2>
-      <div class="note" style="margin-bottom: 6px">Fechamentos reenviados com valores diferentes: o novo substitui o antigo e o que era fica aqui. O histórico não pode ser alterado nem apagado.</div>
-      <div id="ajBanco" class="tbl">
-        <div v-if="erroBanco" class="note" style="padding: 8px">{{ erroBanco }}</div>
-        <div v-else-if="ajBanco && !ajBanco.length" class="note" style="padding: 8px">Nenhuma correção até agora.</div>
-        <table v-else-if="ajBanco">
-          <thead><tr><th>Quando</th><th>Fechamento</th><th>Colaborador</th><th>O que mudou</th></tr></thead>
-          <tbody>
-            <tr v-for="(a, i) in ajBanco" :key="i">
-              <td>{{ quando(a.em) }}</td><td>{{ dbr(a.periodo) }}</td><td>{{ a.chapa }} · {{ a.nome || '' }}</td>
-              <td><div v-for="c in a.campos" :key="c">{{ c }}: {{ vBanco(c, a.antes) }} → <b>{{ vBanco(c, a.depois) }}</b></div></td>
-            </tr>
-          </tbody>
-        </table>
+    <div class="card" id="metasHE">
+      <h2>Meta de horas extras por coordenador</h2>
+      <div class="note" style="margin-bottom: 8px">
+        Informe a meta mensal de horas extras de cada coordenador. Ela é dividida igualmente entre as pessoas dele, e o indicador de meta do Resumo compara com o realizado. Mês sem meta própria usa a do mês anterior.
       </div>
+      <div v-if="!he.pronta" class="note">Disponível quando a análise estiver carregada (é preciso ter batidas no banco).</div>
+      <template v-else>
+        <div class="row" style="align-items: center; gap: 8px; flex-wrap: wrap">
+          <label>Mês da meta <input v-model="mesMeta" type="month" @change="montarLinhasMeta" /></label>
+          <button class="pri" type="button" :disabled="gravandoMeta || !linhasMeta.length" @click="gravarMetas">Salvar metas</button>
+          <span class="note">{{ msgMeta }}</span>
+        </div>
+        <div class="tbl" style="margin-top: 8px">
+          <table>
+            <thead><tr><th>Coordenador</th><th class="num">Pessoas</th><th class="num">Meta do mês (horas)</th><th class="num">Por pessoa</th></tr></thead>
+            <tbody>
+              <tr v-if="!linhasMeta.length"><td colspan="4">Nenhum coordenador com pessoas na análise.</td></tr>
+              <tr v-for="l in linhasMeta" :key="l.coord">
+                <td>{{ l.coord }}<span v-if="l.herdada" class="note"> · valor de {{ l.herdada }}</span></td>
+                <td class="num">{{ N(l.pessoas) }}</td>
+                <td class="num"><input v-model="l.horas" type="number" min="0" max="99999" step="0.5" inputmode="decimal" style="width: 110px; text-align: right" :aria-label="'Meta de ' + l.coord" @input="l.herdada = ''" /></td>
+                <td class="num">{{ porPessoa(l) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
     </div>
 
     <div class="card">
@@ -176,12 +231,15 @@
 </template>
 
 <script setup>
-import { computed, onMounted, reactive, ref } from 'vue'
+import { computed, inject, onMounted, reactive, ref, watch } from 'vue'
 import { apiHE } from '../../composables/useAnaliseHE'
 import { N, dbr, fmt, quando } from '../../utils/he/formato'
+import { faixaDe, lerAFD } from '../../utils/he/afd'
+import { mesDe, metaDoMes, pessoasPorCoord } from '../../utils/he/metas'
 import { carregarXLSX, lerWorkbook, montarModelo } from '../../utils/he/planilhas'
 
 const emit = defineEmits(['aplicada'])
+const he = inject('he')
 
 const entrada = ref(null)
 const sobre = ref(false)
@@ -383,20 +441,12 @@ async function baixarModelo(tipo) {
 // ---- o que o banco tem
 const dados = ref(null)
 const erroCarga = ref('')
-const ajBanco = ref(null)
-const erroBanco = ref('')
 
 const CAMPO_AJ = { batidas: 'p', previsto: 's', HTRAB: 'ht', HBASE: 'hb', 'EXTRA ENTRADA': 'xe', 'EXTRA ALMOÇO': 'xa', 'EXTRA SAIDA': 'xs', 'EXTRA ENTRADA2': 'xe2', 'EXTRA SAIDA2': 'xs2' }
 const vAj = (c, o) => {
   const v = o[CAMPO_AJ[c]]
   return Array.isArray(v) ? v.map(fmt).join(' · ') || '—' : v == null ? '—' : fmt(v)
 }
-const ROT = { EXTRA_ANT: 'ea', FALTA_ANT: 'fa', ATRASO_ANT: 'aa', SALDOANT: 'sa', EXTRA_ATU: 'ee', FALTA_ATU: 'fe', ATRASO_ATU: 'ae', SALDO: 's', CCUSTO: 'ccusto', SECAO: 'secao', PERC_RAT: 'perc', ANT_REALIZADAS: 'ea', ANT_ATRASOS: 'aa', ANT_SALDO: 'sa', ATUAL_REALIZADAS: 'ee', ATUAL_ATRASOS: 'ae', ATUAL_SALDO: 's', POSITIVAS: 'pos', NEGATIVAS: 'neg' }
-const vBanco = (c, o) => {
-  const x = o[ROT[c]]
-  return typeof x === 'number' && c !== 'PERC_RAT' ? (x < 0 ? '−' + fmt(-x) : fmt(x)) : x == null ? '—' : String(x)
-}
-
 async function carregarCarga() {
   try {
     const [res, aj] = await Promise.all([apiHE('/api/he-dados?tipo=resumo'), apiHE('/api/he-dados?tipo=ajustes')])
@@ -405,13 +455,152 @@ async function carregarCarga() {
   } catch (e) {
     erroCarga.value = 'Não foi possível carregar: ' + e.message
   }
+}
+
+// ---- ponto bruto (AFD do relógio)
+const entradaBruto = ref(null)
+const brutoLido = ref(null)
+const brutoFaixa = ref(['', ''])
+const brutoMsg = ref('')
+const brutoOcupado = ref(false)
+const brutoResultado = ref(null)
+const brutoStatus = ref(null)
+const chapasManuais = reactive({})
+
+async function carregarBruto() {
   try {
-    ajBanco.value = (await apiHE('/api/he-dados?tipo=ajustes_banco')).ajustes
-    erroBanco.value = ''
+    brutoStatus.value = await apiHE('/api/he-bruto', 'POST', { acao: 'status' })
   } catch (e) {
-    erroBanco.value = 'Não foi possível carregar: ' + e.message
+    brutoStatus.value = null
+    brutoMsg.value = 'Ponto bruto indisponível: ' + e.message
+  }
+}
+async function escolheuBruto(ev) {
+  const f = ev.target.files[0]
+  ev.target.value = ''
+  if (!f) return
+  brutoResultado.value = null
+  brutoMsg.value = 'Lendo o arquivo…'
+  brutoOcupado.value = true
+  try {
+    const r = lerAFD(await f.text())
+    if (!r.marcacoes.length) throw new Error('nenhuma marcação encontrada. É o arquivo AFD (.txt) do relógio?')
+    brutoLido.value = r
+    brutoFaixa.value = faixaDe(r.marcacoes)
+    brutoMsg.value = ''
+  } catch (e) {
+    brutoLido.value = null
+    brutoMsg.value = 'Não foi possível ler: ' + e.message
+  } finally {
+    brutoOcupado.value = false
+  }
+}
+async function derivarBruto(de, ate) {
+  brutoMsg.value = 'Atualizando os dias provisórios…'
+  return apiHE('/api/he-bruto', 'POST', { acao: 'derivar', de, ate })
+}
+async function importarBruto() {
+  const r = brutoLido.value
+  const [de, ate] = brutoFaixa.value
+  if ((new Date(ate) - new Date(de)) / 864e5 > 62) {
+    brutoMsg.value = 'O arquivo cobre mais de 62 dias. Exporte um período menor do Genyos.'
+    return
+  }
+  brutoOcupado.value = true
+  brutoResultado.value = null
+  try {
+    const TAM = 3000
+    let novas = 0
+    const total = Math.max(r.marcacoes.length, r.funcionarios.length)
+    for (let i = 0; i < total; i += TAM) {
+      const x = await apiHE('/api/he-bruto', 'POST', { acao: 'lote', funcionarios: r.funcionarios.slice(i, i + TAM), marcacoes: r.marcacoes.slice(i, i + TAM) })
+      novas += x.novas
+      brutoMsg.value = `Enviando… ${N(Math.min(i + TAM, r.marcacoes.length))} de ${N(r.marcacoes.length)} marcações`
+    }
+    const d = await derivarBruto(de, ate)
+    brutoResultado.value = { ...d, novas }
+    brutoLido.value = null
+    brutoMsg.value = ''
+    emit('aplicada')
+    await carregarBruto()
+  } catch (e) {
+    brutoMsg.value = 'Falha no envio: ' + e.message + '. O que já foi enviado fica gravado; pode enviar o arquivo de novo (marcações repetidas não duplicam).'
+  } finally {
+    brutoOcupado.value = false
+  }
+}
+async function ligarCpf(cpf) {
+  try {
+    await apiHE('/api/he-bruto', 'POST', { acao: 'ligar', cpf, chapa: chapasManuais[cpf] })
+    delete chapasManuais[cpf]
+    await carregarBruto()
+    brutoMsg.value = 'Ligado. Clique em "Atualizar os dias provisórios" para refazer os dias.'
+  } catch (e) {
+    brutoMsg.value = e.message
+  }
+}
+async function reaplicarBruto() {
+  const st = brutoStatus.value
+  if (!st || !st.marcacoes_ate) return
+  const ate = st.marcacoes_ate
+  const de = new Date(new Date(ate).getTime() - 61 * 864e5).toISOString().slice(0, 10)
+  brutoOcupado.value = true
+  try {
+    brutoResultado.value = { ...(await derivarBruto(de, ate)), novas: 0 }
+    brutoMsg.value = ''
+    emit('aplicada')
+    await carregarBruto()
+  } catch (e) {
+    brutoMsg.value = e.message
+  } finally {
+    brutoOcupado.value = false
   }
 }
 
-onMounted(carregarCarga)
+// ---- meta de HE por coordenador
+const mesMeta = ref('')
+const linhasMeta = ref([])
+const gravandoMeta = ref(false)
+const msgMeta = ref('')
+
+function montarLinhasMeta() {
+  msgMeta.value = ''
+  if (!he.pronta || !mesMeta.value) {
+    linhasMeta.value = []
+    return
+  }
+  const n = pessoasPorCoord(he.colabs, he.cad)
+  linhasMeta.value = [...n]
+    .sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
+    .map(([coord, pessoas]) => {
+      const m = metaDoMes(he.metas, mesMeta.value, coord)
+      return { coord, pessoas, horas: m ? String(m.horas) : '', herdada: m && m.de !== mesMeta.value ? m.de.slice(5) + '/' + m.de.slice(0, 4) : '' }
+    })
+}
+const porPessoa = l => {
+  const h = parseFloat(String(l.horas).replace(',', '.'))
+  return Number.isFinite(h) && l.pessoas ? fmt(Math.round((h * 60) / l.pessoas)) : '—'
+}
+async function gravarMetas() {
+  gravandoMeta.value = true
+  msgMeta.value = ''
+  try {
+    await apiHE('/api/he-metas', 'POST', { mes: mesMeta.value, metas: linhasMeta.value.map(l => ({ coord: l.coord, horas: l.horas === '' ? null : l.horas })) })
+    await he.carregarMetas()
+    montarLinhasMeta()
+    msgMeta.value = 'Metas salvas.'
+  } catch (e) {
+    msgMeta.value = 'Não foi possível salvar: ' + e.message
+  } finally {
+    gravandoMeta.value = false
+  }
+}
+watch(() => [he.pronta, he.metas, he.cad], montarLinhasMeta)
+
+onMounted(() => {
+  mesMeta.value = he.mesDaMeta || mesDe(new Date().toISOString())
+  montarLinhasMeta()
+  carregarCarga()
+  carregarBruto()
+})
 </script>

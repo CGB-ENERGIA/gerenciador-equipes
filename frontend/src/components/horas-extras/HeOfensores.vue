@@ -7,7 +7,10 @@
           <tr v-for="(c, i) in top" :key="c.chapa" tabindex="0" :data-ch="c.chapa" @click="modal.detalhe(c.chapa)" @keydown.enter.prevent="modal.detalhe(c.chapa)">
             <td style="width: 30px">{{ i + 1 }}</td>
             <td>{{ c.nome }}<br /><span class="sub">{{ c.funcao }} · {{ c.ci.sup }}</span></td>
-            <td class="num" style="width: 80px"><b><HeHora :m="vs(c)" /></b></td>
+            <td class="num" style="width: 80px">
+              <b><HeHora :m="vs(c)" /></b>
+              <template v-if="!he.periodo && pct(c) != null"><br /><span class="tag" :class="situacaoDaMeta(pct(c))" :title="'Meta no período: ' + fmt(parte(c))">{{ rotuloPct(pct(c)) }} da meta</span></template>
+            </td>
             <td class="num" style="width: 130px">
               <span v-if="!vs(c)" class="zero">—</span>
               <span v-else class="tag" :class="vs(c) > 0 ? 'ok' : 'bad'">{{ diasDe(vs(c)).texto }}</span>
@@ -44,7 +47,10 @@
             <tr v-for="(c, i) in linhas.slice(0, 3000)" :key="c.chapa" tabindex="0" :data-ch="c.chapa" @click="modal.detalhe(c.chapa)" @keydown.enter.prevent="modal.detalhe(c.chapa)">
               <td>{{ i + 1 }}</td><td>{{ c.chapa }}</td><td>{{ c.nome }}</td><td>{{ c.funcao }}</td><td>{{ c.ci.base }}</td><td>{{ c.ci.setor }}</td><td>{{ c.ci.sup }}</td><td>{{ c.ci.coord }}</td><td>{{ c.ci.eq }}</td>
               <td v-for="k in ['ent', 'alm', 'sai']" :key="k" class="num" :class="{ zero: !c[k] }"><HeHora :m="c[k]" /></td>
+              <td class="num" :class="{ zero: !c.fal }"><HeHora :m="c.fal" /></td>
               <td class="num"><b><HeHora :m="c.total" /></b></td>
+              <td class="num"><HeHora v-if="parte(c) != null" :m="parte(c)" /><span v-else class="zero">—</span></td>
+              <td class="num"><span v-if="pct(c) == null" class="zero">—</span><span v-else class="tag" :class="situacaoDaMeta(pct(c))">{{ rotuloPct(pct(c)) }}</span></td>
               <td class="num"><span v-if="!c.total" class="zero">—</span><span v-else class="tag" :class="c.total > 0 ? 'ok' : 'bad'">{{ diasDe(c.total).texto }}</span></td>
               <td><span class="dot" :style="{ background: `var(${CORES[origemPrincipal(c)]})` }" />{{ origemPrincipal(c) }}</td>
               <td class="num">{{ c.diasHE }}</td>
@@ -62,18 +68,21 @@
 <script setup>
 import { computed, inject, ref } from 'vue'
 import HeHora from './HeHora.vue'
-import { NOMES_ORIGEM, diasDe, origemPrincipal } from '../../utils/he/formato'
+import { NOMES_ORIGEM, diasDe, fmt, origemPrincipal } from '../../utils/he/formato'
+import { pctDaMeta, rotuloPct, situacaoDaMeta } from '../../utils/he/metas'
 
 const he = inject('he')
 const modal = inject('modalHE')
 const exp = ref(false)
 const semHE = ref(false)
 
-const COLS = [['_rank', '#'], ['chapa', 'Chapa'], ['nome', 'Colaborador'], ['funcao', 'Função'], ['_base', 'Base'], ['_setor', 'Setor'], ['_sup', 'Supervisor / responsável'], ['_coord', 'Coordenador'], ['_eq', 'Equipe'], ['ent', 'Entrada', 'num'], ['alm', 'Almoço', 'num'], ['sai', 'Saída', 'num'], ['total', 'Total HE', 'num'], ['_dias', 'Dias (8 h = 1)', 'num'], ['_orig', 'Origem principal'], ['diasHE', 'Dias c/ HE', 'num']]
+const COLS = [['_rank', '#'], ['chapa', 'Chapa'], ['nome', 'Colaborador'], ['funcao', 'Função'], ['_base', 'Base'], ['_setor', 'Setor'], ['_sup', 'Supervisor / responsável'], ['_coord', 'Coordenador'], ['_eq', 'Equipe'], ['ent', 'Entrada', 'num'], ['alm', 'Almoço', 'num'], ['sai', 'Saída', 'num'], ['fal', 'Falta', 'num'], ['total', 'Total HE', 'num'], ['_meta', 'Meta', 'num'], ['_pct', '% da meta', 'num'], ['_dias', 'Dias (8 h = 1)', 'num'], ['_orig', 'Origem principal'], ['diasHE', 'Dias c/ HE', 'num']]
 const TEXTO = ['_rank', 'nome', 'chapa', 'funcao', '_orig', '_base', '_setor', '_sup', '_coord', '_eq']
 const CORES = { Saída: '--sai', Entrada: '--ent', Almoço: '--alm' }
 
 const vs = c => (he.periodo ? c[he.periodo] : c.total)
+const parte = c => (he.partesMeta.has(c.chapa) ? Math.round(he.partesMeta.get(c.chapa)) : null)
+const pct = c => (parte(c) == null ? null : pctDaMeta(c.total, parte(c)))
 const daBase = c => !he.periodoBase || c.ci.base === he.periodoBase
 const colabs = computed(() => he.view.colabs)
 const rk = computed(() => colabs.value.filter(c => vs(c) !== 0 && daBase(c)))
@@ -86,7 +95,7 @@ function partes(c) {
   const e = Math.max(0, c.ent), a = Math.max(0, c.alm), i = Math.max(0, c.sai), s = e + a + i || 1
   return [{ k: 'e', w: (e / s) * 100, cor: 'var(--ent)' }, { k: 'a', w: (a / s) * 100, cor: 'var(--alm)' }, { k: 's', w: (i / s) * 100, cor: 'var(--sai)' }]
 }
-const val = c => ({ _rank: -c.total, _dias: c.total, _orig: origemPrincipal(c), _base: c.ci.base, _setor: c.ci.setor, _sup: c.ci.sup, _coord: c.ci.coord, _eq: c.ci.eq })[he.sortK] ?? c[he.sortK]
+const val = c => ({ _rank: -c.total, _dias: c.total, _orig: origemPrincipal(c), _base: c.ci.base, _setor: c.ci.setor, _sup: c.ci.sup, _coord: c.ci.coord, _eq: c.ci.eq, _meta: parte(c) ?? -1, _pct: Math.min(pct(c) ?? -1e12, 1e12) })[he.sortK] ?? c[he.sortK]
 const linhas = computed(() =>
   lista.value.slice().sort((a, b) => {
     const x = val(a), y = val(b)

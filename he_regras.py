@@ -29,6 +29,12 @@ def padronizar_base(base):
     return _ALIAS_DE_BASE.get(chave) or " ".join(str(base or "").split()).upper()
 
 
+def normalizar_nome(nome):
+    """Para comparar nomes entre sistemas: sem acento, maiúsculas e espaços simples."""
+    sem = "".join(c for c in unicodedata.normalize("NFKD", str(nome or "")) if not unicodedata.combining(c))
+    return " ".join(sem.upper().split())
+
+
 def data_real(valor):
     """AAAA-MM-DD que existe no calendário, ou None."""
     if not isinstance(valor, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", valor) or valor < "1900-01-01":

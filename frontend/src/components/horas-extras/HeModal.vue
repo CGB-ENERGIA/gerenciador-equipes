@@ -6,8 +6,9 @@
           {{ modal.colab.chapa }} —
           <a href="#" class="lnk" title="Ver no banco de horas" @click.prevent="irParaBanco(modal.colab.chapa)">{{ modal.colab.nome }}</a>
           · HE {{ fmt(modal.colab.total) }} · entrada {{ fmt(modal.colab.ent) }} · almoço {{ fmt(modal.colab.alm) }} · saída
-          {{ fmt(modal.colab.sai) }} · {{ modal.colab.ci.base }} · {{ modal.colab.ci.setor }} · sup. {{ modal.colab.ci.sup }} · coord.
+          {{ fmt(modal.colab.sai) }} · falta {{ fmt(modal.colab.fal) }} · {{ modal.colab.ci.base }} · {{ modal.colab.ci.setor }} · sup. {{ modal.colab.ci.sup }} · coord.
           {{ modal.colab.ci.coord }} · equipe {{ modal.colab.ci.eq }}
+          <span v-if="metaPessoa" class="tag" :class="situacaoDaMeta(metaPessoa.pct)">meta {{ fmt(metaPessoa.meta) }} · {{ rotuloPct(metaPessoa.pct) }} usada</span>
         </b>
         <b v-else>{{ modal.titulo }}</b>
         <button ref="botaoFechar" type="button" @click="fechar">Fechar</button>
@@ -25,7 +26,7 @@
             <thead>
               <tr>
                 <th>Data</th><th>Dia</th><th>Previstas</th><th>Batidas</th>
-                <th class="num">HTRAB</th><th class="num">HBASE</th><th class="num">Entrada</th><th class="num">Almoço</th><th class="num">Saída</th>
+                <th class="num">HTRAB</th><th class="num">HBASE</th><th class="num">Entrada</th><th class="num">Almoço</th><th class="num">Saída</th><th class="num">Falta</th>
                 <th class="num">HE considerada</th><th>Situação</th>
               </tr>
             </thead>
@@ -40,6 +41,7 @@
                 <td class="num" :class="{ zero: !r.s_ent }"><HeHora :m="r.s_ent || 0" /></td>
                 <td class="num" :class="{ zero: !r.s_alm }"><HeHora :m="r.s_alm || 0" /></td>
                 <td class="num" :class="{ zero: !r.s_sai }"><HeHora :m="r.s_sai || 0" /></td>
+                <td class="num" :class="{ zero: !r.fal }"><HeHora :m="r.fal || 0" /></td>
                 <td class="num"><b><HeHora :m="r.tot" /></b></td>
                 <td>
                   <span v-if="situacao(r)" class="tag" :class="situacao(r).ruim ? 'bad' : ''">{{ situacao(r).texto }}</span>
@@ -73,9 +75,10 @@
 </template>
 
 <script setup>
-import { inject, nextTick, ref, watch } from 'vue'
+import { computed, inject, nextTick, ref, watch } from 'vue'
 import HeHora from './HeHora.vue'
 import { DIAS, dbr, dtD, fmt } from '../../utils/he/formato'
+import { pctDaMeta, rotuloPct, situacaoDaMeta } from '../../utils/he/metas'
 
 const modalCtl = inject('modalHE')
 const modal = modalCtl.modal
@@ -83,6 +86,12 @@ const fechar = modalCtl.fechar
 const he = inject('he')
 const emit = defineEmits(['detalhe', 'banco'])
 const botaoFechar = ref(null)
+const metaPessoa = computed(() => {
+  const c = modal.colab
+  if (!c || he.periodo || !he.partesMeta.has(c.chapa)) return null
+  const meta = Math.round(he.partesMeta.get(c.chapa))
+  return { meta, pct: pctDaMeta(c.total, meta) }
+})
 
 watch(
   () => modal.aberto,
@@ -106,6 +115,7 @@ const previstas = s => {
 function situacao(r) {
   const n = r.p.length
   const ht = r.ht
+  if (r.fal < 0) return { texto: 'falta: nenhuma batida no dia', ruim: true }
   if (r.fora) return { texto: `${n} batidas: fora do indicador`, ruim: true }
   if (r.ader && r.desc_ > 0) return { texto: `jornada normal: ${fmt(r.desc_)} descartadas` }
   if (r.neg > 0) return { texto: `abaixo da base: ${fmt(r.neg)} a compensar`, ruim: true }
@@ -113,5 +123,4 @@ function situacao(r) {
   if (r.parc) return { texto: `jornada prevista parcial: saída medida contra ${fmt(r.parc)}` }
   return null
 }
-void he
 </script>

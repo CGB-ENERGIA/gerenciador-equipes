@@ -137,11 +137,11 @@ function copiarRanking() {
   const v = he.view
   if (!v) return
   const linhas = [
-    ['Posição', 'Chapa', 'Colaborador', 'Função', 'Base', 'Setor', 'Supervisor / responsável', 'Coordenador', 'Equipe', 'Tipo de equipe', 'Direto / Indireto', 'HE Entrada', 'HE Almoço', 'HE Saída', 'Total HE', 'Origem principal', 'Dias com HE'],
+    ['Posição', 'Chapa', 'Colaborador', 'Função', 'Base', 'Setor', 'Supervisor / responsável', 'Coordenador', 'Equipe', 'Tipo de equipe', 'Direto / Indireto', 'HE Entrada', 'HE Almoço', 'HE Saída', 'Falta', 'Total HE', 'Origem principal', 'Dias com HE'],
     ...v.colabs
       .filter(c => c.total > 0)
       .sort((a, b) => b.total - a.total)
-      .map((c, i) => [i + 1, c.chapa, c.nome, c.funcao, c.ci.base, c.ci.setor, c.ci.sup, c.ci.coord, c.ci.eq, c.ci.teq, c.ci.tf, fmt(c.ent), fmt(c.alm), fmt(c.sai), fmt(c.total), origemPrincipal(c), c.diasHE])
+      .map((c, i) => [i + 1, c.chapa, c.nome, c.funcao, c.ci.base, c.ci.setor, c.ci.sup, c.ci.coord, c.ci.eq, c.ci.teq, c.ci.tf, fmt(c.ent), fmt(c.alm), fmt(c.sai), fmt(c.fal), fmt(c.total), origemPrincipal(c), c.diasHE])
   ]
   const tsv = linhas.map(r => r.join('\t')).join('\n')
   const falha = () => {

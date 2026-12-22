@@ -42,9 +42,9 @@
 
             <HeCarga v-if="vista === 'carga'" @aplicada="velha = true" />
           </div>
+          <!-- dentro de .he-raiz: o estilo e as cores da janela dependem dela -->
+          <HeModal @detalhe="modalCtl.detalhe" @banco="irParaBanco" />
         </div>
-
-        <HeModal @detalhe="modalCtl.detalhe" @banco="irParaBanco" />
       </q-page>
     </q-page-container>
   </q-layout>

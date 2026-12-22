@@ -18,8 +18,8 @@
       >
         <title>{{ a.rotulo }}</title>
       </path>
-      <text :x="cx" :y="cy - 2" text-anchor="middle" style="fill: var(--ink); font-weight: 700; font-size: 15px">{{ horas(soma) }}</text>
-      <text :x="cx" :y="cy + 13" text-anchor="middle" style="fill: var(--mut); font-size: 10px">positiva</text>
+      <text :x="cx" :y="cy - 2" text-anchor="middle" style="fill: var(--ink); font-weight: 700; font-size: 15px">{{ horas(centro ?? soma) }}</text>
+      <text :x="cx" :y="cy + 13" text-anchor="middle" style="fill: var(--mut); font-size: 10px">{{ centro == null ? 'positiva' : rotuloCentro }}</text>
     </svg>
     <div class="gleg">
       <div
@@ -48,7 +48,9 @@ import { fmt, horas, pc } from '../../utils/he/formato'
 
 const props = defineProps({
   itens: { type: Array, required: true },
-  selecionado: { type: [Array, String], default: null }
+  selecionado: { type: [Array, String], default: null },
+  centro: { type: Number, default: null },
+  rotuloCentro: { type: String, default: '' }
 })
 defineEmits(['escolher'])
 

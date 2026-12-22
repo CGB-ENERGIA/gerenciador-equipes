@@ -9,7 +9,7 @@
       <div class="gc g-origem">
         <div class="gt" role="heading" aria-level="3">Origem da HE</div>
         <div class="gs">Entrada, almoço e saída</div>
-        <div id="gOrigem"><HeDonut :itens="origem" :selecionado="he.periodo" @escolher="he.escolherPeriodo" /></div>
+        <div id="gOrigem"><HeDonut :itens="origem" :centro="liquidaOrigem" rotulo-centro="líquida" :selecionado="he.periodo" @escolher="he.escolherPeriodo" /></div>
       </div>
       <div class="gc g-tf">
         <div class="gt" role="heading" aria-level="3">Direto e indireto</div>
@@ -23,18 +23,13 @@
       </div>
       <div class="gc">
         <div class="gt" role="heading" aria-level="3">Média de HE por colaborador</div>
-        <div class="gs">HE líquida do tipo ÷ todas as pessoas do tipo (inclui quem não fez HE)</div>
+        <div class="gs">HE líquida do tipo ÷ todas as pessoas do tipo (inclui quem não fez HE). À direita, quanto o tipo usou da meta</div>
         <div id="gTeqMedia"><HeBarras :itens="tipoMedia" :selecionado="he.sel.f_teq" @escolher="v => he.fSet('f_teq', v)" /></div>
       </div>
       <div class="gc">
         <div class="gt" role="heading" aria-level="3">Tipo de equipe por origem</div>
-        <div class="gs">Horas de entrada, almoço e saída em cada tipo</div>
+        <div class="gs">Proporção de entrada, almoço e saída; à direita, a HE líquida do tipo</div>
         <div id="gTeqOrigem"><HeEmpilhadas :linhas="tipoOrigem" :partes="PARTES_ORIGEM" :selecionado="he.sel.f_teq" @escolher="v => he.fSet('f_teq', v)" /></div>
-      </div>
-      <div class="gc">
-        <div class="gt" role="heading" aria-level="3">Tipo de equipe em cada base</div>
-        <div class="gs">Onde cada tipo de equipe gera a HE</div>
-        <div id="gTeqBase"><HeEmpilhadas :linhas="tipoBase.linhas" :partes="tipoBase.partes" :selecionado="he.sel.f_teq" @escolher="v => he.fSet('f_teq', v)" /></div>
       </div>
       <div class="gc gmap">
         <div class="gt" role="heading" aria-level="3">Mapa de geração por base</div>
@@ -58,6 +53,7 @@
             <div class="mn">{{ g.nome }}</div>
             <div class="mv">{{ fmt(Math.round(g.media)) }}</div>
             <div class="ml">de HE por colaborador</div>
+            <div v-if="pctBase.has(g.nome)" class="ml"><span class="tag" :class="situacaoDaMeta(pctBase.get(g.nome))">{{ rotuloPct(pctBase.get(g.nome)) }} da meta</span></div>
             <div class="ml">{{ horas(g.total) }} no total · {{ pc(Math.max(0, g.total), somaBases) }} do geral</div>
             <div class="ml">{{ N(g.pess) }} colaboradores · {{ N(g.comHE) }} com HE</div>
           </div>
@@ -74,7 +70,8 @@ import HeBarras from './HeBarras.vue'
 import HeDonut from './HeDonut.vue'
 import HeEmpilhadas from './HeEmpilhadas.vue'
 import HeMapaTipos from './HeMapaTipos.vue'
-import { CAT, FIL, agrupar, corDe } from '../../utils/he/analise'
+import { metaPorGrupo, rotuloPct, situacaoDaMeta } from '../../utils/he/metas'
+import { FIL, agrupar, corDe } from '../../utils/he/analise'
 import { N, fmt, horas, pc } from '../../utils/he/formato'
 
 const he = inject('he')
@@ -103,6 +100,9 @@ function roscaDe(filtro, doRecorte) {
   return L.map(g => ({ k: g.nome, nome: g.nome, v: g.total, cor: corDe(nomes, g.nome) }))
 }
 
+// no centro da rosca vai a HE líquida (com faltas); as fatias são a proporção de cada período no que foi gerado
+const liquidaOrigem = computed(() => (he.periodo ? null : he.view0.T.total))
+
 const tf = computed(() => roscaDe('f_tf', agrupar(view.value, c => c.ci.tf).sort((a, b) => b.total - a.total)))
 const teq = computed(() =>
   agrupar(view.value, c => c.ci.teq)
@@ -114,25 +114,14 @@ const tipoPart = computed(() => roscaDe('f_teq', teq.value))
 const tipoMedia = computed(() =>
   [...teq.value]
     .sort((a, b) => b.media - a.media)
-    .map(g => ({ k: g.nome, nome: g.nome, v: Math.round(g.media), cor: corDe(nomesTeq.value, g.nome) }))
+    .map(g => ({ k: g.nome, nome: g.nome, v: Math.round(g.media), cor: corDe(nomesTeq.value, g.nome), pct: pctTeq.value.get(g.nome) }))
 )
 const tipoOrigem = computed(() => teq.value.map(g => ({ ...g, chave: g.nome })))
-const tipoBase = computed(() => {
-  const bases = [...view.value.bases.keys()].sort((a, b) => a.localeCompare(b, 'pt-BR'))
-  const porTB = new Map()
-  for (const c of view.value.colabs) {
-    const k = (c.ci.teq || '—') + '|' + (c.ci.base || '—')
-    porTB.set(k, (porTB.get(k) || 0) + c.total)
-  }
-  return {
-    linhas: teq.value.map(g => {
-      const l = { nome: g.nome, chave: g.nome }
-      bases.forEach(b => (l[b] = porTB.get(g.nome + '|' + b) || 0))
-      return l
-    }),
-    partes: bases.map((b, i) => ({ k: b, nome: b, cor: `var(${CAT[i % CAT.length]})` }))
-  }
-})
+// a meta é do total de horas: com Entrada, Almoço ou Saída escolhido a comparação some
+const metaDe = campo => (he.periodo ? [] : metaPorGrupo(view.value.colabs, he.partesMeta, ch => he.info(ch)[campo]))
+const pctDe = campo => new Map(metaDe(campo).map(g => [g.nome, g.pct]))
+const pctBase = computed(() => pctDe('base'))
+const pctTeq = computed(() => pctDe('teq'))
 
 const basesBrutas = computed(() =>
   agrupar(view.value, c => c.ci.base)

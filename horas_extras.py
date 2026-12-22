@@ -11,11 +11,13 @@ tem gerenciar_horas_extras, que vale para a base toda.
 """
 
 import json
+import re
 from datetime import date, timedelta
 
 from flask import Blueprint, request
 
 import auth
+import he_bruto as bruto
 import he_regras as regras
 import jornada_escopo as escopos
 import jornada_he as nucleo
@@ -219,6 +221,12 @@ def dados():
             dins = consulta(session, "select referencia::text as periodo, count(*)::int as colaboradores from he_banco_din group by referencia order by referencia desc")
             meses = consulta(session, "select to_char(data, 'YYYY-MM') as mes, count(*)::int as linhas, count(distinct chapa)::int as colaboradores, count(distinct data)::int as dias, min(data)::text as de, max(data)::text as ate from he_batidas group by 1 order by 1")
             return responder({**r, "cadastro": cadastro["chapas"], "cargas": cargas, "bancos": bancos, "dins": dins, "meses": meses})
+
+        if tipo == "bruto_resumo":
+            return responder(_resumo_bruto(session))
+
+        if tipo == "metas":
+            return responder({"metas": _ler_metas(session)})
 
         escopo = _escopo(session)
 
@@ -436,6 +444,218 @@ def _previa(session, c):
         if len(r["atualizados"]) < 300:
             r["atualizados"].append({**regras.MOSTRA[tipo](o), "mudancas": mudancas})
     return responder(r)
+
+
+# ------------------------------------------------------------
+# Ponto bruto (AFD do relógio): entra como provisório até o tratado chegar
+# ------------------------------------------------------------
+
+LOTE_BRUTO = 3000
+
+
+def _resumo_bruto(session):
+    r = consulta(session, """select
+        (select count(*)::int from he_marcacoes) as marcacoes,
+        (select min(marcada_em)::date::text from he_marcacoes) as marcacoes_de,
+        (select max(marcada_em)::date::text from he_marcacoes) as marcacoes_ate,
+        (select count(*)::int from he_batidas where origem = 'bruto') as dias_bruto,
+        (select min(data)::text from he_batidas where origem = 'bruto') as bruto_de,
+        (select max(data)::text from he_batidas where origem = 'bruto') as bruto_ate,
+        (select max(data)::text from he_batidas where origem = 'tratado') as tratado_ate""")[0]
+    return r
+
+
+def _pendentes_de_chapa(session):
+    return consulta(session, """select cpf, nome from he_cpf where chapa is null
+        and cpf in (select distinct cpf from he_marcacoes) order by nome""")
+
+
+def _ligar_por_nome(session):
+    """CPF sem chapa recebe a chapa de quem tem o mesmo nome no ponto tratado, se for um só."""
+    pendentes = consulta(session, "select cpf, nome from he_cpf where chapa is null")
+    if not pendentes:
+        return 0
+    chapas = {}
+    for x in consulta(session, "select distinct on (chapa) chapa, nome from he_batidas where nome is not null order by chapa, data desc"):
+        chapas.setdefault(regras.normalizar_nome(x["nome"]), set()).add(x["chapa"])
+    achados = [{"cpf": x["cpf"], "chapa": next(iter(chapas[regras.normalizar_nome(x["nome"])]))}
+               for x in pendentes if len(chapas.get(regras.normalizar_nome(x["nome"]), ())) == 1]
+    if achados:
+        consulta(session, """update he_cpf f set chapa = a.chapa, atualizado_em = now()
+            from jsonb_to_recordset($1::jsonb) as a(cpf text, chapa text) where f.cpf = a.cpf and f.chapa is null""",
+                 [json.dumps(achados)])
+    return len(achados)
+
+
+def _derivar_bruto(session, de, ate):
+    """Remonta os dias provisórios entre 'de' e 'ate' (dia do turno) a partir das marcações."""
+    ligadas = _ligar_por_nome(session)
+    linhas = consulta(session, """select m.cpf, f.chapa, m.marcada_em, m.gravada_em from he_marcacoes m
+        join he_cpf f on f.cpf = m.cpf and f.chapa is not null
+        where m.marcada_em >= ($1::date - 1) and m.marcada_em < ($2::date + 2)""", [de, ate])
+    por_chapa, futuras = {}, 0
+    for x in linhas:
+        if not bruto.marcacao_valida(x["marcada_em"], x["gravada_em"]):
+            futuras += 1
+            continue
+        por_chapa.setdefault(x["chapa"], []).append(x["marcada_em"])
+    tratados = {(x["chapa"], x["data"]) for x in consulta(
+        session, "select chapa, data::text as data from he_batidas where origem = 'tratado' and data between $1::date and $2::date", [de, ate])}
+    nomes = {x["chapa"]: x for x in consulta(
+        session, "select distinct on (chapa) chapa, nome, funcao from he_batidas where chapa = any($1::text[]) order by chapa, data desc", [list(por_chapa)])}
+    novas, mantidos = {}, 0
+    for chapa, marcas in por_chapa.items():
+        ficha = nomes.get(chapa) or {}
+        for turno in bruto.agrupar_turnos(marcas):
+            dia = turno[0].date().isoformat()
+            if not de <= dia <= ate:
+                continue
+            if (chapa, dia) in tratados:
+                mantidos += 1
+                continue
+            linha = bruto.linha_do_turno(chapa, ficha.get("nome"), ficha.get("funcao"), turno)
+            # dois turnos começando no mesmo dia: fica o mais completo (uma marcação solta não vale)
+            if linha and len(linha["p"]) > len((novas.get((chapa, dia)) or {"p": []})["p"]):
+                novas[(chapa, dia)] = linha
+    novas = list(novas.values())
+    criados = alterados = 0
+    for i in range(0, len(novas), 1000):
+        r = consulta(session, SQL.SQL_BRUTO, [json.dumps(novas[i:i + 1000], ensure_ascii=False)])[0]
+        criados += r["novas"]
+        alterados += r["alteradas"]
+    session.commit()
+    return {"ligadas_agora": ligadas, "dias_novos": criados, "dias_atualizados": alterados, "dias_tratados_mantidos": mantidos,
+            "marcacoes_com_data_futura": futuras, "pendentes": len(_pendentes_de_chapa(session))}
+
+
+@bp.route("/api/he-bruto", methods=["POST"])
+@auth.exige_permissao(auth.GERENCIAR_HORAS_EXTRAS)
+def ponto_bruto():
+    c = _corpo()
+    if c is None:
+        return erro("Envie os dados em JSON.", 400)
+    acao = c.get("acao")
+
+    def executar(session):
+        if acao == "status":
+            pendentes = _pendentes_de_chapa(session)
+            return responder({**_resumo_bruto(session), "pendentes": [{"cpf": x["cpf"], "nome": x["nome"]} for x in pendentes[:300]],
+                              "total_pendentes": len(pendentes)})
+
+        if acao == "lote":
+            marcacoes, funcionarios = c.get("marcacoes") or [], c.get("funcionarios") or []
+            if not isinstance(marcacoes, list) or not isinstance(funcionarios, list) or len(marcacoes) > LOTE_BRUTO or len(funcionarios) > LOTE_BRUTO:
+                return erro("Lote inválido ou grande demais.", 400)
+            limpas = []
+            for m in marcacoes:
+                if not isinstance(m, dict) or not re.fullmatch(r"\d{11}", str(m.get("cpf") or "")):
+                    return erro("Marcação com CPF inválido.", 400)
+                limpas.append({"cpf": m["cpf"], "m": str(m.get("m"))[:16], "g": str(m.get("g"))[:16],
+                               "n": m.get("n") if isinstance(m.get("n"), int) else None,
+                               "c": regras.texto(m.get("c"), 4), "o": bool(m.get("o"))})
+            pessoas = [{"cpf": f["cpf"], "nome": regras.texto(f.get("nome"), 120)} for f in funcionarios
+                       if isinstance(f, dict) and re.fullmatch(r"\d{11}", str(f.get("cpf") or ""))]
+            novas = 0
+            if limpas:
+                novas = consulta(session, """with i as (
+                    insert into he_marcacoes (cpf, marcada_em, gravada_em, nsr, coletor, online)
+                    select cpf, m::timestamp, g::timestamp, n, c, o
+                      from jsonb_to_recordset($1::jsonb) as r(cpf text, m text, g text, n bigint, c text, o boolean)
+                    on conflict (cpf, marcada_em) do nothing returning 1) select count(*)::int as n from i""",
+                                 [json.dumps(limpas)])[0]["n"]
+            if pessoas:
+                consulta(session, """insert into he_cpf (cpf, nome)
+                    select cpf, nome from jsonb_to_recordset($1::jsonb) as r(cpf text, nome text)
+                    on conflict (cpf) do update set nome = excluded.nome where he_cpf.nome is distinct from excluded.nome""",
+                         [json.dumps(pessoas)])
+            session.commit()
+            return responder({"recebidas": len(limpas), "novas": novas})
+
+        if acao == "derivar":
+            de, ate = regras.data_real(c.get("de")), regras.data_real(c.get("ate"))
+            if not de or not ate or ate < de or (date.fromisoformat(ate) - date.fromisoformat(de)).days > 62:
+                return erro("Informe o período (de e até, no máximo 62 dias).", 400)
+            return responder(_derivar_bruto(session, de, ate))
+
+        if acao == "ligar":
+            cpf, chapa = str(c.get("cpf") or ""), regras.texto(c.get("chapa"), 20)
+            if not re.fullmatch(r"\d{11}", cpf) or not chapa:
+                return erro("Informe o CPF e a chapa.", 400)
+            existe = consulta(session, "select 1 from he_batidas where chapa = $1 limit 1", [chapa]) or consulta(
+                session, "select 1 from he_cadastro where chapa = $1 limit 1", [chapa])
+            if not existe:
+                return erro("Chapa não encontrada no ponto nem no cadastro.", 404)
+            consulta(session, """insert into he_cpf (cpf, chapa, origem) values ($1, $2, 'manual')
+                on conflict (cpf) do update set chapa = excluded.chapa, origem = 'manual', atualizado_em = now()""", [cpf, chapa])
+            session.commit()
+            return responder({"ok": True})
+        return erro("Ação inválida.", 400)
+
+    return _com_sessao(executar)
+
+
+# ------------------------------------------------------------
+# Meta de horas extras por coordenador (uma por mês, em he_config)
+# ------------------------------------------------------------
+
+PREFIXO_META = "meta|"
+MES_META = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+META_MAXIMA = 99999
+
+
+def _ler_metas(session):
+    """[[mes, coordenador, horas]] de todos os meses."""
+    saida = []
+    for x in consulta(session, "select chave, valor from he_config where chave like 'meta|%' order by chave"):
+        partes = x["chave"].split("|", 2)
+        try:
+            saida.append([partes[1], partes[2], float(x["valor"])])
+        except (IndexError, ValueError):
+            continue
+    return saida
+
+
+@bp.route("/api/he-metas", methods=["POST"])
+@auth.exige_permissao(auth.GERENCIAR_HORAS_EXTRAS)
+def gravar_metas():
+    c = _corpo()
+    if c is None:
+        return erro("Envie os dados em JSON.", 400)
+    mes = str(c.get("mes") or "")
+    metas = c.get("metas")
+    if not MES_META.match(mes):
+        return erro("Informe o mês da meta (AAAA-MM).", 400)
+    if not isinstance(metas, list) or len(metas) > 500:
+        return erro("Lista de metas inválida.", 400)
+    limpas = {}
+    for m in metas:
+        coord = regras.texto(m.get("coord") if isinstance(m, dict) else None, 120)
+        if not coord or "|" in coord:
+            return erro("Coordenador inválido na lista.", 400)
+        bruto = m.get("horas")
+        if bruto is None or str(bruto).strip() == "":
+            limpas[coord] = None
+            continue
+        try:
+            horas = round(float(str(bruto).replace(",", ".")), 2)
+        except ValueError:
+            return erro(f"Meta inválida para {coord}.", 400)
+        if not 0 <= horas <= META_MAXIMA:
+            return erro(f"A meta de {coord} deve ficar entre 0 e {META_MAXIMA} horas.", 400)
+        limpas[coord] = horas
+
+    def executar(session):
+        for coord, horas in limpas.items():
+            chave = f"{PREFIXO_META}{mes}|{coord}"
+            if horas is None:
+                consulta(session, "delete from he_config where chave = $1", [chave])
+            else:
+                consulta(session, """insert into he_config (chave, valor) values ($1, $2)
+                    on conflict (chave) do update set valor = excluded.valor""", [chave, str(horas)])
+        session.commit()
+        return responder({"metas": _ler_metas(session)})
+
+    return _com_sessao(executar)
 
 
 @bp.route("/api/he-carga", methods=["POST"])

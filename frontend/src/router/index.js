@@ -11,6 +11,7 @@ import { useSessao } from '../composables/useSessao'
 
 export const ROTA_LOGIN = '/login'
 export const ROTA_SEM_ACESSO = '/sem-acesso'
+export const ROTA_NOVA_SENHA = '/nova-senha'
 
 /*
  * If not building with SSR mode, you can
@@ -56,6 +57,14 @@ export default defineRouter((/* { store, ssrContext } */) => {
     if (!usuario) {
       // guarda o destino para voltar até ele depois de entrar
       return { path: ROTA_LOGIN, query: { destino: destino.fullPath } }
+    }
+
+    // senha temporária (reset pelo Administrador): só abre a tela de cadastrar a nova
+    if (usuario.trocar_senha) {
+      return destino.path === ROTA_NOVA_SENHA ? true : { path: ROTA_NOVA_SENHA }
+    }
+    if (destino.path === ROTA_NOVA_SENHA) {
+      return { path: '/' }
     }
 
     const exigida = destino.meta?.permissao

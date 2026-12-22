@@ -410,6 +410,38 @@ def desbloquear_usuario(usuario_id):
         session.close()
 
 
+@app.route("/api/usuarios/<int:usuario_id>/resetar-senha", methods=["POST"])
+@auth.exige_administrador
+def resetar_senha(usuario_id):
+    """Troca a senha da conta por uma temporária, devolvida uma única vez para o
+    Administrador entregar à pessoa. As sessões abertas dela caem, o bloqueio
+    por senha errada é liberado e, ao entrar, ela precisa cadastrar uma nova."""
+    session = SessionLocal()
+    try:
+        usuario = session.query(Usuario).filter(Usuario.id == usuario_id).first()
+        if not usuario:
+            return jsonify({"erro": "Usuário não encontrado."}), 404
+        if usuario.id == auth.usuario_logado()["id"]:
+            return jsonify({"erro": "Para a sua própria senha, use Alterar senha."}), 400
+
+        senha = auth.gerar_senha_temporaria()
+        usuario.SENHA_HASH = auth.PREFIXO_TEMPORARIA + auth.gerar_hash_senha(senha)
+        session.query(TentativaLogin).filter(
+            TentativaLogin.USUARIO.in_([usuario.USUARIO.upper(), chave_troca_senha(usuario.id)])
+        ).delete(synchronize_session=False)
+        session.commit()
+
+        resposta = jsonify({"sucesso": True, "usuario": usuario.USUARIO, "senha_temporaria": senha})
+        resposta.headers["Cache-Control"] = "no-store"
+        return resposta
+    except Exception as erro:
+        session.rollback()
+        print(f"[ERRO] resetar_senha: {erro}")
+        return jsonify({"erro": "Não foi possível resetar a senha."}), 500
+    finally:
+        session.close()
+
+
 @app.route("/api/usuarios/<int:usuario_id>", methods=["DELETE"])
 @exige_permissao(auth.GERENCIAR_USUARIOS)
 def remover_usuario(usuario_id):

@@ -25,7 +25,7 @@
           :title="`${p.nome}: ${fmt(l[p.k])} · ${pc(l[p.k], total(l))}`"
         >{{ (l[p.k] / total(l)) * 100 >= 15 ? Math.round((l[p.k] / total(l)) * 100) + '%' : '' }}</i>
       </div>
-      <span class="vv">{{ horas(total(l)) }}</span>
+      <span class="vv">{{ horas(l.total ?? total(l)) }}</span>
     </div>
   </div>
 </template>

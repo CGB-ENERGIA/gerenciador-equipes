@@ -82,7 +82,7 @@ def test_supervisor_so_le_quem_esta_no_escopo(consultas, banco):  # noqa: F811
     assert sup.post("/api/he-analise", json={"acao": "dias", "chapa": "999999"}).status_code == 403
 
 
-@pytest.mark.parametrize("rota", ["/api/he-carga"])
+@pytest.mark.parametrize("rota", ["/api/he-carga", "/api/he-metas"])
 def test_supervisor_nao_grava(consultas, rota):
     feitas, _ = consultas
     assert cliente(SUP_BACABAL).post(rota, json={"acao": "previa"}).status_code == 403
@@ -118,3 +118,28 @@ def test_nao_existe_mais_cadastro_proprio(consultas):
     admin = cliente(ADMIN)
     for rota in ("/api/he-base", "/api/he-cadastro", "/api/he-sync"):
         assert admin.post(rota, json={"acao": "editar"}).status_code in (404, 405), rota
+
+
+def test_meta_por_coordenador_grava_e_apaga(consultas):
+    feitas, respostas = consultas
+    respostas["select chave, valor from he_config where chave like"] = [{"chave": "meta|2026-12|ANA SOUZA", "valor": "120.0"}]
+    r = cliente(ADMIN).post("/api/he-metas", json={"mes": "2026-12", "metas": [
+        {"coord": "ANA SOUZA", "horas": "120,5"}, {"coord": "JOSE LIMA", "horas": ""}]})
+    assert r.status_code == 200
+    assert r.get_json()["metas"] == [["2026-12", "ANA SOUZA", 120.0]]
+    sqls = [t for t, _ in feitas]
+    assert any("insert into he_config" in t for t in sqls)
+    assert any("delete from he_config" in t for t in sqls)
+    assert ["meta|2026-12|ANA SOUZA", "120.5"] in [p for t, p in feitas if "insert into he_config" in t]
+
+
+@pytest.mark.parametrize("corpo", [
+    {"mes": "2026-13", "metas": []},
+    {"mes": "2026-12", "metas": [{"coord": "A|B", "horas": 1}]},
+    {"mes": "2026-12", "metas": [{"coord": "ANA", "horas": -3}]},
+    {"mes": "2026-12", "metas": [{"coord": "ANA", "horas": "abc"}]},
+])
+def test_meta_invalida_e_recusada(consultas, corpo):
+    feitas, _ = consultas
+    assert cliente(ADMIN).post("/api/he-metas", json=corpo).status_code == 400
+    assert feitas == []

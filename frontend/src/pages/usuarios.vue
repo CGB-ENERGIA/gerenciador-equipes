@@ -287,6 +287,7 @@
                             class="q-ml-sm"
                             label="desativado"
                           />
+                          <q-badge v-if="pessoa.trocar_senha" color="info" class="q-ml-xs" label="senha temporária" />
                           <q-badge
                             v-if="pessoa.bloqueado"
                             color="negative"
@@ -330,6 +331,20 @@
                             @click="desbloquearUsuario(pessoa)"
                           >
                             <q-tooltip>Liberar acesso</q-tooltip>
+                          </q-btn>
+
+                          <q-btn
+                            v-if="souAdministrador && pessoa.id !== usuario?.id"
+                            flat
+                            dense
+                            round
+                            icon="lock_reset"
+                            color="primary"
+                            aria-label="Resetar senha"
+                            :loading="resetandoId === pessoa.id"
+                            @click="resetarSenha(pessoa)"
+                          >
+                            <q-tooltip>Resetar senha</q-tooltip>
                           </q-btn>
 
                           <q-btn
@@ -384,6 +399,29 @@
 
         <DialogoLoteUsuarios ref="refDialogoLoteUsuarios" :tela="telaDialogoLoteUsuarios" />
       </q-page>
+      <q-dialog v-model="temporaria.aberto" persistent>
+        <q-card style="width: 420px; max-width: 95vw">
+          <q-card-section>
+            <div class="text-h6">Senha temporária</div>
+            <div class="text-body2">
+              Entregue a {{ temporaria.nome }} (login <b>{{ temporaria.login }}</b>). Ela só aparece agora.
+              No primeiro acesso, a pessoa cadastra a nova senha.
+            </div>
+          </q-card-section>
+          <q-card-section class="q-pt-none">
+            <q-input :model-value="temporaria.senha" outlined readonly input-class="senha-temporaria" aria-label="Senha temporária">
+              <template #append>
+                <q-btn flat round dense :icon="temporaria.copiada ? 'check' : 'content_copy'" aria-label="Copiar senha" @click="copiarTemporaria">
+                  <q-tooltip>{{ temporaria.copiada ? 'Copiada' : 'Copiar' }}</q-tooltip>
+                </q-btn>
+              </template>
+            </q-input>
+          </q-card-section>
+          <q-card-actions align="right">
+            <q-btn flat color="primary" label="Fechar" @click="fecharTemporaria" />
+          </q-card-actions>
+        </q-card>
+      </q-dialog>
     </q-page-container>
   </q-layout>
 </template>
@@ -762,6 +800,45 @@ async function recusarCadastro(pessoa) {
   } catch (e) {
     erro.value = e.message || 'Não foi possível recusar o cadastro.'
   }
+}
+
+const resetandoId = ref(null)
+const temporaria = reactive({ aberto: false, nome: '', login: '', senha: '', copiada: false })
+
+async function resetarSenha(pessoa) {
+  const confirmado = await confirmar(
+    `Gerar uma senha temporária para "${pessoa.nome}" (${pessoa.usuario})?\n\n` +
+      'A senha atual deixa de valer e as sessões abertas são encerradas.',
+    { titulo: 'Resetar senha', textoConfirmar: 'Resetar' }
+  )
+  if (!confirmado) return
+
+  limparAvisos()
+  resetandoId.value = pessoa.id
+  try {
+    const resposta = await fetch(`/api/usuarios/${pessoa.id}/resetar-senha`, { method: 'POST' })
+    const dados = await resposta.json()
+    if (!resposta.ok || dados.erro) throw new Error(dados.erro || 'Não foi possível resetar a senha.')
+    Object.assign(temporaria, { aberto: true, nome: pessoa.nome, login: dados.usuario, senha: dados.senha_temporaria, copiada: false })
+    await carregarTudo()
+  } catch (e) {
+    erro.value = e.message || 'Não foi possível resetar a senha.'
+  } finally {
+    resetandoId.value = null
+  }
+}
+
+async function copiarTemporaria() {
+  try {
+    await navigator.clipboard.writeText(temporaria.senha)
+    temporaria.copiada = true
+  } catch {
+    // sem área de transferência: a senha está na caixa para copiar à mão
+  }
+}
+
+function fecharTemporaria() {
+  Object.assign(temporaria, { aberto: false, senha: '' })
 }
 
 const desbloqueandoId = ref(null)

@@ -22,12 +22,12 @@
     </div>
     <div class="two" style="margin-top: 12px">
       <div>
-        <div class="note" style="margin-bottom: 4px"><b>Jornadas excessivas e alarmantes</b> (maiores primeiro, até 40)</div>
+        <div class="note" style="margin-bottom: 4px"><b>Jornadas excessivas e alarmantes</b> (as 40 maiores; clique no título da coluna para ordenar)</div>
         <div class="tbl" style="max-height: 420px">
           <table>
-            <thead><tr><th>Colaborador</th><th>Base</th><th class="num">Jornada média</th><th class="num">Dias</th><th>Status</th></tr></thead>
+            <thead><tr><th v-for="[k, n, c] in COL_LONGAS" :key="k" :class="c" style="cursor: pointer" tabindex="0" :aria-sort="ordLongas.k === k ? (ordLongas.dir > 0 ? 'ascending' : 'descending') : 'none'" @click="ordenar(ordLongas, k)" @keydown.enter.prevent="ordenar(ordLongas, k)">{{ n }}{{ ordLongas.k === k ? (ordLongas.dir > 0 ? ' ▲' : ' ▼') : '' }}</th></tr></thead>
             <tbody>
-              <tr v-for="x in a.longas" :key="x.c.chapa" tabindex="0" :data-ch="x.c.chapa" @click="modal.detalhe(x.c.chapa)" @keydown.enter.prevent="modal.detalhe(x.c.chapa)">
+              <tr v-for="x in longas" :key="x.c.chapa" tabindex="0" :data-ch="x.c.chapa" @click="modal.detalhe(x.c.chapa)" @keydown.enter.prevent="modal.detalhe(x.c.chapa)">
                 <td>{{ x.c.nome }}<br /><span class="sub">{{ x.c.funcao }}</span></td><td>{{ x.c.ci.base }}</td>
                 <td class="num"><b>{{ x.texto }}</b></td><td class="num">{{ x.c.jN }}</td>
                 <td><span class="dot" :style="{ background: `var(${COR[x.st]})` }" />{{ x.st }}</td>
@@ -37,13 +37,13 @@
         </div>
       </div>
       <div>
-        <div class="note" style="margin-bottom: 4px"><b>Almoço curto</b> (menores médias primeiro, até 40)</div>
+        <div class="note" style="margin-bottom: 4px"><b>Almoço curto</b> (as 40 menores médias; clique no título da coluna para ordenar)</div>
         <div class="tbl" style="max-height: 420px">
           <div v-if="!a.almocos.length" class="note" style="padding: 8px">Ninguém abaixo do limite no recorte atual.</div>
           <table v-else>
-            <thead><tr><th>Colaborador</th><th>Base</th><th class="num">Almoço médio</th><th class="num">Dias</th></tr></thead>
+            <thead><tr><th v-for="[k, n, c] in COL_ALMOCOS" :key="k" :class="c" style="cursor: pointer" tabindex="0" :aria-sort="ordAlmocos.k === k ? (ordAlmocos.dir > 0 ? 'ascending' : 'descending') : 'none'" @click="ordenar(ordAlmocos, k)" @keydown.enter.prevent="ordenar(ordAlmocos, k)">{{ n }}{{ ordAlmocos.k === k ? (ordAlmocos.dir > 0 ? ' ▲' : ' ▼') : '' }}</th></tr></thead>
             <tbody>
-              <tr v-for="x in a.almocos" :key="x.c.chapa" tabindex="0" :data-ch="x.c.chapa" @click="modal.detalhe(x.c.chapa)" @keydown.enter.prevent="modal.detalhe(x.c.chapa)">
+              <tr v-for="x in almocos" :key="x.c.chapa" tabindex="0" :data-ch="x.c.chapa" @click="modal.detalhe(x.c.chapa)" @keydown.enter.prevent="modal.detalhe(x.c.chapa)">
                 <td>{{ x.c.nome }}<br /><span class="sub">{{ x.c.funcao }}</span></td><td>{{ x.c.ci.base }}</td>
                 <td class="num"><b>{{ hm(x.m) }}</b></td><td class="num">{{ x.c.aN }}</td>
               </tr>
@@ -56,7 +56,7 @@
 </template>
 
 <script setup>
-import { computed, inject, ref } from 'vue'
+import { computed, inject, reactive, ref } from 'vue'
 import { alertasJornada } from '../../utils/he/analise'
 import { N, hm, pc } from '../../utils/he/formato'
 
@@ -65,6 +65,31 @@ const modal = inject('modalHE')
 const jx = ref(8), ja = ref(10), jl = ref(60)
 const COR = { Alarmante: '--bad', Excessiva: '--alm', Normal: '--sai' }
 const a = computed(() => alertasJornada(he.view, jx.value, ja.value, jl.value))
+
+// ordenação das duas tabelas pelo título da coluna (dentro das 40 linhas mostradas)
+const COL_LONGAS = [['nome', 'Colaborador', ''], ['base', 'Base', ''], ['m', 'Jornada média', 'num'], ['dias', 'Dias', 'num'], ['st', 'Status', '']]
+const COL_ALMOCOS = [['nome', 'Colaborador', ''], ['base', 'Base', ''], ['m', 'Almoço médio', 'num'], ['dias', 'Dias', 'num']]
+const ordLongas = reactive({ k: 'm', dir: -1 })
+const ordAlmocos = reactive({ k: 'm', dir: 1 })
+function ordenar(o, k) {
+  if (o.k === k) o.dir *= -1
+  else {
+    o.k = k
+    o.dir = k === 'nome' || k === 'base' ? 1 : -1
+  }
+}
+const GRAVIDADE = { Normal: 0, Excessiva: 1, Alarmante: 2 }
+function ordenada(lista, o, campoDias) {
+  const valor = x =>
+    ({ nome: x.c.nome, base: x.c.ci.base, m: x.m, dias: x.c[campoDias], st: GRAVIDADE[x.st] })[o.k]
+  return [...lista].sort((x, y) => {
+    const p = valor(x)
+    const q = valor(y)
+    return (typeof p === 'string' ? p.localeCompare(q, 'pt-BR') : p - q) * o.dir
+  })
+}
+const longas = computed(() => ordenada(a.value.longas, ordLongas, 'jN'))
+const almocos = computed(() => ordenada(a.value.almocos, ordAlmocos, 'aN'))
 
 function abrirGrupo(s) {
   const { J, st } = a.value

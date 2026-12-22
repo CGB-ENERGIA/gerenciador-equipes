@@ -13,7 +13,7 @@
     </div>
 
     <div id="origem">
-      <div class="cols3">
+      <div class="cols3 cols4">
         <div
           v-for="o in ORIGENS"
           :key="o.k"
@@ -31,23 +31,31 @@
             ><template v-if="he.periodo === o.k"> · selecionado (clique de novo para limpar)</template>
           </div>
           <div class="v">{{ fmt(T0[o.k]) }}</div>
-          <div class="l">{{ pc(T0[o.k], T0.cols) }} da HE considerada</div>
+          <div class="l">{{ pc(T0[o.k], T0.cols) }} das horas geradas</div>
           <div class="bar" style="margin-top: 8px; height: 8px">
             <i :style="{ width: (he.view.T.cols > 0 ? Math.max(0, (T0[o.k] / he.view.T.cols) * 100) : 0) + '%', background: `var(${o.cor})` }" />
           </div>
         </div>
+        <div class="kpi" style="--k: var(--bad)">
+          <div class="l" style="font-size: 13px"><span class="dot" style="background: var(--bad)" /><b>Faltas</b></div>
+          <div class="v">{{ fmt(T0.fal) }}</div>
+          <div class="l">dias com jornada prevista e sem batida</div>
+        </div>
+      </div>
+      <div class="note" style="margin-top: 10px">
+        <b>HE líquida: {{ fmt(liquida) }}</b> = entrada + almoço + saída ({{ fmt(T0.cols) }}) com as faltas abatidas.
       </div>
       <div v-if="BL.length" class="gbase">
         <div class="gs" style="margin: 12px 0 6px">
-          Horas por base, divididas por período. Clique num trecho da barra para filtrar a tela inteira por aquele período e aquela base; clique de novo para voltar.
+          HE líquida por base, com a proporção de cada período. Clique num trecho da barra para filtrar a tela inteira por aquele período e aquela base; clique de novo para voltar.
         </div>
         <div class="gleg2" style="margin-bottom: 4px">
           <span v-for="o in ORIGENS" :key="o.k"><i :style="{ background: `var(${o.cor})` }" />{{ o.nome }}</span>
         </div>
         <div v-for="[b, x] in BL" :key="b" class="gbl">
-          <div class="gbn" :title="b">{{ b }}<span>{{ pc(totBase(x), mxT) }} do maior</span></div>
+          <div class="gbn" :title="b">{{ b }}</div>
           <div class="gbb">
-            <div class="gtr" :style="{ width: (totBase(x) / mxT) * 100 + '%', minWidth: '2px' }">
+            <div class="gtr" :style="{ width: (Math.max(0, x.total) / mxT) * 100 + '%', minWidth: '2px' }">
               <i
                 v-for="o in ORIGENS"
                 :key="o.k"
@@ -63,11 +71,15 @@
             </div>
             <div class="gbv">
               <span v-for="o in ORIGENS" :key="o.k"><i :style="{ background: `var(${o.cor})` }" />{{ fmt(x[o.k]) }}</span>
+              <span v-if="x.fal"><i style="background: var(--bad)" />faltas {{ fmt(x.fal) }}</span>
             </div>
           </div>
-          <div class="gbt">{{ horas(totBase(x)) }}</div>
+          <div class="gbt">
+            {{ horas(x.total) }}
+            <span v-if="pctBase.has(b)" class="tag" :class="situacaoDaMeta(pctBase.get(b))" title="HE líquida (com faltas e atrasos abatidos) ÷ meta das pessoas da base">{{ rotuloPct(pctBase.get(b)) }} da meta</span>
+          </div>
         </div>
-        <div class="note bsoma">Soma das bases — <span v-for="(s, i) in somas" :key="s.nome">{{ i ? ' · ' : '' }}{{ s.nome }}: <b>{{ fmt(s.v) }}</b>{{ s.dif ? ' (dif. ' + fmt(s.dif) + ')' : '' }}</span></div>
+        <div class="note bsoma">Soma das bases — <span v-for="(s, i) in somas" :key="s.nome">{{ i ? ' · ' : '' }}{{ s.nome }}: <b>{{ fmt(s.v) }}</b>{{ s.dif ? ' (dif. ' + fmt(s.dif) + ')' : '' }}</span> · Faltas: <b>{{ fmt(T0.fal) }}</b> · HE líquida: <b>{{ fmt(liquida) }}</b></div>
       </div>
       <div v-else class="note">Sem HE no recorte atual.</div>
     </div>
@@ -81,6 +93,7 @@
         <select v-model="ordem">
           <option value="total">Total de horas</option>
           <option value="media">Média por pessoa</option>
+          <option v-if="temMeta" value="pct">% da meta</option>
         </select>
       </label>
       <button v-if="L.length > 12" type="button" @click="todos = !todos">{{ todos ? 'Ver só os 12 maiores' : `Ver todos (${L.length})` }}</button>
@@ -93,17 +106,19 @@
       <table>
         <thead>
           <tr>
-            <th>{{ def[1] }}</th><th style="width: 38%">Horas por origem</th><th class="num">HE líquida</th><th class="num">% do total</th><th class="num">Média/pessoa</th><th class="num">Com HE</th>
+            <th>{{ def[1] }}</th><th style="width: 38%">Horas por origem</th><th class="num">HE líquida</th><th class="num">% do total</th><th class="num">Média/pessoa</th><th class="num">Com HE</th><th v-if="temMeta" class="num">Meta</th><th v-if="temMeta" class="num">% da meta</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="g in vis" :key="g.nome" :data-v="g.nome" :class="{ on: selDim === g.nome }" tabindex="0" @click="clicarGrupo(g)" @keydown.enter.prevent="clicarGrupo(g)">
             <td class="nm">{{ g.nome }}</td>
-            <td><div v-if="g[ordem] > 0" class="bar" :style="{ width: (g[ordem] / mxG) * 100 + '%' }"><i v-for="p in partes(g)" :key="p.k" :style="{ width: p.w + '%', background: p.cor }" /></div></td>
+            <td><div v-if="g[medida] > 0" class="bar" :style="{ width: (g[medida] / mxG) * 100 + '%' }"><i v-for="p in partes(g)" :key="p.k" :style="{ width: p.w + '%', background: p.cor }" /></div></td>
             <td class="num"><b><HeHora :m="g.total" /></b></td>
             <td class="num">{{ pc(g.total, he.view.T.total) }}</td>
             <td class="num"><HeHora :m="g.media" /></td>
             <td class="num">{{ N(g.comHE) }} de {{ N(g.pess) }}</td>
+            <td v-if="temMeta" class="num"><HeHora v-if="g.meta != null" :m="g.meta" /><span v-else class="zero">—</span></td>
+            <td v-if="temMeta" class="num"><span v-if="g.pct == null" class="zero">—</span><span v-else class="tag" :class="situacaoDaMeta(g.pct)">{{ rotuloPct(g.pct) }}</span></td>
           </tr>
         </tbody>
       </table>
@@ -113,7 +128,7 @@
   <div id="quando" class="card">
     <h2>3. Quando a HE é gerada</h2>
     <div class="note" style="font-weight: 600">Evolução por semana</div>
-    <div class="note">HE líquida de cada semana. Passe o mouse para ver a origem; clique para ver quem gerou.</div>
+    <div class="note">HE líquida de cada semana<template v-if="temMeta"> contra a meta (linha tracejada, proporcional aos dias da semana no período)</template>. Passe o mouse para ver a origem; clique para ver quem gerou.</div>
     <div id="dgEvol" ref="evolEl" style="margin-top: 6px">
       <div v-if="!sem.length" class="note">Sem dados no recorte.</div>
       <svg v-else :height="ev.H" :viewBox="`0 0 ${ev.W} ${ev.H}`" role="img" aria-label="HE líquida por semana" @mouseleave="dica = null">
@@ -123,6 +138,7 @@
         </template>
         <path class="a" :d="`${ev.linha} L${ev.pts.at(-1).x},${ev.y0} L${ev.pts[0].x},${ev.y0} Z`" />
         <path class="l" :d="ev.linha" />
+        <path v-if="ev.meta" class="meta" :d="ev.meta" fill="none" stroke="var(--bad)" stroke-width="2" stroke-dasharray="6 5" />
         <template v-for="(p, i) in ev.pts" :key="p.k">
           <circle class="p" :cx="p.x" :cy="p.y" r="5" />
           <template v-if="i % ev.cada === 0">
@@ -135,6 +151,7 @@
     </div>
     <div v-if="dica" id="dgDica" class="dgdica" :style="{ left: dica.x + 'px', top: dica.y + 'px' }">
       <b>Semana de {{ dbr(dica.k) }}</b><br />HE líquida: <b>{{ fmt(dica.w.tot) }}</b><br />Entrada {{ fmt(dica.w.ent) }} · Almoço {{ fmt(dica.w.alm) }} · Saída {{ fmt(dica.w.sai) }}<br />{{ N(dica.w.pess.size) }} colaboradores com HE
+      <template v-if="temMeta"><br />Meta da semana: <b>{{ fmt(metaSem.get(dica.k)) }}</b> · {{ rotuloPct(pctDaMeta(dica.w.tot, metaSem.get(dica.k))) }} usada</template>
     </div>
 
     <div class="row" style="margin-top: 18px; align-items: center">
@@ -175,12 +192,13 @@
           <div class="note" style="margin-bottom: 4px">Por semana</div>
           <div id="semana" class="tbl" style="max-height: none">
             <table>
-              <thead><tr><th>Semana de</th><th class="num">Entrada</th><th class="num">Almoço</th><th class="num">Saída</th><th class="num">Total</th><th class="num">Colab.</th></tr></thead>
+              <thead><tr><th>Semana de</th><th class="num">Entrada</th><th class="num">Almoço</th><th class="num">Saída</th><th class="num">Total</th><th class="num">Colab.</th><th v-if="temMeta" class="num">% da meta</th></tr></thead>
               <tbody>
                 <tr v-for="[k, w] in sem" :key="k" class="cl" tabindex="0" @click="modal.quando('semana', k)" @keydown.enter.prevent="modal.quando('semana', k)">
                   <td class="num" style="text-align: left">{{ dbr(k).slice(0, 5) }}</td>
                   <td class="num"><HeHora :m="w.ent" /></td><td class="num"><HeHora :m="w.alm" /></td><td class="num"><HeHora :m="w.sai" /></td>
                   <td class="num"><b><HeHora :m="w.tot" /></b></td><td class="num">{{ w.pess.size }}</td>
+                  <td v-if="temMeta" class="num"><span class="tag" :class="situacaoDaMeta(pctDaMeta(w.tot, metaSem.get(k)))">{{ rotuloPct(pctDaMeta(w.tot, metaSem.get(k))) }}</span></td>
                 </tr>
               </tbody>
             </table>
@@ -210,6 +228,7 @@
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
 import HeHora from './HeHora.vue'
 import { DIMS, destaques, dimDe, grupos } from '../../utils/he/analise'
+import { metaDaSemana, metaPorGrupo, pctDaMeta, resumoDaMeta, rotuloPct, situacaoDaMeta } from '../../utils/he/metas'
 import { DIAS_LONGOS, N, dbr, fmt, horas, pc } from '../../utils/he/formato'
 
 const he = inject('he')
@@ -232,15 +251,19 @@ function trocarDim(k) {
   todos.value = false
 }
 
-const cartoes = computed(() => destaques(he.view, ordem.value))
+const cartoes = computed(() => destaques(he.view, ordem.value === 'media' ? 'media' : 'total'))
 const T0 = computed(() => he.view0.T)
 const BL = computed(() =>
   [...he.view0.bases.entries()]
     .filter(([, x]) => ORIGENS.some(o => x[o.k] !== 0))
-    .sort((a, b) => b[1].ent + b[1].alm + b[1].sai - (a[1].ent + a[1].alm + a[1].sai))
+    .sort((a, b) => b[1].total - a[1].total)
+)
+const pctBase = computed(() =>
+  new Map(he.periodo ? [] : metaPorGrupo(he.view.colabs, he.partesMeta, ch => he.info(ch).base).map(g => [g.nome, g.pct]))
 )
 const totBase = x => ORIGENS.reduce((a, o) => a + Math.max(0, x[o.k]), 0)
-const mxT = computed(() => Math.max(1, ...BL.value.map(([, x]) => totBase(x))))
+const mxT = computed(() => Math.max(1, ...BL.value.map(([, x]) => x.total)))
+const liquida = computed(() => T0.value.ent + T0.value.alm + T0.value.sai + (T0.value.fal || 0))
 const somas = computed(() =>
   ORIGENS.map(o => {
     const v = T0.value[o.k]
@@ -249,9 +272,19 @@ const somas = computed(() =>
   })
 )
 
-const L = computed(() => grupos(he.view, dim.value, ordem.value))
+const temMeta = computed(() => !he.periodo && he.partesMeta.size > 0)
+// a ordem por % da meta é feita aqui; o restante usa o total ou a média
+const medida = computed(() => (ordem.value === 'media' ? 'media' : 'total'))
+const L = computed(() => {
+  const lista = grupos(he.view, dim.value, medida.value)
+  if (!temMeta.value) return lista
+  const metas = new Map(metaPorGrupo(he.view.colabs, he.partesMeta, ch => chaveDe.value.get(ch)).map(g => [g.nome, g]))
+  const com = lista.map(g => ({ ...g, meta: metas.get(g.nome)?.meta ?? null, pct: metas.get(g.nome)?.pct ?? null }))
+  return ordem.value === 'pct' ? com.sort((a, b) => (b.pct ?? -Infinity) - (a.pct ?? -Infinity)) : com
+})
+const chaveDe = computed(() => new Map(he.view.colabs.map(c => [c.chapa, dimDe(c, dim.value)])))
 const vis = computed(() => (todos.value ? L.value : L.value.slice(0, 12)))
-const mxG = computed(() => Math.max(1, ...L.value.map(g => g[ordem.value])))
+const mxG = computed(() => Math.max(1, ...L.value.map(g => g[medida.value])))
 function partes(g) {
   const e = Math.max(0, g.ent), a = Math.max(0, g.alm), i = Math.max(0, g.sai), s = e + a + i || 1
   return [
@@ -285,6 +318,10 @@ function abrirListaHE(titulo, quem) {
 
 // ---- evolução por semana
 const sem = computed(() => [...he.view.sem.entries()].sort((a, b) => (a[0] < b[0] ? -1 : 1)))
+const metaSem = computed(() => {
+  const total = resumoDaMeta(he.view.colabs, he.partesMeta).meta
+  return new Map(sem.value.map(([k]) => [k, metaDaSemana(total, he.d1, he.d2, k)]))
+})
 const evolEl = ref(null)
 const larg = ref(900)
 const medir = () => (larg.value = Math.max(320, evolEl.value?.clientWidth || 900))
@@ -298,13 +335,15 @@ const ev = computed(() => {
   const W = larg.value, H = 180, E = 46, D = 14, T = 22, B = 22, n = sem.value.length
   if (!n) return {}
   const vals = sem.value.map(([, w]) => w.tot)
-  const teto = Math.max(60, ...vals), piso = Math.min(0, ...vals)
+  const alvos = temMeta.value ? sem.value.map(([k]) => metaSem.value.get(k)) : []
+  const teto = Math.max(60, ...vals, ...alvos), piso = Math.min(0, ...vals)
   const x = i => (n === 1 ? E + (W - E - D) / 2 : E + (i * (W - E - D)) / (n - 1))
   const y = v => T + ((teto - v) / (teto - piso)) * (H - T - B)
   const pts = sem.value.map(([k, w], i) => ({ k, tot: w.tot, x: x(i), y: y(w.tot) }))
   return {
     W, H, E, D, y0: y(0), pts, passo: (W - E - D) / Math.max(1, n - 1), cada: Math.ceil(n / (W / 58)),
     linha: pts.map((p, i) => `${i ? 'L' : 'M'}${p.x},${p.y}`).join(' '),
+    meta: alvos.map((v, i) => `${i ? 'L' : 'M'}${x(i)},${y(v)}`).join(' '),
     grade: [0, teto / 2, teto].map(v => ({ v, y: y(v) }))
   }
 })

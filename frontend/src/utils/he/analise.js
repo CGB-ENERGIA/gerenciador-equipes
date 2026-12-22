@@ -122,16 +122,16 @@ export function chapasFiltradas(colabs, cad, texto, sel, ignorarCampo = null) {
 export function aplicarSel(V0, SEL) {
   if (!V0 || !SEL) return V0
   const k = SEL
-  const z = o => ({ ...o, ent: k === 'ent' ? o.ent : 0, alm: k === 'alm' ? o.alm : 0, sai: k === 'sai' ? o.sai : 0 })
+  const z = o => ({ ...o, ent: k === 'ent' ? o.ent : 0, alm: k === 'alm' ? o.alm : 0, sai: k === 'sai' ? o.sai : 0, fal: 0 })
   const colabs = V0.colabs.map(c => ({ ...z(c), total: c[k] }))
-  const T = { ...V0.T, ent: 0, alm: 0, sai: 0 }
+  const T = { ...V0.T, ent: 0, alm: 0, sai: 0, fal: 0 }
   T[k] = V0.T[k]
   T.cols = T[k]
   T.total = T[k]
   T.diasHE = colabs.reduce((a, c) => a + (c[k] > 0 ? c.diasHE : 0), 0)
   const sem = new Map([...V0.sem].map(([d, w]) => [d, { ...z(w), tot: w[k] }]))
   const dow = V0.dow.map(w => ({ ...z(w), tot: w[k] }))
-  const bases = new Map([...V0.bases].map(([b, x]) => [b, z(x)]))
+  const bases = new Map([...V0.bases].map(([b, x]) => [b, { ...z(x), total: x[k] }]))
   return { ...V0, colabs, T, sem, dow, bases }
 }
 
@@ -211,7 +211,7 @@ export function montarView(tudo, colabs, cad, texto, sel) {
   }
   void fsel
   const nomes = new Map(colabs.map(c => [c[0], c]))
-  const T = { ent: 0, alm: 0, sai: 0, cols: 0, lim: 0, ger: 0, comp: 0, total: 0, desc: 0, diasHE: 0, heSemJornada: 0, diasSemJornada: 0 }
+  const T = { ent: 0, alm: 0, sai: 0, fal: 0, cols: 0, lim: 0, ger: 0, comp: 0, total: 0, desc: 0, diasHE: 0, heSemJornada: 0, diasSemJornada: 0 }
   const bases = new Map()
   const lista = r.colabs.map(x => {
     const c0 = nomes.get(x.chapa) || [x.chapa, '', '']
@@ -224,6 +224,7 @@ export function montarView(tudo, colabs, cad, texto, sel) {
       ent: x.ent,
       alm: x.alm,
       sai: x.sai,
+      fal: x.fal,
       total: x.tot,
       diasHE: x.dias_he,
       diasTrab: x.dias_trab,
@@ -239,6 +240,7 @@ export function montarView(tudo, colabs, cad, texto, sel) {
     T.ent += c.ent
     T.alm += c.alm
     T.sai += c.sai
+    T.fal += c.fal || 0
     T.total += c.total
     T.desc += x.desc_
     T.diasHE += c.diasHE
@@ -247,10 +249,12 @@ export function montarView(tudo, colabs, cad, texto, sel) {
     T.ger += c.ger
     T.comp += c.comp
     let B = bases.get(ci.base)
-    if (!B) bases.set(ci.base, (B = { ent: 0, alm: 0, sai: 0, pess: { size: 0 } }))
+    if (!B) bases.set(ci.base, (B = { ent: 0, alm: 0, sai: 0, fal: 0, total: 0, pess: { size: 0 } }))
     B.ent += c.ent
     B.alm += c.alm
     B.sai += c.sai
+    B.fal += c.fal || 0
+    B.total += c.total
     if (c.diasHE > 0) B.pess.size++
     return c
   })
@@ -403,7 +407,7 @@ export function fragilidades(view) {
   ].sort((a, b) => b[1] - a[1])[0]
   F.push({
     sev: o[1] / (T.cols || 1) >= 0.5 ? 'alta' : 'info',
-    t: `Origem dominante: ${o[0]} (${pc(o[1], T.cols)} das colunas de HE)`,
+    t: `Origem dominante: ${o[0]} (${pc(o[1], T.cols)} das horas geradas)`,
     d: `${fmt(o[1])} de ${fmt(T.cols)} são geradas na ${o[0]}, pelas colunas da planilha.`,
   })
   const t10 = comHE.slice(0, 10).reduce((a, c) => a + c.total, 0)

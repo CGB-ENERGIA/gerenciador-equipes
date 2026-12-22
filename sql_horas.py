@@ -67,6 +67,9 @@ b as (
     case when ader and bruto <> 0 then 0 else sa end as alm,
     case when ader and bruto <> 0 then 0 else sz end as sai,
     case when ader and bruto <> 0 then abs(bruto) else 0 end as descartada,
+    -- falta: dia já encerrado, com jornada prevista (horário e base) e nenhuma batida (abono lançado vem como horas trabalhadas e não conta)
+    case when c5.n = 0 and c5.data < current_date and c5.ultima > 0 and coalesce(c5.hbase, 0) - coalesce(c5.htrab, 0) > $3::int
+         then coalesce(c5.htrab, 0) - c5.hbase else 0 end as fal,
     jj.j, case when jj.j > 0 and n >= 4 then (case when p2 - p1 < 0 then p2 - p1 + 1440 else p2 - p1 end) end as alm_dur
   from c5
   left join lateral (
@@ -75,10 +78,10 @@ b as (
     where c5.n >= 2 and c5.n % 2 = 0
   ) jj on true
 ), dd as (
-  select d.*, ent + alm + sai as tot from d
+  select d.*, ent + alm + sai + fal as tot from d
 ),
 col as (
-  select chapa, sum(ent)::int as ent, sum(alm)::int as alm, sum(sai)::int as sai, sum(tot)::int as tot,
+  select chapa, sum(ent)::int as ent, sum(alm)::int as alm, sum(sai)::int as sai, sum(fal)::int as fal, sum(tot)::int as tot,
     count(*) filter (where tot > 0)::int as dias_he, count(*) filter (where par)::int as dias_trab,
     count(*) filter (where tot > 120)::int as gt2, count(*) filter (where n % 2 = 1)::int as imp,
     coalesce(sum(j) filter (where j > 0), 0)::int as js, count(*) filter (where j > 0)::int as jn,
@@ -162,6 +165,9 @@ b as (
     case when ader and bruto <> 0 then 0 else sa end as alm,
     case when ader and bruto <> 0 then 0 else sz end as sai,
     case when ader and bruto <> 0 then abs(bruto) else 0 end as descartada,
+    -- falta: dia já encerrado, com jornada prevista (horário e base) e nenhuma batida (abono lançado vem como horas trabalhadas e não conta)
+    case when c5.n = 0 and c5.data < current_date and c5.ultima > 0 and coalesce(c5.hbase, 0) - coalesce(c5.htrab, 0) > $3::int
+         then coalesce(c5.htrab, 0) - c5.hbase else 0 end as fal,
     jj.j, case when jj.j > 0 and n >= 4 then (case when p2 - p1 < 0 then p2 - p1 + 1440 else p2 - p1 end) end as alm_dur
   from c5
   left join lateral (
@@ -170,10 +176,10 @@ b as (
     where c5.n >= 2 and c5.n % 2 = 0
   ) jj on true
 ), dd as (
-  select d.*, ent + alm + sai as tot from d
+  select d.*, ent + alm + sai + fal as tot from d
 )
 select data::text as data, batidas as p, previsto as s, htrab as ht, hbase as hb, net, ader, fora, semj as sem_j, parc,
-  se as s_ent, sa as s_alm, sz as s_sai, tot, descartada as desc_, greatest(-tot, 0) as neg
+  se as s_ent, sa as s_alm, sz as s_sai, fal, tot, descartada as desc_, greatest(-tot, 0) as neg
 from dd order by data"""
 
 SQL_QUANDO = r"""
@@ -238,6 +244,9 @@ b as (
     case when ader and bruto <> 0 then 0 else sa end as alm,
     case when ader and bruto <> 0 then 0 else sz end as sai,
     case when ader and bruto <> 0 then abs(bruto) else 0 end as descartada,
+    -- falta: dia já encerrado, com jornada prevista (horário e base) e nenhuma batida (abono lançado vem como horas trabalhadas e não conta)
+    case when c5.n = 0 and c5.data < current_date and c5.ultima > 0 and coalesce(c5.hbase, 0) - coalesce(c5.htrab, 0) > $3::int
+         then coalesce(c5.htrab, 0) - c5.hbase else 0 end as fal,
     jj.j, case when jj.j > 0 and n >= 4 then (case when p2 - p1 < 0 then p2 - p1 + 1440 else p2 - p1 end) end as alm_dur
   from c5
   left join lateral (
@@ -246,7 +255,7 @@ b as (
     where c5.n >= 2 and c5.n % 2 = 0
   ) jj on true
 ), dd as (
-  select d.*, ent + alm + sai as tot from d
+  select d.*, ent + alm + sai + fal as tot from d
 )
 select chapa, sum(ent)::int as ent, sum(alm)::int as alm, sum(sai)::int as sai, sum(tot)::int as tot, count(*) filter (where tot <> 0)::int as dias,
   string_agg(to_char(data, 'DD/MM') || ' ' || case when tot < 0 then '-' else '' end || lpad((abs(tot) / 60)::text, 2, '0') || ':' || lpad((abs(tot) % 60)::text, 2, '0'), ', ' order by data) filter (where tot <> 0) as datas
@@ -316,6 +325,9 @@ b as (
     case when ader and bruto <> 0 then 0 else sa end as alm,
     case when ader and bruto <> 0 then 0 else sz end as sai,
     case when ader and bruto <> 0 then abs(bruto) else 0 end as descartada,
+    -- falta: dia já encerrado, com jornada prevista (horário e base) e nenhuma batida (abono lançado vem como horas trabalhadas e não conta)
+    case when c5.n = 0 and c5.data < current_date and c5.ultima > 0 and coalesce(c5.hbase, 0) - coalesce(c5.htrab, 0) > $3::int
+         then coalesce(c5.htrab, 0) - c5.hbase else 0 end as fal,
     jj.j, case when jj.j > 0 and n >= 4 then (case when p2 - p1 < 0 then p2 - p1 + 1440 else p2 - p1 end) end as alm_dur
   from c5
   left join lateral (
@@ -324,7 +336,7 @@ b as (
     where c5.n >= 2 and c5.n % 2 = 0
   ) jj on true
 ), dd as (
-  select d.*, ent + alm + sai as tot from d
+  select d.*, ent + alm + sai + fal as tot from d
 ),
 sis as (select chapa, sum(tot) filter (where data <= $5::date)::int as he_ate, sum(tot) filter (where data > $5::date)::int as he_apos from dd group by chapa),
 bk as (
@@ -361,8 +373,23 @@ with novos as (
   select chapa, data, nome, funcao, p, s, ht, hb, xe, xa, xs, xe2, xs2, hash, $2::bigint from novos
   on conflict (chapa, data) do update set nome = excluded.nome, funcao = excluded.funcao, batidas = excluded.batidas, previsto = excluded.previsto,
     htrab = excluded.htrab, hbase = excluded.hbase, x_ent = excluded.x_ent, x_alm = excluded.x_alm, x_sai = excluded.x_sai,
-    x_ent2 = excluded.x_ent2, x_sai2 = excluded.x_sai2, hash = excluded.hash, carga_id = excluded.carga_id, atualizado_em = now()
-  where he_batidas.hash <> excluded.hash
+    x_ent2 = excluded.x_ent2, x_sai2 = excluded.x_sai2, hash = excluded.hash, carga_id = excluded.carga_id, atualizado_em = now(), origem = 'tratado'
+  where he_batidas.hash <> excluded.hash or he_batidas.origem <> 'tratado'
+  returning (xmax = 0) as inserido
+)
+select count(*) filter (where inserido)::int as novas, count(*) filter (where not inserido)::int as alteradas from up"""
+
+# dia do ponto bruto (provisório): entra onde não há dia, e só atualiza outro dia bruto.
+# Nunca toca num dia tratado.
+SQL_BRUTO = r"""
+with novos as (
+  select * from jsonb_to_recordset($1::jsonb) as r(chapa text, data date, nome text, funcao text, p jsonb, s jsonb,
+    ht int, hb int, xe int, xa int, xs int, xe2 int, xs2 int, hash text)
+), up as (
+  insert into he_batidas (chapa, data, nome, funcao, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2, hash, origem)
+  select chapa, data, nome, funcao, p, s, ht, hb, xe, xa, xs, xe2, xs2, hash, 'bruto' from novos
+  on conflict (chapa, data) do update set batidas = excluded.batidas, htrab = excluded.htrab, hash = excluded.hash, atualizado_em = now()
+  where he_batidas.origem = 'bruto' and he_batidas.hash <> excluded.hash
   returning (xmax = 0) as inserido
 )
 select count(*) filter (where inserido)::int as novas, count(*) filter (where not inserido)::int as alteradas from up"""

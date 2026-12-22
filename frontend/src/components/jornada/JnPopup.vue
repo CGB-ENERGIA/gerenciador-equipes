@@ -41,6 +41,7 @@
         </template>
       </div>
       <div v-if="dia.aj && dia.aj.c"><button id="pRm" @click="J.saveAj(dia.e.mat, dia.s, dia.aj.em ? { em: true } : null); fechar()">Voltar à escala</button></div>
+      <div><button id="pLimpa" type="button" title="Deixa este dia em branco, sem escala lançada" @click="limparDia">{{ confLimpa ? 'Confirmar: deixar o dia em branco' : 'Limpar escala' }}</button></div>
       <p v-if="dia.alertas.length" class="note" style="margin:12px 0 0"><b>Alertas deste dia</b><br><template v-for="(a, i) in dia.alertas" :key="i">{{ a.txt }} ({{ a.cl }})<br></template></p>
     </template>
 
@@ -55,6 +56,7 @@
         </template>
       </div>
       <div><button id="pRm" @click="voltaGrupo">Voltar à escala (toda a equipe)</button></div>
+      <div><button id="pLimpa" type="button" title="Deixa este dia em branco para toda a equipe" @click="limparGrupo">{{ confLimpa ? 'Confirmar: deixar o dia em branco (' + grupo.M.length + ' pessoa(s))' : 'Limpar escala' }}</button></div>
     </template>
 
     <!-- editar vários blocos (equipes) de uma vez -->
@@ -67,6 +69,7 @@
       <p class="note" style="margin:12px 0 0">Mudar os dias de todas as pessoas selecionadas para:</p>
       <div class="codes"><button v-for="c in CODS" :key="c" :data-k="c" :title="M.COD[c]" :class="'c-' + c" @click="aplicaBlocos(c)">{{ c }}</button></div>
       <div><button id="pRm" @click="aplicaBlocos(null)">Voltar à escala (todos)</button> <span id="gdM" class="note">{{ bl.msg }}</span></div>
+      <div><button id="pLimpa" type="button" title="Deixa em branco os dias do período para todas as pessoas selecionadas" @click="limparBlocos">{{ confLimpa ? 'Confirmar: deixar o período em branco (' + blocos.M.length + ' pessoa(s))' : 'Limpar escala do período' }}</button></div>
     </template>
 
     <!-- pessoa(s): Definir folga, horário e regime -->
@@ -174,6 +177,15 @@ const turnosDe = e => {
   }))
 }
 
+// limpar escala: o primeiro clique pede confirmação, o segundo executa
+const confLimpa = ref(false)
+watch(p, () => { confLimpa.value = false })
+const pedeConfirmar = () => {
+  if (confLimpa.value) return true
+  confLimpa.value = true
+  return false
+}
+
 // ---- dia de uma pessoa ----
 const dia = computed(() => {
   J.tick.value // eslint-disable-line no-unused-expressions
@@ -201,6 +213,13 @@ function mudaDia(k) {
     return
   }
   J.saveAj(e.mat, s, M.ajVal(e, n, k, aj))
+  fechar()
+}
+
+function limparDia() {
+  if (!pedeConfirmar()) return
+  const { e, s, aj } = dia.value
+  J.saveAj(e.mat, s, M.ajVal(e, p.value.n, 'BR', aj))
   fechar()
 }
 
@@ -257,6 +276,12 @@ function mudaGrupo(c) {
   J.ajLote(Mem.map(e => e.mat), s, m => M.ajVal(M.empOf(m), n, c, X.S.aj[m]?.[s]))
   fechar()
 }
+function limparGrupo() {
+  if (!pedeConfirmar()) return
+  const { M: Mem, s } = grupo.value
+  J.ajLote(Mem.map(e => e.mat), s, m => M.ajVal(M.empOf(m), p.value.n, 'BR', X.S.aj[m]?.[s]))
+  fechar()
+}
 function voltaGrupo() {
   const { M: Mem, s } = grupo.value
   J.ajLote(Mem.map(e => e.mat), s, m => {
@@ -302,6 +327,11 @@ function aplicaBlocos(c) {
   }
   J.ajBlocos(Mem, i, f, c)
   fechar()
+}
+
+function limparBlocos() {
+  if (!pedeConfirmar()) return
+  aplicaBlocos('BR')
 }
 
 // ---- pessoa(s): folga, horário e regime ----
