@@ -58,7 +58,7 @@ export function montarBase(dias, colabs, cad) {
     ['Falta (h)', 10, r => decimal(r.fal)],
     ['HE líquida (h)', 13, r => decimal(r.tot)],
     ['Situação', 38, r => texto(situacaoDoDia(r)?.texto)],
-    ['Origem da batida', 22, r => texto(r.origem === 'bruto' ? 'Relógio (provisório)' : 'Ponto tratado')],
+    ['Origem da batida', 22, r => texto(r.origem === 'bruto' ? 'Relógio (provisório)' : r.origem === 'sem registro' ? 'Sem registro no ponto' : 'Ponto tratado')],
   ]
   const ordem = [...dias].sort(
     (a, b) => (pessoas.get(a.chapa)?.[1] || '').localeCompare(pessoas.get(b.chapa)?.[1] || '', 'pt-BR') ||

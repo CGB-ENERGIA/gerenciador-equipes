@@ -330,3 +330,24 @@ def test_periodo_do_ranking():
     assert p(date(2026, 12, 25), dia, primeiro) == date(2026, 12, 16)  # começa depois do dia: vale o período do dia
     assert p(date(2026, 1, 1), dia, primeiro) == dia - timedelta(days=ponto_diario.RANKING_MAX - 1)
     assert p(None, date(2026, 9, 5), primeiro) == primeiro
+
+
+def test_dia_da_escala_sem_registro_no_ponto_aparece_e_conta_como_falta():
+    d = lambda n: date(2026, 12, n)  # noqa: E731
+    pessoa = {"chapa": "0010", "nome": "ANA", "funcao": "", "base": "", "setor": "", "coordenador": "", "supervisor": "", "equipe": ""}
+    prevista = lambda n, cod, hb: {"data": d(n), "cod": cod, "trabalha": bool(hb), "turno": None, "s": [H(8), H(12), H(14), H(18)] if hb else [0, 0, 0, 0], "hb": hb}  # noqa: E731
+    escala = {"10": {d(n): prevista(n, "F" if n == 20 else "T", 0 if n == 20 else 480) for n in range(18, 25)}}
+    batida = lambda n: {"chapa": "0010", "data": d(n), "batidas": [H(8), H(18)], "previsto": [0] * 4, "hbase": None, "htrab": 600, "origem": "bruto"}  # noqa: E731
+    linhas = [batida(19), batida(22)]
+    faixas = {"10": (d(19), d(22))}
+    novas = ponto_diario.sem_registro(linhas, escala, faixas, d(23), d(16), d(24))
+    # 18: antes do primeiro registro; 23 e 24: dia ainda não encerrado
+    assert [x["data"] for x in novas] == [d(20), d(21)]
+    todas = sorted(linhas + novas, key=lambda r: r["data"])
+    [ana], resumo = ponto_diario.montar([pessoa], todas, d(21), previstos=escala)
+    assert resumo == {"sem_batida": 1} and [h["data"] for h in ana["historico"]] == ["2026-12-19", "2026-12-20", "2026-12-21"]
+    # a folga sem registro fica no histórico, fora da tabela do dia
+    sem_linha = []
+    assert ponto_diario.montar([pessoa], todas, d(20), previstos=escala, sem_linha=sem_linha)[0] == [] and len(sem_linha) == 1
+    # quem não aparece no ponto há mais de 15 dias não acumula falta
+    assert ponto_diario.sem_registro([], escala, {"10": (d(1), d(4))}, d(23), d(20), d(22)) == []

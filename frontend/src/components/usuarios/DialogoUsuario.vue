@@ -107,7 +107,8 @@
               em branco não restringem. Só SETOR = todas as equipes
               daquele setor, em qualquer base. TODOS em uma dimensão
               libera todas as opções dela.
-              <strong>Sem nenhum vínculo a pessoa não enxerga equipe alguma</strong>.
+              <strong v-if="formulario.nivel === 'VISUALIZADOR'">Sem nenhum vínculo o Visualizador enxerga a empresa toda.</strong>
+              <strong v-else>Sem nenhum vínculo a pessoa não enxerga equipe alguma.</strong>
               Nos Indiretos vale o mesmo escopo, com setor e base juntos: a
               pessoa vê e altera só os indiretos dos setores (SETOR ou "Setor de
               indiretos") e das bases do vínculo. Sem vínculo de base, vale

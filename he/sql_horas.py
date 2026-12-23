@@ -25,6 +25,20 @@ XALM = """case when e.c is null then h.x_alm
       when jsonb_array_length(h.batidas) = 4 and e.s1 > 0 and e.s2 > 0
       then greatest((e.s2 - e.s1 + 1440) % 1440 - ((h.batidas->>2)::int - (h.batidas->>1)::int + 1440) % 1440, 0) else 0 end"""
 
+
+def _sem_registro(escala):
+    """Os dias da Escala que o ponto não tem: o relógio não cria linha para quem não bateu. Entram
+    sem batida, para aparecer no detalhe e contar como falta quando havia jornada prevista.
+    Só dias já encerrados (há batidas de um dia seguinte) e só para quem tem ponto: depois do
+    primeiro registro da pessoa e até 15 dias do último. Mesma regra em ponto_diario.sem_registro."""
+    return f"""union all
+  select f.chapa, e.d, '[]'::jsonb, jsonb_build_array(e.s0, e.s1, e.s2, e.s3), null::int, e.hb, 0, 0, 0, 0, 0
+  from jsonb_to_recordset(coalesce({escala}::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
+  join (select ltrim(chapa, '0') as c, max(chapa) as chapa, min(data) as primeiro, max(data) as ultimo from he_batidas group by 1) f
+    on f.c = e.c and e.d between f.primeiro and f.ultimo + 15
+  where e.d < (select max(data) from he_batidas where jsonb_array_length(batidas) > 0)
+    and not exists (select 1 from he_batidas h where h.chapa = f.chapa and h.data = e.d)"""
+
 SQL_RESUMO = r"""
 with 
 he_prev as (
@@ -42,6 +56,7 @@ he_prev as (
   from he_batidas h
   left join jsonb_to_recordset(coalesce($5::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
     on e.c = ltrim(h.chapa, '0') and e.d = h.data
+  {sem_registro}
 ), 
 b as (
   select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2,
@@ -123,7 +138,7 @@ col as (
 )
 select (select coalesce(json_agg(col), '[]'::json) from col) as colabs,
        (select coalesce(json_agg(json_build_array(chapa, w, ent, alm, sai, tot, pos)), '[]'::json) from wk) as sem,
-       (select coalesce(json_agg(json_build_array(chapa, w, ent, alm, sai, tot, pos)), '[]'::json) from dw) as dow""".replace("{htrab}", HTRAB).replace("{xalm}", XALM)
+       (select coalesce(json_agg(json_build_array(chapa, w, ent, alm, sai, tot, pos)), '[]'::json) from dw) as dow""".replace("{htrab}", HTRAB).replace("{xalm}", XALM).replace("{sem_registro}", _sem_registro("$5"))
 
 SQL_DIAS = r"""
 with 
@@ -142,6 +157,7 @@ he_prev as (
   from he_batidas h
   left join jsonb_to_recordset(coalesce($5::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
     on e.c = ltrim(h.chapa, '0') and e.d = h.data
+  {sem_registro}
 ), 
 b as (
   select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2,
@@ -204,13 +220,13 @@ b as (
 )
 select data::text as data, batidas as p, previsto as s, htrab as ht, hbase as hb, net, ader, fora, semj as sem_j, parc,
   se as s_ent, sa as s_alm, sz as s_sai, fal, tot, descartada as desc_, greatest(-tot, 0) as neg
-from dd order by data""".replace("{htrab}", HTRAB).replace("{xalm}", XALM)
+from dd order by data""".replace("{htrab}", HTRAB).replace("{xalm}", XALM).replace("{sem_registro}", _sem_registro("$5"))
 
 # exportação da base de batidas: as mesmas contas do detalhe, para várias chapas de uma vez
 SQL_EXPORTAR = SQL_DIAS[:SQL_DIAS.rindex("select data::text")] + """
 select dd.chapa, dd.data::text as data, dd.batidas as p, dd.previsto as s, dd.htrab as ht, dd.hbase as hb, dd.ader, dd.fora,
-  dd.semj as sem_j, dd.parc, dd.ent, dd.alm, dd.sai, dd.fal, dd.tot, dd.descartada as desc_, greatest(-dd.tot, 0) as neg, h.origem
-from dd join he_batidas h on h.chapa = dd.chapa and h.data = dd.data order by dd.chapa, dd.data"""
+  dd.semj as sem_j, dd.parc, dd.ent, dd.alm, dd.sai, dd.fal, dd.tot, dd.descartada as desc_, greatest(-dd.tot, 0) as neg, coalesce(h.origem, 'sem registro') as origem
+from dd left join he_batidas h on h.chapa = dd.chapa and h.data = dd.data order by dd.chapa, dd.data"""
 
 SQL_QUANDO = r"""
 with 
@@ -229,6 +245,7 @@ he_prev as (
   from he_batidas h
   left join jsonb_to_recordset(coalesce($7::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
     on e.c = ltrim(h.chapa, '0') and e.d = h.data
+  {sem_registro}
 ), 
 b as (
   select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2,
@@ -293,7 +310,7 @@ select chapa, sum(ent)::int as ent, sum(alm)::int as alm, sum(sai)::int as sai, 
   string_agg(to_char(data, 'DD/MM') || ' ' || case when tot < 0 then '-' else '' end || lpad((abs(tot) / 60)::text, 2, '0') || ':' || lpad((abs(tot) % 60)::text, 2, '0'), ', ' order by data) filter (where tot <> 0) as datas
 from dd
 where case when $6::text = 'semana' then date_trunc('week', data)::date::text = $5::text else extract(dow from data)::int = $5::int end
-group by chapa having sum(tot) <> 0 order by sum(tot) desc""".replace("{htrab}", HTRAB).replace("{xalm}", XALM)
+group by chapa having sum(tot) <> 0 order by sum(tot) desc""".replace("{htrab}", HTRAB).replace("{xalm}", XALM).replace("{sem_registro}", _sem_registro("$7"))
 
 SQL_BANCO_DIN = r"""
 with 
@@ -312,6 +329,7 @@ he_prev as (
   from he_batidas h
   left join jsonb_to_recordset(coalesce($6::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
     on e.c = ltrim(h.chapa, '0') and e.d = h.data
+  {sem_registro}
 ), 
 b as (
   select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2,
@@ -376,7 +394,7 @@ sis as (select chapa, sum(tot) filter (where data <= $5::date)::int as he_ate, s
 bk as (
   select chapa, nome, funcao, ant_real as ea, ant_atr as aa, atu_real as ee, atu_atr as ae from he_banco_din where referencia = $5::date
 )
-select bk.chapa, bk.nome, bk.funcao, bk.ea, bk.aa, bk.ee, bk.ae, sis.he_ate, sis.he_apos from bk left join sis on sis.chapa = bk.chapa order by bk.nome""".replace("{htrab}", HTRAB).replace("{xalm}", XALM)
+select bk.chapa, bk.nome, bk.funcao, bk.ea, bk.aa, bk.ee, bk.ae, sis.he_ate, sis.he_apos from bk left join sis on sis.chapa = bk.chapa order by bk.nome""".replace("{htrab}", HTRAB).replace("{xalm}", XALM).replace("{sem_registro}", _sem_registro("$6"))
 
 # O tratado tem prioridade, menos no dia que ainda não fechou nele: sem nenhuma batida, ou com
 # batidas em número ímpar e nenhuma hora apurada (falta a saída). Ímpar COM horas é dia fechado:

@@ -51,6 +51,40 @@ def _ler(session, de, ate, chapas):
     )
 
 
+def _faixas(session, chapas):
+    """({chapa normalizada: (primeiro, último dia com registro)}, último dia com batidas na base)."""
+    linhas = nucleo.consulta_posicional(
+        session,
+        """select chapa, min(data) as de, max(data) as ate,
+                  (select max(data) from he_batidas where jsonb_array_length(batidas) > 0) as fim
+             from he_batidas where chapa = any($1::text[]) group by chapa""",
+        [chapas],
+    )
+    faixas = {}
+    for r in linhas:
+        chave = escopos.chp(r["chapa"])
+        de, ate = faixas.get(chave, (r["de"], r["ate"]))
+        faixas[chave] = (min(de, r["de"]), max(ate, r["ate"]))
+    return faixas, (linhas[0]["fim"] if linhas else None)
+
+
+def sem_registro(linhas, previstos, faixas, fim, de, ate):
+    """As linhas dos dias da Escala que o ponto não tem, de 'de' a 'ate': o relógio não cria linha
+    para quem não bateu. Mesma regra das Horas Extras (sql_horas._sem_registro): dia já encerrado,
+    depois do primeiro registro da pessoa e até 15 dias do último."""
+    tem = {(escopos.chp(r["chapa"]), r["data"]) for r in linhas}
+    novas = []
+    for chave, dias in previstos.items():
+        if chave not in faixas or not fim:
+            continue
+        primeiro, ultimo = faixas[chave]
+        for data in dias:
+            if de <= data <= ate and data < fim and primeiro <= data <= ultimo + timedelta(days=15) and (chave, data) not in tem and _da_escala(dias, data):
+                novas.append({"chapa": chave, "data": data, "batidas": [], "previsto": dias[data]["s"], "hbase": dias[data]["hb"],
+                              "htrab": None, "origem": "sem registro"})
+    return novas
+
+
 def _da_escala(escala_da_pessoa, data):
     """O dia da Escala só vale a partir de INICIO_PREVISTO_ESCALA; antes, o previsto é o da planilha de batidas."""
     dia = escala_da_pessoa.get(data) if data >= escala.INICIO_PREVISTO_ESCALA else None
@@ -65,6 +99,8 @@ def _dia_do_ponto(r, da_escala):
         "data": r["data"], "p": regras.batidas_do_ponto(r), "s": previsto, "hb": base,
         "ht": regras.horas_do_ponto(r, previsto), "bruto": r.get("origem") == "bruto",
         "folga": regras.folga_prevista(da_escala, previsto, base),
+        # sem registro e sem jornada (folga, férias): só aparece no histórico da pessoa
+        "so_historico": r.get("origem") == "sem registro" and not base,
     }
 
 
@@ -120,7 +156,7 @@ def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previsto
         d = ajustados.get(dia)
         chave = escopos.chp(pessoa["chapa"])
         escala_da_pessoa = previstos.get(chave, {})
-        fora_do_dia = d is None
+        fora_do_dia = d is None or bool(d.get("so_historico"))
         if fora_do_dia:
             if sem_linha is None:
                 continue
@@ -370,29 +406,35 @@ def dados():
         }
         # a chapa do ponto pode vir sem os zeros à esquerda: pede as duas formas
         chapas = sorted({c for p in pessoas for c in (p["chapa"], escopos.chp(p["chapa"]))})
+        faixas, com_ponto_ate = _faixas(session, chapas)
+
+        def ler_completo(de, ate, previstos):
+            linhas = _ler(session, de, ate, chapas)
+            return sorted(linhas + sem_registro(linhas, previstos, faixas, com_ponto_ate, de, ate), key=lambda r: r["data"])
+
         if so == "ranking":
             de = periodo_do_ranking(_data(request.args.get("inicio")), dia, periodo["de"])
             antes, depois = de - timedelta(days=JANELA), dia + timedelta(days=1)
             ausencias = {}
             for a in ler_colecao(session, "ausencia").values():
                 ausencias.setdefault(escopos.chp(a["chapa"]), []).append((_dia(a["inicio"]), _dia(a["fim"])))
+            previstos = carregar_escala(session, pessoas, antes, depois)
             return responder({
                 "inicio": de.isoformat(), "fim": dia.isoformat(), "artigos": regras.ARTIGOS,
-                "pessoas": contar_alertas(pessoas, _ler(session, antes, depois, chapas), de, dia,
-                                          carregar_escala(session, pessoas, antes, depois), ausencias),
+                "pessoas": contar_alertas(pessoas, ler_completo(antes, depois, previstos), de, dia, previstos, ausencias),
             })
         primeiro = min(([dia] if com_dia else []) + ([inicio] if com_calendario else []))
         ultimo = max(([dia + timedelta(days=1)] if com_dia else []) + ([fim] if com_calendario else []))
         previstos = carregar_escala(session, pessoas, primeiro - timedelta(days=JANELA), ultimo)
         if com_calendario:
             corpo["calendario"] = montar_calendario(
-                pessoas, previstos, _ler(session, inicio - timedelta(days=JANELA), fim + timedelta(days=1), chapas),
+                pessoas, previstos, ler_completo(inicio - timedelta(days=JANELA), fim + timedelta(days=1), previstos),
                 inicio, quantos, ate=periodo["ate"])
             if request.args.get("enxuto"):
                 corpo["calendario"] = enxugar(corpo["calendario"])
         if com_dia:
             # o dia seguinte só serve para a saída da madrugada; não vira linha da tela
-            linhas = _ler(session, dia - timedelta(days=JANELA), dia + timedelta(days=1), chapas)
+            linhas = ler_completo(dia - timedelta(days=JANELA), dia + timedelta(days=1), previstos)
             ausentes = {
                 escopos.chp(a["chapa"]): a["tipo"]
                 for a in ler_colecao(session, "ausencia").values()

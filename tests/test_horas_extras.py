@@ -3,6 +3,7 @@ Gestão, em he_referencia.json) e as rotas (permissão e escopo; o SQL do
 Postgres é trocado por um falso)."""
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -153,7 +154,7 @@ def test_previsto_da_jornada_sem_nenhuma_batida_carregada(monkeypatch):
 def test_exportar_batidas_respeita_o_escopo(consultas):
     feitas, respostas = consultas
     linha = {k: None for k in horas_extras.COLUNAS_EXPORTAR} | {"chapa": "1", "data": "2026-12-01", "p": [480, 720]}
-    respostas["h.origem from dd"] = [linha]
+    respostas["as origem from dd"] = [linha]
     admin, corpo = cliente(ADMIN), {"acao": "exportar", "de": "2026-12-01", "ate": "2026-12-02"}
     assert admin.post("/api/he-analise", json=corpo).status_code == 400  # sem as chapas seria a base toda
     dados = admin.post("/api/he-analise", json={**corpo, "chapas": ["1"]}).get_json()
@@ -174,4 +175,6 @@ def test_almoco_extra_conta_contra_o_previsto_da_escala():
     for nome in ("SQL_RESUMO", "SQL_DIAS", "SQL_EXPORTAR", "SQL_QUANDO", "SQL_BANCO_DIN"):
         sql = getattr(horas_extras.SQL, nome)
         assert horas_extras.SQL.XALM + " as x_alm" in sql, nome
-        assert "{xalm}" not in sql and "{htrab}" not in sql, nome
+        assert not any(x in sql for x in ("{xalm}", "{htrab}", "{sem_registro}")), nome
+        # o dia da Escala sem registro no ponto entra na conta, lido do mesmo parâmetro da Escala
+        assert len(set(re.findall(r"jsonb_to_recordset\(coalesce\((\$\d)::jsonb", sql))) == 1 and "union all" in sql, nome
