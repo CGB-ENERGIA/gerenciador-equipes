@@ -191,6 +191,13 @@ def test_previsto_e_turno_vem_da_escala_quando_ha_escala():
     assert dias[0]["batidas"] == [H(15), H(23)] and dias[1]["batidas"] == []
     antes = [{"chapa": "10", "data": date(2026, 12, 15), "batidas": [H(7), H(16)], "previsto": [H(7), 0, 0, H(16)], "hbase": 540, "htrab": None}]
     previa = {"10": {date(2026, 12, 15): {"data": date(2026, 12, 15), "cod": "F", "trabalha": False, "turno": None, "s": [0, 0, 0, 0], "hb": 0}}}
+    # enxuto: o que se repete vai uma vez e cada dia continua dizendo o mesmo
+    curto = ponto_diario.enxugar(calendario)
+    for inteiro, magro in zip(calendario[0]["dias"], curto["pessoas"][0]["dias"], strict=True):
+        n, batidas, ht, quais = [*magro, []][:4] if isinstance(magro, list) else (magro, [], None, [])
+        assert curto["planejados"][n] == (inteiro["cod"], inteiro["turno"], tuple(inteiro["s"]), inteiro["hb"])
+        assert (batidas, ht) == (inteiro["batidas"], inteiro["ht"])
+        assert [curto["alertas"][a] for a in quais] == [(a["codigo"], a["nivel"], a["detalhe"]) for a in inteiro["alertas"]]
     anterior = ponto_diario.montar(pessoas, antes, date(2026, 12, 15), previstos=previa)[0][0]
     assert anterior["origem_previsto"] == "ponto" and anterior["previsto"] == [H(7), 0, 0, H(16)]
     assert ponto_diario.inicio_do_ciclo(date(2026, 12, 16)) == date(2026, 12, 16)

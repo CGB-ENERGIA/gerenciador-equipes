@@ -211,6 +211,27 @@ def montar_calendario(pessoas, previstos, linhas, inicio, quantos, limites=regra
     return saida
 
 
+def enxugar(calendario):
+    """O calendário para a viagem: o planejado e os alertas, que se repetem em milhares de
+    dias, vão uma vez só e cada dia aponta para eles. A data de cada dia é a posição dele a
+    partir de 'inicio'. Quem abre é frontend/src/utils/ponto/calendario.js."""
+    planejados, alertas = {}, {}
+    pessoas = []
+    for pessoa in calendario:
+        dias = []
+        for d in pessoa["dias"]:
+            n = planejados.setdefault((d["cod"], d["turno"], tuple(d["s"]), d["hb"]), len(planejados))
+            quais = [alertas.setdefault((a["codigo"], a["nivel"], a["detalhe"]), len(alertas)) for a in d["alertas"]]
+            if quais:
+                dias.append([n, d["batidas"], d["ht"], quais])
+            elif d["batidas"]:
+                dias.append([n, d["batidas"], d["ht"]])
+            else:
+                dias.append(n)
+        pessoas.append({**pessoa, "dias": dias})
+    return {"planejados": list(planejados), "alertas": list(alertas), "pessoas": pessoas}
+
+
 def _ler_ajustes(session, chapas, de, ate):
     """{chapa: {data: ajuste}} de quem tem escala. O documento aj guarda o histórico
     inteiro da pessoa: no Postgres vêm só estas chapas e os dias de 'de' a 'ate'."""
@@ -292,6 +313,8 @@ def dados():
             corpo["calendario"] = montar_calendario(
                 pessoas, previstos, _ler(session, inicio - timedelta(days=JANELA), fim + timedelta(days=1), chapas),
                 inicio, quantos, ate=periodo["ate"])
+            if request.args.get("enxuto"):
+                corpo["calendario"] = enxugar(corpo["calendario"])
         if com_dia:
             # o dia seguinte só serve para a saída da madrugada; não vira linha da tela
             linhas = _ler(session, dia - timedelta(days=JANELA), dia + timedelta(days=1), chapas)
@@ -340,7 +363,8 @@ def _simulado(pessoas):
     corpo = {
         "dia": dia.isoformat(), "de": de.isoformat(), "ate": ate.isoformat(), "simulado": True,
         "pessoas": saida, "resumo": dict(resumo), "limites": regras.LIMITES, "artigos": regras.ARTIGOS,
-        "horizonte": quantos, "inicio": inicio.isoformat(), "calendario": calendario,
+        "horizonte": quantos, "inicio": inicio.isoformat(),
+        "calendario": enxugar(calendario) if request.args.get("enxuto") else calendario,
     }
     so = request.args.get("so")
     for chave in {"dia": ["calendario"], "calendario": ["pessoas", "resumo"]}.get(so, []):

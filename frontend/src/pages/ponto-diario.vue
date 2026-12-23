@@ -16,7 +16,7 @@
               :options="[
                 { label: `Calendário (${nCalAlerta})`, value: 'calendario' },
                 { label: 'Dia', value: 'dia' },
-                { label: `Sugestões (${comSugestao.length})`, value: 'sugestoes' }
+                { label: `Sugestões (${dados.diaPronto ? comSugestao.length : '…'})`, value: 'sugestoes' }
               ]"
             />
             <q-space />
@@ -79,7 +79,12 @@
           </span>
         </q-banner>
 
-        <template v-if="painel === 'dia'">
+        <div v-if="painel !== 'calendario' && !dados.diaPronto && carregando" class="row items-center q-gutter-sm q-pa-md">
+          <q-spinner color="primary" size="24px" />
+          <span>Carregando o dia…</span>
+        </div>
+
+        <template v-else-if="painel === 'dia'">
           <div class="cartoes q-mb-md">
             <button type="button" class="indicador" :class="{ ativo: !soAlerta && !codigo }" style="--cor: #711424" @click="soAlerta = false; codigo = ''">
               <span class="indicador__rotulo">Com batidas no dia</span>
@@ -435,7 +440,8 @@
 
 <script setup>
 import { semAcento } from '../utils/texto'
-import { computed, onMounted, onBeforeUnmount, reactive, ref, watch } from 'vue'
+import { abrirCalendario } from '../utils/ponto/calendario'
+import { computed, onMounted, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CabecalhoApp from '../components/CabecalhoApp.vue'
 import FiltroMultiplo from '../components/folgas/FiltroMultiplo.vue'
@@ -544,7 +550,8 @@ const aberta = ref(null)
 const paginacao = ref({ rowsPerPage: 50, sortBy: 'alertas', descending: true })
 const carregando = ref(false)
 const erro = ref('')
-const dados = ref({ dia: null, de: null, ate: null, inicio: null, pessoas: [], resumo: {}, artigos: {}, calendario: [] })
+// shallowRef: são dezenas de milhares de células, sempre trocadas por inteiro
+const dados = shallowRef({ dia: null, de: null, ate: null, inicio: null, pessoas: [], resumo: {}, artigos: {}, calendario: [], diaPronto: false })
 const soAlertaCal = ref(false)
 const codigoCal = ref('')
 
@@ -560,41 +567,55 @@ function atualizar() {
   calendariosGuardados.clear()
   carregar()
 }
-async function carregar(dia) {
+async function pedir(so, dia) {
+  const consulta = new URLSearchParams({ so, enxuto: '1', horizonte: String(qtdDias.value) })
+  if (dia) consulta.set('dia', dia)
+  if (inicio.value) consulta.set('inicio', inicio.value)
+  const resposta = await fetch(`/api/ponto-diario?${consulta}`)
+  if (resposta.status === 401) {
+    marcarSessaoExpirada()
+    router.replace({ path: '/login', query: { destino: route.fullPath } })
+  }
+  const corpo = await resposta.json().catch(() => null)
+  if (!resposta.ok) throw new Error(corpo?.erro || corpo?.error || `O servidor respondeu com erro ${resposta.status}.`)
+  return corpo
+}
+// O dia e o calendário vêm em pedidos separados: primeiro o da aba aberta, depois o outro.
+let emCurso = null
+function carregar(dia) {
+  emCurso = buscarPartes(dia)
+  return emCurso
+}
+async function buscarPartes(dia) {
   const vez = ++pedido
   const periodo = `${inicio.value}|${qtdDias.value}`
   const temDia = dia ? diasGuardados.get(dia) : null
   const temCalendario = calendariosGuardados.get(periodo)
-  if (temDia && temCalendario) {
-    dados.value = { ...temDia, ...temCalendario }
-    erro.value = ''
-    carregando.value = false
-    return
-  }
-  carregando.value = true
+  if (temDia || temCalendario) dados.value = { ...dados.value, ...temDia, ...temCalendario }
+  erro.value = ''
+  const faltam = [!temCalendario && 'calendario', !temDia && 'dia'].filter(Boolean)
+  if (painel.value !== 'calendario') faltam.reverse()
+  carregando.value = faltam.length > 0
   try {
-    const consulta = new URLSearchParams({ horizonte: String(qtdDias.value) })
-    if (dia) consulta.set('dia', dia)
-    if (inicio.value) consulta.set('inicio', inicio.value)
-    if (temCalendario) consulta.set('so', 'dia')
-    else if (temDia) consulta.set('so', 'calendario')
-    const resposta = await fetch(`/api/ponto-diario?${consulta}`)
-    if (resposta.status === 401) {
-      marcarSessaoExpirada()
-      router.replace({ path: '/login', query: { destino: route.fullPath } })
+    for (const so of faltam) {
+      const corpo = await pedir(so, dia)
+      if (vez !== pedido) return // chegou um pedido mais novo
+      if (!corpo.dia) { // base sem batidas
+        dados.value = { ...dados.value, ...corpo, calendario: [], diaPronto: true }
+        return
+      }
+      const { calendario, inicio: desde, horizonte, ...doDia } = corpo
+      if (so === 'dia') {
+        const partes = { ...doDia, diaPronto: true }
+        diasGuardados.set(partes.dia, partes)
+        dados.value = { ...dados.value, ...partes }
+      } else {
+        const partes = { calendario: abrirCalendario(calendario, desde, horizonte), inicio: desde, horizonte }
+        calendariosGuardados.set(periodo, partes)
+        // sem o dia ainda, o cabeçalho (dia, limites da base, nomes dos alertas) vem junto do calendário
+        dados.value = { ...dados.value, ...(dados.value.diaPronto ? {} : doDia), ...partes }
+      }
     }
-    const corpo = await resposta.json().catch(() => null)
-    if (!resposta.ok) throw new Error(corpo?.erro || corpo?.error || `O servidor respondeu com erro ${resposta.status}.`)
-    if (vez !== pedido) return // chegou um pedido mais novo
-    const { calendario, inicio: desde, horizonte, ...doDia } = corpo
-    const partes = calendario ? { calendario, inicio: desde, horizonte } : temCalendario
-    const diaPronto = doDia.pessoas ? doDia : temDia
-    if (corpo.dia) {
-      diasGuardados.set(diaPronto.dia, diaPronto)
-      calendariosGuardados.set(periodo, partes)
-    }
-    dados.value = { ...diaPronto, ...partes }
-    erro.value = ''
   } catch (e) {
     if (vez === pedido) erro.value = e.message
   } finally {
@@ -816,7 +837,9 @@ const calendarioPorChapa = computed(() => Object.fromEntries((dados.value.calend
 const proximos = computed(() =>
   (calendarioPorChapa.value[aberta.value?.chapa]?.dias || []).filter(d => d.data > dados.value.dia).slice(0, 10)
 )
-function abrirPessoa(chapa) {
+async function abrirPessoa(chapa) {
+  // clicou antes de o dia chegar: espera, para a caixa abrir completa
+  if (!dados.value.diaPronto) await emCurso
   const pessoa = dados.value.pessoas.find(p => p.chapa === chapa) || (dados.value.pessoas_sem_dia || []).find(p => p.chapa === chapa)
   if (pessoa) {
     aberta.value = pessoa
@@ -840,7 +863,7 @@ function abrirPessoa(chapa) {
 // célula de um dia com ponto carregado: o diálogo abre já naquele dia
 async function abrirCelula(chapa, data) {
   if (data !== dados.value.dia && data >= dados.value.de && data <= dados.value.ate) await carregar(data)
-  abrirPessoa(chapa)
+  await abrirPessoa(chapa)
 }
 
 const temFiltro = computed(() => Boolean(busca.value) || FILTROS.some(f => filtros[f.campo].length))
