@@ -142,7 +142,10 @@ const evolucao = computed(() => evolucaoDosAlertas(props.pessoas, motivoValido.v
 
 const visao = ref('grafico')
 const agrupar = ref('base')
-const colunas = computed(() => motivos.value.filter(m => !motivoValido.value || m.codigo === motivoValido.value).map(m => ({ codigo: m.codigo, curto: MOTIVOS[m.codigo]?.curto || nome(m.codigo), nome: nome(m.codigo), grave: props.graves.has(m.codigo) })))
+// na tabela, os artigos da CLT vêm primeiro, sempre nesta ordem; os outros motivos seguem do maior para o menor
+const CLT = ['jornada_longa', 'interjornada', 'dias_seguidos', 'sem_intervalo', 'intervalo_curto']
+const lugar = m => (CLT.includes(m.codigo) ? CLT.indexOf(m.codigo) : CLT.length)
+const colunas = computed(() => motivos.value.filter(m => !motivoValido.value || m.codigo === motivoValido.value).sort((a, b) => lugar(a) - lugar(b)).map(m => ({ codigo: m.codigo, curto: MOTIVOS[m.codigo]?.curto || nome(m.codigo), nome: nome(m.codigo), grave: props.graves.has(m.codigo) })))
 const listaDe = campo => principaisOfensores(props.pessoas, motivoValido.value, campo, periodo.value)
 
 // quais gráficos aparecem: a escolha fica guardada no navegador

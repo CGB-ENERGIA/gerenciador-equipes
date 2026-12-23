@@ -5,7 +5,7 @@
         <thead>
           <tr>
             <th scope="col" class="fixa">{{ titulo }}</th>
-            <th v-for="c in colunas" :key="c.chave" scope="col" class="numero" :aria-sort="ordem.por === c.chave ? (ordem.sobe ? 'ascending' : 'descending') : 'none'">
+            <th v-for="c in colunas" :key="c.chave" scope="col" class="numero" :class="c.cor" :aria-sort="ordem.por === c.chave ? (ordem.sobe ? 'ascending' : 'descending') : 'none'">
               <button type="button" :class="{ ativa: ordem.por === c.chave }" :title="c.inteiro" @click="ordenarPor(c.chave)">
                 {{ c.rotulo }}<q-icon :name="ordem.por === c.chave && ordem.sobe ? 'arrow_upward' : 'arrow_downward'" size="14px" aria-hidden="true" />
               </button>
@@ -34,7 +34,7 @@
       </table>
     </div>
     <div class="rodape">
-      <span>Vinho é motivo grave, amarelo são os outros. Quanto mais forte a cor, maior o número dentro da coluna. Clique no título da coluna para ordenar.</span>
+      <span>Os artigos da CLT vêm primeiro. Vinho é motivo grave, amarelo são os outros. Quanto mais forte a cor, maior o número dentro da coluna. Clique no título da coluna para ordenar.</span>
       <q-btn v-if="linhas.length > POR_VEZ" flat dense no-caps color="primary" class="tabela__acao" :label="todas ? `Mostrar só ${POR_VEZ}` : `Mostrar todos (${milhar(linhas.length)})`" @click="todas = !todas" />
     </div>
   </div>
@@ -61,7 +61,7 @@ const colunas = computed(() => [
   { chave: 'n', rotulo: 'Total', inteiro: 'Total de ocorrências' },
   { chave: 'parte', rotulo: '%', inteiro: 'Parte do total de ocorrências' },
   ...(props.porPessoa ? [] : [{ chave: 'pessoas', rotulo: 'Pessoas', inteiro: 'Pessoas com alerta' }]),
-  ...props.motivos.map(m => ({ chave: `m:${m.codigo}`, rotulo: m.curto, inteiro: m.nome }))
+  ...props.motivos.map(m => ({ chave: `m:${m.codigo}`, rotulo: m.curto, inteiro: m.nome, cor: ['motivo', { outro: !m.grave }] }))
 ])
 const valor = (l, chave) => (chave.startsWith('m:') ? l.motivos[chave.slice(2)] || 0 : l[chave])
 // a coluna escolhida pode sumir ao trocar o agrupamento: aí vale o total
@@ -134,6 +134,20 @@ thead button.ativa {
 }
 thead button.ativa .q-icon {
   opacity: 1;
+}
+/* o título do motivo tem a cor do indicador: vinho nos graves, amarelo nos outros */
+thead .motivo {
+  border-radius: 6px;
+  background: #a3283f;
+  color: #fff;
+}
+thead .motivo.outro {
+  background: var(--outro);
+  color: #241500;
+}
+thead .motivo button {
+  width: 100%;
+  color: inherit;
 }
 .fixa {
   position: sticky;
