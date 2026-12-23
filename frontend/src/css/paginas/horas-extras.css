@@ -57,7 +57,7 @@ body.body--dark .he-raiz{color-scheme:dark;--bg:#171314;--card:#221c1e;--soft:#2
 .he-raiz .fi .d{font-size:12px;color:var(--mut);margin-top:3px}
 .he-raiz .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:14px}
 .he-raiz .two .card{margin:0}
-.he-raiz #top10,.he-raiz #origem{overflow-x:auto}
+.he-raiz .he-rank__lista,.he-raiz #origem{overflow-x:auto}.he-raiz .he-rank__lista.aberta{max-height:640px;overflow-y:auto}
 .he-raiz #modal,.he-raiz #modalPrev{position:fixed;inset:0;background:#0008;display:none;align-items:flex-start;justify-content:center;padding:30px 12px;overflow:auto;z-index:5000}
 .he-raiz .gbase{margin-top:6px}
 .he-raiz .gbl{display:grid;grid-template-columns:minmax(90px,150px) 1fr 70px;gap:10px;align-items:center;padding:7px 0;border-top:1px solid var(--line)}
@@ -641,7 +641,7 @@ body.body--dark .he-raiz .gleg .it.sel i{background:#14110f!important}
 .he-raiz #diag .gbl{padding-block:4px}
 .he-raiz #dgRank td,.he-raiz #dgCalor td,.he-raiz #semana td,.he-raiz #dow td{padding-block:3.5px}
 .he-raiz #dgRank th,.he-raiz #dgCalor th,.he-raiz #semana th,.he-raiz #dow th{padding-block:5.5px}
-.he-raiz #top10 td{padding-block:2.5px}
+.he-raiz .he-rank__lista .bar{height:8px;margin:4px 0 3px;background:none}.he-raiz .he-rank__lista td{padding:2.5px 6px;white-space:normal;overflow-wrap:anywhere}.he-raiz .he-rank__lista td.num{white-space:nowrap}.he-raiz .he-rank__lista table{table-layout:fixed;width:100%;min-width:440px}.he-raiz #s4{scroll-margin-top:66px;margin-bottom:14px}.he-raiz .he-ranks{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-bottom:14px}.he-raiz.he-min-980 .he-ranks{grid-template-columns:repeat(2,minmax(0,1fr))}.he-raiz .he-ranks>.card{margin:0}
 .he-raiz #tblWrap .tbl{max-height:576px!important}
 .he-raiz #gTeqMedia,.he-raiz #gTeqOrigem .grola,.he-raiz #gTeqBase .grola{max-height:270px}
 @media(pointer:fine){.he-raiz #gTeqMedia .ghb,.he-raiz #gTeqOrigem .grola .ghb,.he-raiz #gTeqBase .grola .ghb{margin-block:2px;padding-block:3px;min-height:24px}}

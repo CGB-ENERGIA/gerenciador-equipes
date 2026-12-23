@@ -92,7 +92,7 @@ provide('escuro', computed(() => $q.dark.isActive))
 
 const SECOES = [
   ['s1', '1. Resumo'], ['graf', 'Resumo em gráficos'], ['diag', '2. Onde está a geração de horas'], ['quando', '3. Quando a HE é gerada'],
-  ['s4', '4. Maiores ofensores'], ['s5', '5. Pontos de fragilidade'], ['s6', '6. Alertas de jornada'], ['s7', '7. Alerta de banco de horas'],
+  ['s4', '4. Maiores saldos e horas negativas'], ['s5', '5. Pontos de fragilidade'], ['s6', '6. Alertas de jornada'], ['s7', '7. Alerta de banco de horas'],
   ['s8', '8. Horas geradas e compensadas'], ['s9', '9. Banco de horas (RM) e validação']
 ]
 const navAberto = ref(false)
