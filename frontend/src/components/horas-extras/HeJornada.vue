@@ -2,7 +2,7 @@
   <div id="s6" class="card">
     <h2>6. Alertas de jornada</h2>
     <div class="note" style="margin-bottom: 8px">
-      Jornada média diária de cada colaborador, calculada pelas batidas (2 batidas: saída − entrada; 4 ou mais: soma dos turnos). Dias com número ímpar de batidas ficam de fora e são contados à parte.
+      Jornada média diária de cada colaborador, calculada pelas batidas (2 batidas: saída − entrada, sem o almoço que não foi batido; 4 ou mais: soma dos turnos). Dias com número ímpar de batidas ficam de fora e são contados à parte.
     </div>
     <div class="row">
       <label>Jornada excessiva acima de (h)<input v-model.number="jx" type="number" min="1" max="24" step="0.5" style="width: 90px" /></label>

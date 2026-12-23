@@ -11,6 +11,8 @@ mais de 1440.
 O relógio desconta o intervalo pré-assinalado: num dia de duas batidas, o
 trabalhado (ht) vem menor que a saída menos a entrada, e a diferença é o
 intervalo. Por isso o ht, quando existe, vale mais que a conta das batidas.
+O arquivo bruto do relógio (AFD) não traz esse desconto: ele é feito aqui, em
+almoco_nao_batido, com o almoço previsto do dia.
 """
 
 from datetime import timedelta
@@ -27,6 +29,9 @@ LIMITES = {
     "tolerancia_almoco": 10,   # 1h50 não alerta, 1h49 alerta
     "madrugada": 360,          # batida antes das 06:00 sem par vem da jornada da véspera
 }
+
+# batidas do relógio: jornada maior que isto é saída esquecida, não turno que virou a noite
+TURNO_MAXIMO = 1200
 
 ARTIGOS = {
     "batida_impar": "Batida sem par",
@@ -61,9 +66,47 @@ def trabalhado(batidas):
     return total
 
 
+def almoco_nao_batido(batidas, previsto):
+    """Almoço previsto a descontar de um dia com só entrada e saída. Mesma regra do ponto
+    tratado (confere em 97% dos dias de 16/10 a 12/12/2026): sai inteiro quando a jornada
+    passa por ele, ou quando a pessoa fez mais de 6h em outro horário; quem saiu ou entrou
+    no meio do dia não tem desconto. Mesma conta em sql_horas.HTRAB."""
+    if len(batidas) != 2 or not previsto or len(previsto) < 4 or not previsto[3] or previsto[1] == previsto[2]:
+        return 0
+    entrada, saida = batidas
+    s0, inicio, fim = previsto[:3]
+    saida += 1440 if saida < entrada else 0
+    inicio += 1440 if inicio < s0 else 0
+    fim += 1440 if fim < s0 else 0
+    passa = entrada <= inicio and saida >= fim
+    fora = saida <= inicio or entrada >= fim
+    return fim - inicio if passa or (fora and saida - entrada > 360) else 0
+
+
+def batidas_do_ponto(linha):
+    """As batidas do dia. O turno do relógio que passa da meia-noite guarda a saída como hora
+    do dia (02:00): aqui ela soma 1440, para não ir parar antes da entrada."""
+    batidas = list(linha["batidas"] or [])
+    if linha.get("origem") == "bruto":
+        for i in range(1, len(batidas)):
+            while batidas[i] < batidas[i - 1]:
+                batidas[i] += 1440
+    return batidas
+
+
+def horas_do_ponto(linha, previsto):
+    """htrab da linha de he_batidas; no dia que veio só do relógio, já sem o almoço não batido."""
+    ht = linha["htrab"]
+    if ht and linha.get("origem") == "bruto":
+        ht -= almoco_nao_batido(linha["batidas"] or [], previsto)
+    return ht
+
+
 def horas(d):
-    """O trabalhado do dia: o apurado pelo relógio, ou a soma dos pares."""
-    return d["ht"] if d.get("ht") else trabalhado(d["p"])
+    """O trabalhado do dia: o apurado, ou a soma dos pares (no dia do relógio, sem o almoço não batido)."""
+    if d.get("ht"):
+        return d["ht"]
+    return trabalhado(d["p"]) - (almoco_nao_batido(d["p"], d.get("s")) if d.get("bruto") else 0)
 
 
 def ajustar_viradas(dias, limites=LIMITES):
@@ -74,9 +117,13 @@ def ajustar_viradas(dias, limites=LIMITES):
     for anterior, atual in zip(ajustados, ajustados[1:]):
         if atual["data"] - anterior["data"] != timedelta(days=1):
             continue
+        if (anterior.get("bruto") or atual.get("bruto")) and anterior["p"] and atual["p"] and atual["p"][0] + 1440 - anterior["p"][0] >= TURNO_MAXIMO:
+            continue
         if len(anterior["p"]) % 2 == 1 and atual["p"] and atual["p"][0] < limites["madrugada"]:
             anterior["p"] = anterior["p"] + [atual["p"][0] + 1440]
             atual["p"] = atual["p"][1:]
+            if atual.get("bruto"):  # as horas contavam a batida que saiu daqui
+                atual["ht"] = None
     return ajustados
 
 

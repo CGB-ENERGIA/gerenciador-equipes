@@ -5,13 +5,26 @@ A exceção é SQL_RESUMO: semana e dia da semana saem por pessoa, e o recorte d
 filtros é feito no navegador (recorte(), em frontend/src/utils/he/analise.js).
 """
 
+# Horas trabalhadas do dia. O dia que veio só do relógio (origem 'bruto') guarda saída menos
+# entrada: com duas batidas, sai daqui o almoço previsto que não foi batido, pela mesma regra
+# do ponto tratado (ponto_regras.almoco_nao_batido).
+HTRAB = """h.htrab - case when h.origem = 'bruto' and jsonb_array_length(h.batidas) = 2 then coalesce((
+      select case when y.s3 > 0 and y.i <> y.f and ((y.a <= y.i and y.b >= y.f) or ((y.b <= y.i or y.a >= y.f) and y.b - y.a > 360)) then y.f - y.i end
+      from (select x.a, x.b + case when x.b < x.a then 1440 else 0 end as b, x.s3,
+              x.s1 + case when x.s1 < x.s0 then 1440 else 0 end as i, x.s2 + case when x.s2 < x.s0 then 1440 else 0 end as f
+            from (select (h.batidas->>0)::int as a, (h.batidas->>1)::int as b,
+                    case when e.c is not null then e.s0 else (h.previsto->>0)::int end as s0,
+                    case when e.c is not null then e.s1 else (h.previsto->>1)::int end as s1,
+                    case when e.c is not null then e.s2 else (h.previsto->>2)::int end as s2,
+                    case when e.c is not null then e.s3 else (h.previsto->>3)::int end as s3) x) y), 0) else 0 end"""
+
 SQL_RESUMO = r"""
 with 
 he_prev as (
   -- a partir de 16/12/2026 o previsto é o da jornada (Escala do mês), enviado em $5; antes, o da planilha de batidas
   select h.chapa, h.data, h.batidas,
     case when e.c is not null then jsonb_build_array(e.s0, e.s1, e.s2, e.s3) else h.previsto end as previsto,
-    h.htrab,
+    {htrab} as htrab,
     case when e.c is not null then e.hb else h.hbase end as hbase,
     -- com o previsto da Escala, as extras de entrada e saída são refeitas contra ele (as da planilha são contra o previsto dela)
     case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent end as x_ent,
@@ -51,7 +64,7 @@ b as (
     case when semj or parcial or semprev then 0
          when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1) - (s2 - s1), 0) else 0 end
          else a0 end as sa,
-    case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when parcial then pl - ultima when completa then z0 - greatest(s3 - pl, 0) else z0 end as sz
+    case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when parcial then pl + case when pl < p0 then 1440 else 0 end - ultima when completa then z0 - greatest(s3 + case when s3 < s0 then 1440 else 0 end - pl - case when pl < p0 then 1440 else 0 end, 0) else z0 end as sz
   from c2
 ), c4 as (
   select c3.*, se + sa + sz as bruto,
@@ -73,7 +86,9 @@ b as (
     jj.j, case when jj.j > 0 and n >= 4 then (case when p2 - p1 < 0 then p2 - p1 + 1440 else p2 - p1 end) end as alm_dur
   from c5
   left join lateral (
-    select sum(case when q.v < 0 then q.v + 1440 else q.v end)::int as j
+    -- com duas batidas vale a hora trabalhada quando ela é menor: já vem sem o almoço não batido
+    select case when c5.n = 2 and c5.htrab > 0 then least(sum(case when q.v < 0 then q.v + 1440 else q.v end), c5.htrab)
+      else sum(case when q.v < 0 then q.v + 1440 else q.v end) end::int as j
     from (select (batidas->>(i + 1))::int - (batidas->>i)::int as v from generate_series(0, n - 2, 2) i) q
     where c5.n >= 2 and c5.n % 2 = 0
   ) jj on true
@@ -101,7 +116,7 @@ col as (
 )
 select (select coalesce(json_agg(col), '[]'::json) from col) as colabs,
        (select coalesce(json_agg(json_build_array(chapa, w, ent, alm, sai, tot, pos)), '[]'::json) from wk) as sem,
-       (select coalesce(json_agg(json_build_array(chapa, w, ent, alm, sai, tot, pos)), '[]'::json) from dw) as dow"""
+       (select coalesce(json_agg(json_build_array(chapa, w, ent, alm, sai, tot, pos)), '[]'::json) from dw) as dow""".replace("{htrab}", HTRAB)
 
 SQL_DIAS = r"""
 with 
@@ -109,7 +124,7 @@ he_prev as (
   -- a partir de 16/12/2026 o previsto é o da jornada (Escala do mês), enviado em $5; antes, o da planilha de batidas
   select h.chapa, h.data, h.batidas,
     case when e.c is not null then jsonb_build_array(e.s0, e.s1, e.s2, e.s3) else h.previsto end as previsto,
-    h.htrab,
+    {htrab} as htrab,
     case when e.c is not null then e.hb else h.hbase end as hbase,
     -- com o previsto da Escala, as extras de entrada e saída são refeitas contra ele (as da planilha são contra o previsto dela)
     case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent end as x_ent,
@@ -149,7 +164,7 @@ b as (
     case when semj or parcial or semprev then 0
          when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1) - (s2 - s1), 0) else 0 end
          else a0 end as sa,
-    case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when parcial then pl - ultima when completa then z0 - greatest(s3 - pl, 0) else z0 end as sz
+    case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when parcial then pl + case when pl < p0 then 1440 else 0 end - ultima when completa then z0 - greatest(s3 + case when s3 < s0 then 1440 else 0 end - pl - case when pl < p0 then 1440 else 0 end, 0) else z0 end as sz
   from c2
 ), c4 as (
   select c3.*, se + sa + sz as bruto,
@@ -171,7 +186,9 @@ b as (
     jj.j, case when jj.j > 0 and n >= 4 then (case when p2 - p1 < 0 then p2 - p1 + 1440 else p2 - p1 end) end as alm_dur
   from c5
   left join lateral (
-    select sum(case when q.v < 0 then q.v + 1440 else q.v end)::int as j
+    -- com duas batidas vale a hora trabalhada quando ela é menor: já vem sem o almoço não batido
+    select case when c5.n = 2 and c5.htrab > 0 then least(sum(case when q.v < 0 then q.v + 1440 else q.v end), c5.htrab)
+      else sum(case when q.v < 0 then q.v + 1440 else q.v end) end::int as j
     from (select (batidas->>(i + 1))::int - (batidas->>i)::int as v from generate_series(0, n - 2, 2) i) q
     where c5.n >= 2 and c5.n % 2 = 0
   ) jj on true
@@ -180,7 +197,7 @@ b as (
 )
 select data::text as data, batidas as p, previsto as s, htrab as ht, hbase as hb, net, ader, fora, semj as sem_j, parc,
   se as s_ent, sa as s_alm, sz as s_sai, fal, tot, descartada as desc_, greatest(-tot, 0) as neg
-from dd order by data"""
+from dd order by data""".replace("{htrab}", HTRAB)
 
 # exportação da base de batidas: as mesmas contas do detalhe, para várias chapas de uma vez
 SQL_EXPORTAR = SQL_DIAS[:SQL_DIAS.rindex("select data::text")] + """
@@ -194,7 +211,7 @@ he_prev as (
   -- a partir de 16/12/2026 o previsto é o da jornada (Escala do mês), enviado em $7; antes, o da planilha de batidas
   select h.chapa, h.data, h.batidas,
     case when e.c is not null then jsonb_build_array(e.s0, e.s1, e.s2, e.s3) else h.previsto end as previsto,
-    h.htrab,
+    {htrab} as htrab,
     case when e.c is not null then e.hb else h.hbase end as hbase,
     -- com o previsto da Escala, as extras de entrada e saída são refeitas contra ele (as da planilha são contra o previsto dela)
     case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent end as x_ent,
@@ -234,7 +251,7 @@ b as (
     case when semj or parcial or semprev then 0
          when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1) - (s2 - s1), 0) else 0 end
          else a0 end as sa,
-    case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when parcial then pl - ultima when completa then z0 - greatest(s3 - pl, 0) else z0 end as sz
+    case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when parcial then pl + case when pl < p0 then 1440 else 0 end - ultima when completa then z0 - greatest(s3 + case when s3 < s0 then 1440 else 0 end - pl - case when pl < p0 then 1440 else 0 end, 0) else z0 end as sz
   from c2
 ), c4 as (
   select c3.*, se + sa + sz as bruto,
@@ -256,7 +273,9 @@ b as (
     jj.j, case when jj.j > 0 and n >= 4 then (case when p2 - p1 < 0 then p2 - p1 + 1440 else p2 - p1 end) end as alm_dur
   from c5
   left join lateral (
-    select sum(case when q.v < 0 then q.v + 1440 else q.v end)::int as j
+    -- com duas batidas vale a hora trabalhada quando ela é menor: já vem sem o almoço não batido
+    select case when c5.n = 2 and c5.htrab > 0 then least(sum(case when q.v < 0 then q.v + 1440 else q.v end), c5.htrab)
+      else sum(case when q.v < 0 then q.v + 1440 else q.v end) end::int as j
     from (select (batidas->>(i + 1))::int - (batidas->>i)::int as v from generate_series(0, n - 2, 2) i) q
     where c5.n >= 2 and c5.n % 2 = 0
   ) jj on true
@@ -267,7 +286,7 @@ select chapa, sum(ent)::int as ent, sum(alm)::int as alm, sum(sai)::int as sai, 
   string_agg(to_char(data, 'DD/MM') || ' ' || case when tot < 0 then '-' else '' end || lpad((abs(tot) / 60)::text, 2, '0') || ':' || lpad((abs(tot) % 60)::text, 2, '0'), ', ' order by data) filter (where tot <> 0) as datas
 from dd
 where case when $6::text = 'semana' then date_trunc('week', data)::date::text = $5::text else extract(dow from data)::int = $5::int end
-group by chapa having sum(tot) <> 0 order by sum(tot) desc"""
+group by chapa having sum(tot) <> 0 order by sum(tot) desc""".replace("{htrab}", HTRAB)
 
 SQL_BANCO_DIN = r"""
 with 
@@ -275,7 +294,7 @@ he_prev as (
   -- a partir de 16/12/2026 o previsto é o da jornada (Escala do mês), enviado em $6; antes, o da planilha de batidas
   select h.chapa, h.data, h.batidas,
     case when e.c is not null then jsonb_build_array(e.s0, e.s1, e.s2, e.s3) else h.previsto end as previsto,
-    h.htrab,
+    {htrab} as htrab,
     case when e.c is not null then e.hb else h.hbase end as hbase,
     -- com o previsto da Escala, as extras de entrada e saída são refeitas contra ele (as da planilha são contra o previsto dela)
     case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent end as x_ent,
@@ -315,7 +334,7 @@ b as (
     case when semj or parcial or semprev then 0
          when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1) - (s2 - s1), 0) else 0 end
          else a0 end as sa,
-    case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when parcial then pl - ultima when completa then z0 - greatest(s3 - pl, 0) else z0 end as sz
+    case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when parcial then pl + case when pl < p0 then 1440 else 0 end - ultima when completa then z0 - greatest(s3 + case when s3 < s0 then 1440 else 0 end - pl - case when pl < p0 then 1440 else 0 end, 0) else z0 end as sz
   from c2
 ), c4 as (
   select c3.*, se + sa + sz as bruto,
@@ -337,7 +356,9 @@ b as (
     jj.j, case when jj.j > 0 and n >= 4 then (case when p2 - p1 < 0 then p2 - p1 + 1440 else p2 - p1 end) end as alm_dur
   from c5
   left join lateral (
-    select sum(case when q.v < 0 then q.v + 1440 else q.v end)::int as j
+    -- com duas batidas vale a hora trabalhada quando ela é menor: já vem sem o almoço não batido
+    select case when c5.n = 2 and c5.htrab > 0 then least(sum(case when q.v < 0 then q.v + 1440 else q.v end), c5.htrab)
+      else sum(case when q.v < 0 then q.v + 1440 else q.v end) end::int as j
     from (select (batidas->>(i + 1))::int - (batidas->>i)::int as v from generate_series(0, n - 2, 2) i) q
     where c5.n >= 2 and c5.n % 2 = 0
   ) jj on true
@@ -348,7 +369,7 @@ sis as (select chapa, sum(tot) filter (where data <= $5::date)::int as he_ate, s
 bk as (
   select chapa, nome, funcao, ant_real as ea, ant_atr as aa, atu_real as ee, atu_atr as ae from he_banco_din where referencia = $5::date
 )
-select bk.chapa, bk.nome, bk.funcao, bk.ea, bk.aa, bk.ee, bk.ae, sis.he_ate, sis.he_apos from bk left join sis on sis.chapa = bk.chapa order by bk.nome"""
+select bk.chapa, bk.nome, bk.funcao, bk.ea, bk.aa, bk.ee, bk.ae, sis.he_ate, sis.he_apos from bk left join sis on sis.chapa = bk.chapa order by bk.nome""".replace("{htrab}", HTRAB)
 
 # O tratado tem prioridade, menos no dia que ainda não fechou nele: sem nenhuma batida, ou com
 # batidas em número ímpar e nenhuma hora apurada (falta a saída). Ímpar COM horas é dia fechado:

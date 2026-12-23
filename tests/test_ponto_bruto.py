@@ -66,6 +66,20 @@ def test_marcacao_que_faltava_nao_engole_a_entrada_do_dia_seguinte():
     assert [len(t) for t in turnos] == [1, 4]
 
 
+def test_saida_de_madrugada_fica_na_vespera_como_no_ponto_diario():
+    # 08:00 às 02:00 são 18h: antes a saída abria outro dia e grudava na batida das 14:01
+    marcas = [dt("2026-12-21T08:00"), dt("2026-12-22T02:00"), dt("2026-12-22T14:01")]
+    turnos = bruto.agrupar_turnos(marcas)
+    assert turnos == [marcas[:2], marcas[2:]]
+    linha = bruto.linha_do_turno("123", "ANA", "", turnos[0])
+    assert (linha["data"], linha["p"], linha["ht"]) == ("2026-12-21", [480, 120], 1080)
+    # mais de 20h é saída esquecida: cada batida fica no seu dia
+    assert len(bruto.agrupar_turnos([dt("2026-12-21T07:06"), dt("2026-12-22T03:18")])) == 2
+    # véspera completa: a batida da madrugada abre o dia dela
+    completa = [dt("2026-12-21T08:00"), dt("2026-12-21T17:00"), dt("2026-12-22T04:00"), dt("2026-12-22T12:00")]
+    assert [len(t) for t in bruto.agrupar_turnos(completa)] == [2, 2]
+
+
 # ---- rotas
 
 def test_supervisor_nao_importa_ponto_bruto(consultas):  # noqa: F811

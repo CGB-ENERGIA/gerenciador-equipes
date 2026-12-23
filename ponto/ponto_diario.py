@@ -43,7 +43,7 @@ def _data(valor):
 def _ler(session, de, ate, chapas):
     return nucleo.consulta_posicional(
         session,
-        """select chapa, data, batidas, previsto, hbase, htrab from he_batidas
+        """select chapa, data, batidas, previsto, hbase, htrab, origem from he_batidas
             where data between $1::date and $2::date and chapa = any($3::text[])
             order by chapa, data""",
         [de, ate, chapas],
@@ -72,10 +72,11 @@ def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previsto
     for r in linhas:
         chave = escopos.chp(r["chapa"])
         da_escala = _da_escala(previstos.get(chave, {}), r["data"])
+        previsto = list(da_escala["s"]) if da_escala else list(r["previsto"] or [0, 0, 0, 0])
         por_chapa.setdefault(chave, []).append({
-            "data": r["data"], "p": list(r["batidas"] or []),
-            "s": list(da_escala["s"]) if da_escala else list(r["previsto"] or [0, 0, 0, 0]),
-            "hb": da_escala["hb"] if da_escala else r["hbase"], "ht": r["htrab"],
+            "data": r["data"], "p": regras.batidas_do_ponto(r),
+            "s": previsto, "hb": da_escala["hb"] if da_escala else r["hbase"],
+            "ht": regras.horas_do_ponto(r, previsto), "bruto": r.get("origem") == "bruto",
         })
 
     saida, resumo = [], Counter()
@@ -175,10 +176,11 @@ def montar_calendario(pessoas, previstos, linhas, inicio, quantos, limites=regra
         batidos = []
         for data in sorted(ponto):
             r, da_escala = ponto[data], _da_escala(escala_da_pessoa, data)
+            previsto = list(da_escala["s"]) if da_escala else list(r["previsto"] or [0, 0, 0, 0])
             batidos.append({
-                "data": data, "p": list(r["batidas"] or []),
-                "s": list(da_escala["s"]) if da_escala else list(r["previsto"] or [0, 0, 0, 0]),
-                "hb": da_escala["hb"] if da_escala else r["hbase"], "ht": r["htrab"],
+                "data": data, "p": regras.batidas_do_ponto(r),
+                "s": previsto, "hb": da_escala["hb"] if da_escala else r["hbase"],
+                "ht": regras.horas_do_ponto(r, previsto), "bruto": r.get("origem") == "bruto",
             })
         achados = regras.analisar(batidos, limites) if batidos else {}
         ajustados = {d["data"]: d for d in regras.ajustar_viradas(batidos, limites)}

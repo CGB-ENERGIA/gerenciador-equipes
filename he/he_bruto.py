@@ -9,10 +9,11 @@ O tratado tem prioridade: o bruto entra em he_batidas como 'bruto' (provisório)
 ele ainda não fechou o dia (tratado_incompleto); quando fecha, ele substitui e a
 diferença fica em he_ajustes."""
 
-from datetime import date, timedelta
+from datetime import date, datetime, time, timedelta
 from difflib import SequenceMatcher
 
 from he import he_regras as regras
+from ponto.ponto_regras import LIMITES, TURNO_MAXIMO
 
 # Medidos contra o ponto tratado de 16/11 a 15/12/2026: as batidas saem idênticas em
 # cerca de 88% dos dias (as demais diferenças são ajustes feitos no tratado).
@@ -23,13 +24,15 @@ LIMITE_TURNO_ABERTO = timedelta(hours=10)
 # turno com as marcações em par: a próxima ainda é dele (volta do almoço) até este intervalo
 LIMITE_VOLTA_INTERVALO = timedelta(hours=5)
 # um turno inteiro nunca passa disto desde a primeira marcação
-LIMITE_TURNO_TOTAL = timedelta(hours=20)
+LIMITE_TURNO_TOTAL = timedelta(minutes=TURNO_MAXIMO)
 # duas marcações com até este intervalo são o mesmo toque duplicado
 DUPLICADA = timedelta(minutes=2)
 # turno aberto que recebe uma marcação depois de tanto tempo: se ela já tem par logo adiante,
 # ela abre o turno seguinte (a marcação que faltava era do turno anterior)
 ABRE_NOVO_APOS = timedelta(hours=10)
 ABRE_NOVO_SE_PAR_EM = timedelta(hours=8)
+# marcação antes desta hora, com a véspera sem par, é a saída da véspera (mesma regra do Ponto Diário)
+MADRUGADA = timedelta(minutes=LIMITES["madrugada"])
 # marcação com hora muito depois da gravação não existe: data errada do relógio ou lançamento manual
 FOLGA_FUTURO = timedelta(hours=12)
 
@@ -65,6 +68,9 @@ def agrupar_turnos(marcas):
                 seguinte = unicas[i + 1] if i + 1 < len(unicas) else None
                 if seguinte and seguinte - t <= ABRE_NOVO_SE_PAR_EM:
                     cabe = False
+            if (n % 2 and t.date() - atual[0].date() == timedelta(days=1) and t - datetime.combine(t.date(), time()) < MADRUGADA
+                    and t - atual[0] < LIMITE_TURNO_TOTAL):
+                cabe = True
             if cabe:
                 atual.append(t)
                 continue

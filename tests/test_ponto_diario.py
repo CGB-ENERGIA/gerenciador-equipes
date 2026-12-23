@@ -2,6 +2,8 @@
 
 from datetime import date, timedelta
 
+import pytest
+
 from ponto import ponto_diario
 from ponto import ponto_regras as regras
 
@@ -216,3 +218,41 @@ def test_quem_nao_tem_ponto_no_dia_abre_a_caixa_com_o_historico_anterior():
     assert sem_linha[0]["historico"][0]["batidas"] == [H(7), H(11), H(12), H(16)]
     assert ponto_diario.montar([pessoa], [anterior], INICIO)[0] == []  # sem a lista, como antes
 
+
+
+@pytest.mark.parametrize("batidas, previsto, desconto", [
+    ([H(7, 2), H(18, 24)], [H(7), H(12), H(14), H(17, 30)], 120),   # passou pelo almoço: sai inteiro
+    ([H(7), H(12, 30)], [H(7), H(12), H(14), H(17, 30)], 0),         # saiu no meio do dia
+    ([H(10), H(19, 30)], [H(15), H(19), H(20), H(23, 45)], 0),       # pega só parte do almoço
+    ([H(6), H(14)], [H(15), H(19), H(20), H(23, 45)], 60),           # mais de 6h em outro horário
+    ([H(19), H(7)], [H(19), H(23), 0, H(7)], 60),                    # turno da noite
+    ([H(8), H(12)], [H(8), H(12), 0, 0], 0),                         # sábado: sem almoço previsto
+    ([H(7), H(12), H(14), H(18)], [H(7), H(12), H(14), H(18)], 0),   # almoço batido
+])
+def test_almoco_nao_batido(batidas, previsto, desconto):
+    assert regras.almoco_nao_batido(batidas, previsto) == desconto
+
+
+def test_dia_do_relogio_desconta_o_almoco_e_o_tratado_fica_como_veio():
+    dia, s = INICIO, [H(7), H(12), H(14), H(17, 30)]
+    pessoa = {k: "" for k in ("nome", "funcao", "base", "setor", "coordenador", "supervisor", "equipe")} | {"chapa": "1"}
+    linha = {"chapa": "1", "data": dia, "batidas": [H(7, 2), H(18, 24)], "previsto": s, "hbase": 510}
+    for origem, htrab in (("bruto", 682), ("tratado", 562)):
+        [x], _ = ponto_diario.montar([pessoa], [{**linha, "htrab": htrab, "origem": origem}], dia)
+        assert (x["trabalhado"], x["saldo"]) == (562, 52)
+        assert {a["codigo"] for a in x["alertas"]} == {"desvio"}  # nem art. 59 nem art. 71
+
+
+def test_turno_do_relogio_que_vira_a_noite_mantem_a_ordem():
+    dia = INICIO
+    pessoa = {k: "" for k in ("nome", "funcao", "base", "setor", "coordenador", "supervisor", "equipe")} | {"chapa": "1"}
+    linha = {"chapa": "1", "data": dia, "batidas": [H(8), H(2)], "previsto": [H(7), H(12), H(14), H(17, 30)],
+             "hbase": 510, "htrab": 1080, "origem": "bruto"}
+    [x], _ = ponto_diario.montar([pessoa], [linha], dia)
+    assert (x["batidas"], x["trabalhado"]) == ([H(8), H(26)], H(16))
+
+
+def test_saida_esquecida_no_relogio_nao_vira_jornada_de_mais_de_20h():
+    dias = [dia(0, [H(7, 6)]), dia(1, [H(3, 18)])]
+    assert [len(d["p"]) for d in regras.ajustar_viradas(dias)] == [2, 0]  # tratado: como sempre foi
+    assert [len(d["p"]) for d in regras.ajustar_viradas([{**d, "bruto": True} for d in dias])] == [1, 1]
