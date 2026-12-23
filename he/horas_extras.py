@@ -17,6 +17,7 @@ from datetime import date, timedelta
 from flask import Blueprint, request
 
 import auth
+from he import acionamentos
 from he import he_bruto as bruto
 from he import he_regras as regras
 from jornada import jornada_escopo as escopos
@@ -99,6 +100,38 @@ def _previsto_da_jornada(session, de, ate, chapas):
     return json.dumps(linhas)
 
 
+def _dias_refeitos(session, de, ate, chapas, previsto):
+    """Os dias com saída depois da meia-noite ou acionamento, refeitos (he/acionamentos.py).
+    'previsto' é o JSON de _previsto_da_jornada. Só vêm do banco os dias que podem mudar."""
+    linhas = consulta(session, """
+        select chapa, data, batidas, previsto, htrab, hbase, origem from he_batidas
+         where ($1::date is null or data >= $1::date - 2) and ($2::date is null or data <= $2::date + 1)
+           and ($3::text[] is null or chapa = any($3::text[]))
+           and (jsonb_array_length(batidas) % 2 = 1 or jsonb_array_length(batidas) >= 4 or (batidas->>0)::int < 360)""", [de, ate, chapas])
+    return acionamentos.refazer(linhas, {(x["c"], x["d"]): x for x in json.loads(previsto)})
+
+
+def _previsto_e_refeitos(session, de, ate, chapas):
+    """Os dois últimos parâmetros das consultas da análise."""
+    previsto = _previsto_da_jornada(session, de, ate, chapas)
+    return [previsto, json.dumps(_dias_refeitos(session, de, ate, chapas, previsto))]
+
+
+def _impares(session, de, ate, chapas):
+    """Os dias que ficam com número ímpar de batidas mesmo depois de refeitos."""
+    linhas = consulta(session, """
+        select chapa, data::text as data, batidas from he_batidas
+         where jsonb_array_length(batidas) % 2 = 1
+           and ($1::date is null or data >= $1::date) and ($2::date is null or data <= $2::date)
+           and ($3::text[] is null or chapa = any($3::text[]))""", [de, ate, chapas])
+    dias = {(x["chapa"], x["data"]): x for x in linhas}
+    for x in _dias_refeitos(session, de, ate, chapas, "[]"):
+        if (not de or x["d"] >= str(de)[:10]) and (not ate or x["d"] <= str(ate)[:10]):
+            dias[(x["c"], x["d"])] = {"chapa": x["c"], "data": x["d"], "batidas": x["p"]}
+    impares = sorted((x for x in dias.values() if len(x["batidas"]) % 2), key=lambda x: x["chapa"])
+    return sorted(impares, key=lambda x: x["data"], reverse=True)[:3000]
+
+
 def _lendo(funcao):
     """Leitura com o vínculo em dia com o Gerenciador."""
     def em_dia(session):
@@ -158,14 +191,14 @@ def analise():
                 return erro("Informe a chapa.", 400)
             if not escopos.no_escopo(escopo, chapa):
                 return erro(f"{nucleo.FORA_DO_ESCOPO}.", 403)
-            return responder({"dias": consulta(session, SQL.SQL_DIAS, [de, ate, tol, [chapa], _previsto_da_jornada(session, de, ate, [chapa])])})
+            return responder({"dias": consulta(session, SQL.SQL_DIAS, [de, ate, tol, [chapa], *_previsto_e_refeitos(session, de, ate, [chapa])])})
 
         if acao == "banco":
             ref = regras.data_real(c.get("ref"))
             if not ref:
                 return erro("Informe a data de referência (AAAA-MM-DD).", 400)
             inicio = _inicio_do_periodo(ref)
-            linhas = consulta(session, SQL.SQL_BANCO_DIN, [inicio, None, tol, None, ref, _previsto_da_jornada(session, inicio, None, None)])
+            linhas = consulta(session, SQL.SQL_BANCO_DIN, [inicio, None, tol, None, ref, *_previsto_e_refeitos(session, inicio, None, None)])
             ultimo = consulta(session, "select max(data)::text as ate from he_batidas where data > $1::date", [ref])
             colunas = ("chapa", "nome", "funcao", "ea", "aa", "ee", "ae", "he_ate", "he_apos")
             return responder({
@@ -185,16 +218,11 @@ def analise():
             chapas = [x for x in chapas if x not in fora]
 
         if acao == "exportar":
-            linhas = consulta(session, SQL.SQL_EXPORTAR, [de, ate, tol, chapas, _previsto_da_jornada(session, de, ate, chapas)])
+            linhas = consulta(session, SQL.SQL_EXPORTAR, [de, ate, tol, chapas, *_previsto_e_refeitos(session, de, ate, chapas)])
             return responder({"colunas": COLUNAS_EXPORTAR, "linhas": [[x[k] for k in COLUNAS_EXPORTAR] for x in linhas]})
 
         if acao == "impares":
-            return responder({"linhas": consulta(session, """
-                select chapa, data::text as data, batidas from he_batidas
-                 where jsonb_array_length(batidas) % 2 = 1
-                   and ($1::date is null or data >= $1::date) and ($2::date is null or data <= $2::date)
-                   and ($3::text[] is null or chapa = any($3::text[]))
-                 order by data desc, chapa limit 3000""", [de, ate, chapas])})
+            return responder({"linhas": _impares(session, de, ate, chapas)})
 
         if acao == "quando":
             tipo = "semana" if c.get("tipo") == "semana" else "dow"
@@ -202,9 +230,9 @@ def analise():
             valido = regras.data_real(valor) if tipo == "semana" else valor in "0123456" and len(valor) == 1
             if not valido:
                 return erro("Valor inválido.", 400)
-            return responder({"linhas": consulta(session, SQL.SQL_QUANDO, [de, ate, tol, chapas, valor, tipo, _previsto_da_jornada(session, de, ate, chapas)])})
+            return responder({"linhas": consulta(session, SQL.SQL_QUANDO, [de, ate, tol, chapas, valor, tipo, *_previsto_e_refeitos(session, de, ate, chapas)])})
 
-        r = consulta(session, SQL.SQL_RESUMO, [de, ate, tol, chapas, _previsto_da_jornada(session, de, ate, chapas)])[0]
+        r = consulta(session, SQL.SQL_RESUMO, [de, ate, tol, chapas, *_previsto_e_refeitos(session, de, ate, chapas)])[0]
         return responder({k: r[k] for k in ("colabs", "sem", "dow") if k in r})
 
     return _lendo(executar)

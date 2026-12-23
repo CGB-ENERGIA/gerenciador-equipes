@@ -33,6 +33,10 @@ LIMITES = {
 
 # batidas do relógio: jornada maior que isto é saída esquecida, não turno que virou a noite
 TURNO_MAXIMO = 1200
+# turno da noite que sai de manhã: entrada a partir das 17:00 e até 16h de duração
+ENTRADA_DA_NOITE = 1020
+TURNO_DA_NOITE = 960
+ALMOCO_MAXIMO = 120
 
 ARTIGOS = {
     "batida_impar": "Batida sem par",
@@ -81,12 +85,22 @@ def trabalhado(batidas):
 
 
 def almoco_nao_batido(batidas, previsto):
-    """Almoço previsto a descontar de um dia com só entrada e saída. Mesma regra do ponto
+    """Almoço previsto a descontar de um dia em que ele não foi batido. Mesma regra do ponto
     tratado (confere em 97% dos dias de 16/10 a 12/12/2026): sai inteiro quando a jornada
     passa por ele, ou quando a pessoa fez mais de 6h em outro horário; quem saiu ou entrou
-    no meio do dia não tem desconto. Mesma conta em sql_horas.HTRAB."""
-    if len(batidas) != 2 or not previsto or len(previsto) < 4 or not previsto[3] or previsto[1] == previsto[2]:
+    no meio do dia não tem desconto. Com quatro batidas ou mais (acionamento), sai quando um
+    dos períodos passa por ele e nenhum intervalo da jornada tem tamanho de almoço (30 min a 3h). Com duas, mesma conta em sql_horas.HTRAB."""
+    if len(batidas) < 2 or len(batidas) % 2 or not previsto or len(previsto) < 4 or not previsto[3] or previsto[1] == previsto[2]:
         return 0
+    if len(batidas) > 2:
+        fim_da_jornada = previsto[3] + (1440 if previsto[3] < previsto[0] else 0)
+        if any(30 <= (volta - sai) % 1440 <= 180 and sai < fim_da_jornada for sai, volta in zip(batidas[1::2], batidas[2::2])):
+            return 0  # almoçou, em outro horário
+        return max(_almoco_do_periodo(par, previsto, False) for par in zip(batidas[::2], batidas[1::2]))
+    return _almoco_do_periodo(batidas, previsto, True)
+
+
+def _almoco_do_periodo(batidas, previsto, unico):
     entrada, saida = batidas
     s0, inicio, fim = previsto[:3]
     saida += 1440 if saida < entrada else 0
@@ -94,7 +108,7 @@ def almoco_nao_batido(batidas, previsto):
     fim += 1440 if fim < s0 else 0
     passa = entrada <= inicio and saida >= fim
     fora = saida <= inicio or entrada >= fim
-    return fim - inicio if passa or (fora and saida - entrada > 360) else 0
+    return fim - inicio if passa or (unico and fora and saida - entrada > 360) else 0
 
 
 def batidas_do_ponto(linha):
@@ -123,21 +137,47 @@ def horas(d):
     return trabalhado(d["p"]) - (almoco_nao_batido(d["p"], d.get("s")) if d.get("bruto") else 0)
 
 
+def _saida_da_vespera(anterior, atual, limites):
+    """A primeira batida de 'atual' é a saída que falta em 'anterior' (que tem número ímpar)?
+    De madrugada, sim. De manhã, só para quem fez a única entrada à noite (17:00 em diante) e
+    está com o dia seguinte também ímpar: é o turno da noite, das 19:00 às 07:00."""
+    a, b = anterior["p"], atual["p"]
+    if len(a) % 2 == 0 or not b:
+        return False
+    if (anterior.get("bruto") or atual.get("bruto")) and b[0] + 1440 - a[0] >= TURNO_MAXIMO:
+        return False
+    if b[0] < limites["madrugada"]:
+        return True
+    return len(a) == 1 and a[0] >= ENTRADA_DA_NOITE and len(b) % 2 == 1 and b[0] < 720 and b[0] + 1440 - a[0] <= TURNO_DA_NOITE
+
+
 def ajustar_viradas(dias, limites=LIMITES):
-    """Jornada que vira a noite: a batida da madrugada, quando a véspera ficou
-    ímpar, é a saída da véspera (soma 1440) e sai do dia seguinte. Mesma regra
-    do motor da Escala do mês."""
+    """Jornada que vira a noite: a batida que fecha a véspera (_saida_da_vespera) passa para ela
+    (soma 1440) e sai do dia seguinte. Vale também para o acionamento depois da jornada; o de antes
+    dela, com entrada e saída na madrugada, fica no próprio dia. O ponto tratado corta as horas à
+    meia-noite: o pedaço depois dela muda de dia junto com a batida."""
     ajustados = [{**d, "p": sorted(d["p"])} for d in dias]
+    mudaram = {}
     for anterior, atual in zip(ajustados, ajustados[1:]):
-        if atual["data"] - anterior["data"] != timedelta(days=1):
+        if atual["data"] - anterior["data"] != timedelta(days=1) or not _saida_da_vespera(anterior, atual, limites):
             continue
-        if (anterior.get("bruto") or atual.get("bruto")) and anterior["p"] and atual["p"] and atual["p"][0] + 1440 - anterior["p"][0] >= TURNO_MAXIMO:
+        saida = atual["p"][0]
+        anterior["p"] = anterior["p"] + [saida + 1440]
+        atual["p"] = atual["p"][1:]
+        if anterior.get("ht") and not anterior.get("bruto") and anterior["ht"] + saida <= trabalhado(anterior["p"]):
+            anterior["ht"] += saida  # passando disso, o tratado já tinha contado a saída
+        if atual.get("bruto"):  # as horas contavam a batida que saiu daqui
+            atual["ht"] = None
+        elif atual.get("ht"):
+            atual["ht"] = max(atual["ht"] - saida, 0)
+        mudaram.update({id(anterior): anterior, id(atual): atual})
+    for d in mudaram.values():
+        if d.get("bruto") or not d["p"] or len(d["p"]) % 2:
             continue
-        if len(anterior["p"]) % 2 == 1 and atual["p"] and atual["p"][0] < limites["madrugada"]:
-            anterior["p"] = anterior["p"] + [atual["p"][0] + 1440]
-            atual["p"] = atual["p"][1:]
-            if atual.get("bruto"):  # as horas contavam a batida que saiu daqui
-                atual["ht"] = None
+        # as horas do tratado só servem se cabem nas batidas, com até 2h de almoço descontado
+        periodos = trabalhado(d["p"])
+        if d.get("ht") and not periodos - ALMOCO_MAXIMO <= d["ht"] <= periodos:
+            d["ht"] = periodos - almoco_nao_batido(d["p"], d.get("s"))
     return ajustados
 
 

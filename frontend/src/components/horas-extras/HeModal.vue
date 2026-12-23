@@ -35,7 +35,7 @@
                 <td>{{ dbr(r.data) }}</td>
                 <td>{{ DIAS[dtD(r.data).getDay()] }}</td>
                 <td class="zero">{{ previstas(r.s) }}</td>
-                <td>{{ r.p.map(fmt).join(' · ') || '—' }}</td>
+                <td>{{ realizadas(r.p) }}</td>
                 <td class="num">{{ r.ht == null ? '—' : fmt(r.ht) }}</td>
                 <td class="num">{{ r.hb == null ? '—' : fmt(r.hb) }}</td>
                 <td class="num" :class="{ zero: !r.s_ent }"><HeHora :m="r.s_ent || 0" /></td>
@@ -104,6 +104,12 @@ watch(
 function irParaBanco(ch) {
   fechar()
   emit('banco', ch)
+}
+
+// batidas do dia; a que passou da meia-noite leva (+1)
+const realizadas = p => {
+  const virada = p.findIndex((x, i) => i > 0 && x < p[i - 1])
+  return p.map((x, i) => (virada > 0 && i >= virada ? `${fmt(x)} (+1)` : fmt(x))).join(' · ') || '—'
 }
 
 // batidas previstas do dia (ENT1 · SAI1 · ENT2 · SAI2); sábado costuma ter só as duas primeiras

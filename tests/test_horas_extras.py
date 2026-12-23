@@ -102,7 +102,7 @@ def test_admin_resume_a_base_toda(consultas):
     feitas, respostas = consultas
     respostas["he_prev as"] = [{"colabs": [], "sem": [], "dow": []}]
     assert cliente(ADMIN).post("/api/he-analise", json={"acao": "resumo"}).status_code == 200
-    assert feitas[-1][1] == [None, None, 10, None, "[]"]
+    assert feitas[-1][1] == [None, None, 10, None, "[]", "[]"]
 
 
 def test_sem_cadastro_ou_desligado_fica_fora_do_indicador(consultas):
@@ -175,6 +175,6 @@ def test_almoco_extra_conta_contra_o_previsto_da_escala():
     for nome in ("SQL_RESUMO", "SQL_DIAS", "SQL_EXPORTAR", "SQL_QUANDO", "SQL_BANCO_DIN"):
         sql = getattr(horas_extras.SQL, nome)
         assert horas_extras.SQL.XALM + " as x_alm" in sql, nome
-        assert not any(x in sql for x in ("{xalm}", "{htrab}", "{sem_registro}")), nome
+        assert not any(x in sql for x in ("{xalm}", "{htrab}", "{sem_registro}", "{pontos}")), nome
         # o dia da Escala sem registro no ponto entra na conta, lido do mesmo parâmetro da Escala
-        assert len(set(re.findall(r"jsonb_to_recordset\(coalesce\((\$\d)::jsonb", sql))) == 1 and "union all" in sql, nome
+        assert len(set(re.findall(r"jsonb_to_recordset\(coalesce\((\$\d)::jsonb, '\[\]'::jsonb\)\) as e\(", sql))) == 1 and "union all" in sql, nome
