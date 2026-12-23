@@ -192,7 +192,7 @@ FILIACAO = {
 
 
 @pytest.mark.parametrize("chave", [
-    "sob|10|2026-12-20", "hq|0010", "rg|10", "fora|10", "of|10",
+    "sob|10|2026-12-20", "hq|0010", "rg|10", "tv|10", "fora|10", "of|10",
     "ini|BCB|MA-BCB-E001", "ini|BCB|FOLGUISTA PODA",
     "cf|2026-12|BCB · MA-BCB-E001M", "cf|2026-12@2026-12-16..2027-01-15|BCB · MA-BCB-E001M/T",
     "cf|2026-12|BCB · FOLGUISTA PODA", "cf|2026-12|BCB · MARIA SOUZA",
@@ -202,7 +202,7 @@ def test_chaves_de_pessoa_e_equipe_dentro_do_escopo(chave):
 
 
 @pytest.mark.parametrize("chave", [
-    "sob|20|2026-12-20", "hq|20", "ini|PDS|MA-PDS-E002", "cf|2026-12|PDS · MA-PDS-E002M",
+    "sob|20|2026-12-20", "hq|20", "tv|20", "ini|PDS|MA-PDS-E002", "cf|2026-12|PDS · MA-PDS-E002M",
     "cf|2026-12|BCB · EQUIPE QUE NAO EXISTE", "tipos", "hq", "ini",
 ])
 def test_chaves_fora_do_escopo_ou_de_todos_sao_recusadas(chave):

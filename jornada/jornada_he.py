@@ -33,7 +33,7 @@ POR_PESSOA = ("emps", "aj", "pt")
 LIMITE = 300_000            # caracteres de JSON por documento
 LIMITE_LOTE = 3_000_000
 # chaves de tp/cfg que quem só edita a escala pode gravar
-LIVRE = re.compile(r"^(cf|sob|fora|hq|rg|ini|of)\|")
+LIVRE = re.compile(r"^(cf|sob|fora|hq|rg|tv|ini|of)\|")
 ID_VALIDO = re.compile(r"[\w.-]{1,80}", re.ASCII)
 FMT_VERSAO = "YYYYMMDDHH24MISSUS"
 

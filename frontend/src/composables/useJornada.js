@@ -370,6 +370,27 @@ export function criarJornada(opcoes = {}) {
     if (nb.length) await gravaLote(nb)
     render()
   }
+  // turno fixo do 12x36: 'A' (dia), 'B' (noite) ou '' (sem turno definido). Só vale para quem está no ciclo 12x36
+  async function turGravaV(L, tu) {
+    const o = {}
+    const nb = []
+    for (const e of L) {
+      const k = 'tv|' + M.chp(e.mat)
+      const c = X.CAD && X.CAD.get(M.chp(e.mat))
+      if (tu) X.S.tp[k] = { tu }
+      else delete X.S.tp[k]
+      o[k] = tu ? { tu } : null
+      if (e.man || !c) saveEmp(M.turFixa({ ...e }, tu))
+      else {
+        const n = M.montaEmp(c, e)
+        saveLocal(n)
+        nb.push(n)
+      }
+    }
+    gravaTp('tp/tv', o)
+    if (nb.length) await gravaLote(nb)
+    render()
+  }
   function setFora(chapas, v, motivo) {
     const o = {}
     for (const c of chapas) {
@@ -604,7 +625,7 @@ export function criarJornada(opcoes = {}) {
     X, M, so, popup, abrirPop, fecharPop, tick, EV, E, aviso, cadErro, pendentes, carregou, mes, per, dataRef,
     render, periodo, perSet, mesCompleto, trocaMes, dataReferencia,
     ajFila, ajLote, saveAj, saveEmp, delEmp, saveCic, gravaCic, saveLocal, gravaTp, cfSalva,
-    confirmarEquipe, reconfirmar, confirmarVarias, JUS_MIN, eqGrava, hqGravaV, rgGravaV, setFora, fgSet, sobSet, hqSalva,
+    confirmarEquipe, reconfirmar, confirmarVarias, JUS_MIN, eqGrava, hqGravaV, rgGravaV, turGravaV, setFora, fgSet, sobSet, hqSalva,
     limpaAj, ajBlocos, conectar, carregaCad, pausar, reativar, encerrar, nomeUsuario, banner,
     filtrosAtivos, opcoesFiltro, setFiltro, setSimples, limparFiltros
   }

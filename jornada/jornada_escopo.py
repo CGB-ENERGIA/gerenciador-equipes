@@ -141,11 +141,11 @@ def chapas_no_escopo(session, usuario, para_gravar, saidas=(), sem_gerencia=Fals
 # ------------------------------------------------------------
 # Chaves de tp/cfg
 # ------------------------------------------------------------
-# A tela guarda numa configuração só o que é de uma pessoa ('hq|chapa',
+# A tela guarda numa configuração só o que é de uma pessoa ('hq|chapa', 'tv|chapa',
 # 'sob|chapa|data'...), o que é de uma equipe ('ini|BASE|EQUIPE',
 # 'cf|mês|BASE · EQUIPE') e o que vale para todos (tipos, quadro de horários).
 
-CHAVES_DE_PESSOA = ("sob", "hq", "rg", "fora", "of")
+CHAVES_DE_PESSOA = ("sob", "hq", "rg", "tv", "fora", "of")
 
 # como baseDe em motor.js grava a base: apelidos, e Bacabal quando vazia
 APELIDOS_DE_BASE = {"SPOT STI": "SPOT SANTA INES", "STI": "SANTA INES", "": "BACABAL"}

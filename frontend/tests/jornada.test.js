@@ -431,3 +431,39 @@ test('exportação: Excel sai como zip e o relatório de justificativas avisa qu
   ex.relatorioJust()
   assert.match(avisos[0], /Nenhuma justificativa/)
 })
+
+test('turno fixo do 12x36: dia ou noite na pessoa, com o dia marcado vencendo', () => {
+  const { G, M } = novo()
+  const v = { ...emp({ ciclo: '12x36' }) }
+  M.hqAplica(v, M.HQL().find(q => q.id === 'vigia'))
+  const seg = M.dn('2026-12-14')
+  assert.equal(M.turDia(v, seg, 'T'), null) // sem turno definido continua T, no horário de dia
+  assert.equal(M.horDia(v, seg).ent, 7 * 60)
+  const n = M.turFixa({ ...v }, 'B')
+  assert.deepEqual([M.turDia(n, seg, 'T').txt, M.turDia(n, seg, 'T').m], ['19:00–07:00', 'noite'])
+  assert.deepEqual([M.horDia(n, seg).ent, M.horDia(n, seg).pm], [19 * 60, 720])
+  assert.equal(M.turDia(n, seg + 1, 'F'), null)
+  assert.match(M.horPdf(n), /Noite 19:00–07:00/)
+  assert.equal(M.ajVal(n, seg, 'T@B', null), null) // já é o turno dela
+  const a = M.ajVal(n, seg, 'T@A', null)
+  assert.equal(a.tu, 'A')
+  G.S.aj = { 100: { '2026-12-14': a } }
+  assert.equal(M.horDia(n, seg).ent, 7 * 60)
+  assert.notEqual(M.sigHor(n), M.sigHor(v)) // as outras telas recebem a mudança
+  assert.equal(M.turFixa({ ...n }, '').tu, undefined)
+  assert.equal(M.turFixa({ ...emp() }, 'B').tu, undefined) // fora do 12x36 não vale
+})
+
+test('montaEmp: o turno gravado na pessoa vale também para o 12x36 dado pelo regime', () => {
+  const { G, M } = novo()
+  const c = { chapa: '0200', nome: 'BELTRANO', base: 'BCB', equipe: 'E1', funcao: 'AUXILIAR', tipo_equipe: 'CONSTRUÇÃO', tipo: 'CONSTRUÇÃO', ativo: true }
+  G.CAD = new Map([['200', c]])
+  G.S.tp = { 'rg|200': { c: '12x36', ini: '2026-12-16' }, 'tv|200': { tu: 'B' } }
+  const e = M.montaEmp(c)
+  assert.equal(e.tu, 'B')
+  assert.equal(M.horDia(e, M.dn('2026-12-16')).ent, 19 * 60)
+  delete G.S.tp['tv|200']
+  assert.equal(M.montaEmp(c, e).tu, undefined)
+  G.S.tp = { 'tv|200': { tu: 'B' } }
+  assert.equal(M.montaEmp(c, e).tu, undefined) // voltou ao ciclo da equipe
+})

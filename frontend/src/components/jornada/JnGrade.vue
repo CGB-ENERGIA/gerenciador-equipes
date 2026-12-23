@@ -27,14 +27,14 @@
 
       <div v-if="pSel.size" id="pBar" class="barra-sel">
         <b>{{ pSel.size }}{{ pSel.size === 1 ? ' pessoa selecionada' : ' pessoas selecionadas' }}</b>
-        <button id="pbHor" type="button" class="pri" @click="J.abrirPop({ tipo: 'emp', mats: [...pSel] })">Horário / regime</button>
+        <button id="pbHor" type="button" class="pri" @click="J.abrirPop({ tipo: 'emp', mats: [...pSel] })">Horário / turno / regime</button>
         <button id="pbLimpa" type="button" class="lnk" @click="pSel.clear()">Limpar seleção</button>
       </div>
 
       <div v-if="gSel.size" id="gBar" class="barra-sel">
         <b>{{ gSel.size }}{{ gSel.size === 1 ? ' equipe selecionada' : ' equipes selecionadas' }}</b>
         <button type="button" @click="J.abrirPop({ tipo: 'blocos', chaves: [...gSel] })">Editar dias</button>
-        <button type="button" @click="J.abrirPop({ tipo: 'emp', mats: membrosSel().map(e => e.mat) })">Horário / regime</button>
+        <button type="button" @click="J.abrirPop({ tipo: 'emp', mats: membrosSel().map(e => e.mat) })">Horário / turno / regime</button>
         <label style="display:flex;gap:6px;align-items:center;font-size:13px">Início da contagem <input id="gbIni" v-model="inicioSel" type="date" style="min-height:32px;width:150px"></label>
         <button type="button" @click="aplicarInicio">Aplicar início</button>
         <button type="button" @click="confirmarSel">Confirmar escala</button>
@@ -111,7 +111,7 @@
               <tr v-else>
                 <td class="nm">
                   <input type="checkbox" class="psk" :data-ps="l.o.e.mat" title="Selecionar para mudar horário/regime de várias pessoas" :checked="pSel.has(l.o.e.mat)" @change="marcaPessoa(l.o.e.mat, $event.target.checked)">
-                  <b :data-nm="l.o.e.mat" :title="l.o.e.nome + ' · Equipe ' + l.o.e.equipe + ' · ' + l.o.e.ciclo + (l.o.e.regime === 'EQ' ? ' · Equatorial' : '') + ' · clique para opções (Definir folga, regime 12x36)'" style="cursor:pointer" @click.stop="J.abrirPop({ tipo: 'emp', mats: [l.o.e.mat] })"><span class="mt">{{ l.o.e.mat }}</span> {{ l.o.e.nome }}{{ l.o.e.ex ? ' *' : '' }}</b>
+                  <b :data-nm="l.o.e.mat" :title="l.o.e.nome + ' · Equipe ' + l.o.e.equipe + ' · ' + l.o.e.ciclo + (l.o.e.regime === 'EQ' ? ' · Equatorial' : '') + ' · clique para opções (Definir folga, horário, turno do 12x36, regime)'" style="cursor:pointer" @click.stop="J.abrirPop({ tipo: 'emp', mats: [l.o.e.mat] })"><span class="mt">{{ l.o.e.mat }}</span> {{ l.o.e.nome }}{{ l.o.e.ex ? ' *' : '' }}</b>
                   <small>{{ l.o.e.funcao || '' }}</small>
                 </td>
                 <td class="hrc" v-html="M.horPdf(l.o.e)" />
@@ -357,7 +357,7 @@ function celulaTitulo(o, n) {
   const tu = turno(o, n)
   return (
     M.brs(n) + ' · ' + (M.COD[c] || c) +
-    (tu ? (tu.nome ? ' · ' + tu.nome + ' ' + tu.txt : ' · turno da ' + tu.m + ' ' + tu.txt) : M.WORK.has(c) && M.turObrig(e) ? ' · sem turno: clique e escolha Manhã ou Tarde' : '') +
+    (tu ? (tu.nome ? ' · ' + tu.nome + ' ' + tu.txt : (tu.m === 'dia' ? ' · turno do ' : ' · turno da ') + tu.m + ' ' + tu.txt) : M.WORK.has(c) && M.turObrig(e) ? ' · sem turno: clique e escolha Manhã ou Tarde' : '') +
     (sb ? ' · Sobreaviso previsto' : '') +
     (d && d.P.length ? ' · batidas ' + d.P.map(M.tt).join(' ') : '') +
     (d && d.de != null ? ' · compensa ' + M.brs(d.de) : '') +

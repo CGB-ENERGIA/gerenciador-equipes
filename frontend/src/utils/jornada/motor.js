@@ -63,8 +63,12 @@ function hqAplica(o,q){o.hq=q?q.id:null;o.hsx=null;delete o.hd;delete o.hs;if(!q
 const hqDe=e=>HQL().find(x=>x.id===e.hq)||null;
 const hor=e=>{const h=[e.h1||'07:00',e.h2||'12:00',e.h3||'14:00',e.h4||'17:24'].map(mins);return{ent:h[0],sai:h[3],pm:(h[1]-h[0])+(h[3]-h[2]),int:h[2]-h[1]}};
 const offOf=e=>e.off!=null&&e.off!==''?+e.off:7*(+e.desloc||0);
+/* Turno fixo de quem trabalha 12x36: A = dia (07–19), B = noite (19–07). Fica na pessoa e vale para todos os dias dela; o turno marcado num dia vence */
+const turFixo=e=>(e.tu==='A'||e.tu==='B')&&cicOf(e)?.reg12&&e['t'+e.tu]?e.tu:null;
+function turFixa(o,tu){delete o.tu;if(!tu||!cicOf(o)?.reg12)return o;const q=HQL().find(x=>x.k==='r'&&x.tu),h=q?q.h:['07:00','19:00','19:00','07:00'];
+  if(hqDe(o)?.k!=='r'){o.tA=[h[0],h[1]];o.tB=[h[2],h[3]]}o.tu=tu;return o}
 /* Turno do dia nos plantões (ciclo com manhã A e tarde B): o dia de trabalho mostra a hora de entrada do turno (07, 15...) */
-function turDia(e,n,c){if(!WORK.has(c))return null;const a=S.aj[e.mat]?.[ds(n)],hd=hqDia(a,n);if(hd){const t=hd.arr;return{ab:t[0].slice(0,2),txt:t[0]+'–'+t[t.length-1],m:a.tu==='B'?'tarde':'manhã',nome:hd.q.nome}}const k=(a&&a.c&&a.tu)||slot(e,n);if(k!=='A'&&k!=='B')return null;const cy=cicOf(e),t=e['t'+k]||(cy&&cy['t'+k]);if(!t||!t[0])return null;return{ab:t[0].slice(0,2),txt:t[0]+'–'+t[t.length-1],m:k==='A'?'manhã':'tarde'}}
+function turDia(e,n,c){if(!WORK.has(c))return null;const a=S.aj[e.mat]?.[ds(n)],hd=hqDia(a,n);if(hd){const t=hd.arr;return{ab:t[0].slice(0,2),txt:t[0]+'–'+t[t.length-1],m:a.tu==='B'?'tarde':'manhã',nome:hd.q.nome}}const k=(a&&a.c&&a.tu)||turFixo(e)||slot(e,n);if(k!=='A'&&k!=='B')return null;const cy=cicOf(e),t=e['t'+k]||(cy&&cy['t'+k]);if(!t||!t[0])return null;return{ab:t[0].slice(0,2),txt:t[0]+'–'+t[t.length-1],m:cy&&cy.reg12?(k==='A'?'dia':'noite'):k==='A'?'manhã':'tarde'}}
 /* ciclo com turnos (ex.: plantão 16h): o dia de trabalho sempre carrega o turno, 07 ou 15 */
 const turObrig=e=>{const cy=cicOf(e);return!!(cy&&/[AB]/.test(cy.p||'')&&(e.tA||cy.tA))};
 /* quem escolhe o turno ao marcar T: ciclos com turnos (plantão 16h) e vigias 12x36 (dia 07–19 ou noite 19–07) */
@@ -77,14 +81,14 @@ const turHs=e=>{const cy=cicOf(e)||S.cic.find(x=>x.tA)||{};return{A:e.tA||cy.tA,
 function turBtns(e,attr){const h=turHs(e);if(!h.A&&!h.B)return'';return['A','B'].filter(k=>h[k]).map(k=>`<button type="button" ${attr}="T@${k}" class="c-T" title="Trabalho no turno da ${k==='A'?'manhã':'tarde'} (${h[k][0]}–${h[k][h[k].length-1]})" style="width:auto;padding:0 10px">${k==='A'?'Manhã':'Tarde'} ${h[k][0].slice(0,2)}–${h[k][h[k].length-1].slice(0,2)}</button>`).join('')}
 function ajVal(e,n,k,a){const em=!!(a&&a.em);if(String(k).includes('#')){const[c,r]=String(k).split('#'),[hq,tu]=r.split('@'),q=HQL().find(x=>x.id===hq);if(!q)return null;const v={c,hq,hn:q.nome,h:q.tu?(tu==='B'?[q.h[2],q.h[3]]:[q.h[0],q.h[1]]):q.h.slice(),t:Date.now(),em};if(tu)v.tu=tu;if(!q.tu&&q.sx)v.sx=q.sx;return v}   // as horas ficam no próprio dia: o Ponto Diário lê o mesmo   // folguista: horário do quadro escolhido no dia
   const[c,tu]=String(k).split('@');if(c==='BR')return{c:'BR',em};const t=tu&&turCic(e)?tu:(c==='T'&&turObrig(e)?(['A','B'].includes(slot(e,n))?slot(e,n):'A'):null);
-  if(c===base(e,n)&&(!t||slot(e,n)===t))return em?{em:true}:null;return t?{c,tu:t,t:Date.now(),em}:{c,t:Date.now(),em}}
+  if(c===base(e,n)&&(!t||(turFixo(e)||slot(e,n))===t))return em?{em:true}:null;return t?{c,tu:t,t:Date.now(),em}:{c,t:Date.now(),em}}
 function slot(e,n){const c=cicOf(e);if(!c)return null;const L=c.p.length;return c.p[(((n-dn(ANC))+offOf(e))%L+L)%L]}
 const ausDe=(e,n)=>{const L=S.aus[chp(e.mat)];if(!L)return null;const d=ds(n),a=L.find(a=>d>=a.inicio&&d<=a.fim);return a?a.tipo:null};
 function base(e,n){if(e.saida&&n>dn(e.saida))return'DES';const au=ausDe(e,n);if(au)return au;const c=cicOf(e),k=slot(e,n);if(k==null)return'?';if(k==='F')return'F';if(c.reg12)return'T';   // 12x36: o feriado já está compensado na remuneração (Cl. 9ª §3)
   if(isFer(n,e.base))return c.ferT?'TF':'FE';return'T'}
 const turnoH=a=>{const h=a.map(mins);return h.length>=4?{ent:h[0],sai:h[3],pm:(h[1]-h[0])+(h[3]-h[2]),int:h[2]-h[1]}:{ent:h[0],sai:h[1],pm:((h[1]-h[0])+1440)%1440||1440,int:0}};
 function hqDia(a0,n){if(!(a0&&a0.hq&&Array.isArray(a0.h)&&a0.h.length>=2))return null;const h=a0.h;return{q:{nome:a0.hn||'Horário escolhido'},arr:h.length>=4&&wd(n)===4&&a0.sx?[h[0],h[1],h[2],a0.sx]:h}}   // horário do quadro escolhido para este dia
-function horDia(e,n){const a0=S.aj[e.mat]?.[ds(n)],hd=hqDia(a0,n);if(hd)return turnoH(hd.arr);const k=(a0&&a0.c&&a0.tu)||slot(e,n),c=cicOf(e);if(c&&(k==='A'||k==='B')&&(e['t'+k]||c['t'+k]))return turnoH(e['t'+k]||c['t'+k]);if(wd(n)===4&&e.hsx)return hor({...e,h4:e.hsx});return hor(e)}   // sexta com saída mais cedo (quadro de horários)
+function horDia(e,n){const a0=S.aj[e.mat]?.[ds(n)],hd=hqDia(a0,n);if(hd)return turnoH(hd.arr);const k=(a0&&a0.c&&a0.tu)||turFixo(e)||slot(e,n),c=cicOf(e);if(c&&(k==='A'||k==='B')&&(e['t'+k]||c['t'+k]))return turnoH(e['t'+k]||c['t'+k]);if(wd(n)===4&&e.hsx)return hor({...e,h4:e.hsx});return hor(e)}   // sexta com saída mais cedo (quadro de horários)
 function cicCheck(c){const p=c.p,L=p.length,isF=i=>p[((i%L)+L)%L]==='F';let mx=0,run=0;for(let i=0;i<2*L;i++){run=isF(i)?0:run+1;mx=Math.max(mx,Math.min(run,L))}
   let minw=7;for(let i=0;i<L;i++){let f=0;for(let j=0;j<7;j++)if(isF(i+j))f++;minw=Math.min(minw,f)}const med=[...p].filter(x=>x==='F').length/L*7;
   const g=(a,b)=>b?g(b,a%b):a,W=L/g(L,7);let dom=0;for(let o=0;o<L;o+=(L%7===0?7:1)){let r=0,best=0;for(let k=0;k<2*W;k++){r=isF(6+7*k+o)?0:r+1;best=Math.max(best,r)}dom=Math.max(dom,Math.min(best,W))}
@@ -232,10 +236,10 @@ const foraChaves=()=>Object.keys(S.tp).filter(k=>k.startsWith('fora|')&&S.tp[k])
 function gIdx(){const fk=foraChaves();if(GCAD!==X.CAD||GFORA!==fk){GCAD=X.CAD;GFORA=fk;GIDX=new Map();for(const x of X.CAD.values()){if(x.ativo===false||ehFora(x.chapa)||(x.saida&&x.saida<HOJE))continue;const k=tipoDe(x)+'|'+grupoDe(x);(GIDX.get(k)||GIDX.set(k,[]).get(k)).push(x)}
   for(const a of GIDX.values())a.sort((a,b)=>(a.equipe||'').localeCompare(b.equipe||'')||a.chapa.localeCompare(b.chapa))}return GIDX}
 /* A escala acompanha o cadastro: só está nela quem tem equipe no Gerenciador. De quem foi editado à mão (man) ficam os dados de escala; o vínculo é sempre o do cadastro */
-const DADOS_ESCALA=['ciclo','off','h1','h2','h3','h4','tA','tB','dest'];
+const DADOS_ESCALA=['ciclo','off','h1','h2','h3','h4','tA','tB','tu','dest'];
 function comAjuste(n,e){if(e.man){for(const k of DADOS_ESCALA)if(e[k]!==undefined)n[k]=e[k];n.man=true}return n}
 /* A escala de quem ainda não tem registro é montada aqui, a partir do cadastro. Sem gravar, as outras telas (Ponto Diário, Horas Extras) não a enxergam: grava uma vez, depois de carregar tudo */
-const sigHor=e=>JSON.stringify([e&&e.hq||null,e&&e.h1||'',e&&e.h2||'',e&&e.h3||'',e&&e.h4||'',e&&e.hsx||null]);
+const sigHor=e=>JSON.stringify([e&&e.hq||null,e&&e.h1||'',e&&e.h2||'',e&&e.h3||'',e&&e.h4||'',e&&e.hsx||null,e&&e.tu||'']);
 function gravaFaltantes(){if(X.faltantesGravados||!X.db||!X.CAD||!X.EMPS_BD||!X.TP_OK||!X.CIC_OK)return;X.faltantesGravados=true;
   const L=S.emps.filter(e=>e.ciclo&&!e.ex&&!e.man&&(!X.EMPS_BD.has(chp(e.mat))||X.EMPS_BD.get(chp(e.mat))!==sigHor(e)));if(!L.length)return;
   (async()=>{for(let i=0;i<L.length;i+=150)await X.gravaLote(L.slice(i,i+150))})()}
@@ -251,7 +255,7 @@ function montaEmp(c,old){const t=tipoDe(c),f=cfgTipo(t),offs=OFFS[f.ciclo]||[0],
     if(q&&q.k==='r'&&S.cic.some(x=>x.id==='12x36')){const fr=q.fun?new RegExp(q.fun.split(',').map(x=>x.trim()).filter(Boolean).join('|'),'i'):null,gv=fr?g.filter(x=>fr.test(nrm(x.funcao||'').toUpperCase())):g,j=posDe(c,gkey+'|'+q.fun,gv,'j');let v=0;for(const[d,a]of Object.entries(S.aj[o.mat]||{}))if(a&&(a.c==='T'||a.c==='F'))v+=((dn(d)-dn(ANC))%2+2+(a.c==='T'?0:1))%2?-1:1;o.ciclo='12x36';o.off=v>0?0:v<0?1:j%2}}   // vigia 12x36: ciclo 12x36; o lado da alternância segue os dias já marcados na escala (ajustes) e, sem eles, alterna entre os vigias da equipe   // horário do quadro: da pessoa, sugerido pelo setor/função (administrativos) ou do tipo de equipe
   if(r&&r.c&&S.cic.some(x=>x.id===r.c)){o.ciclo=r.c;o.off=r.ini?offIni(r.c,r.ini):0;if(r.c!=='12x36'&&hqDe(o)?.k==='r'){hqAplica(o,null);o.tA=f.tA||null;o.tB=f.tB||null;o.h1=f.h1;o.h2=f.h2;o.h3=f.h3;o.h4=f.h4}   // regime próprio fora do 12x36: o horário 12x36 do quadro não vale; segue o tipo de equipe
     if(r.h1){o.h1=r.h1;o.h2=r.h2;o.h3=r.h3;o.h4=r.h4}}   // regime próprio da pessoa (ex.: 12x36), definido na Escala do mês
-  return o}
+  return turFixa(o,(S.tp['tv|'+chp(c.chapa)]||{}).tu)}
 const grupoEmp=e=>{const c=X.CAD&&X.CAD.get(chp(e.mat));return c?grupoDe(c):''};
 const FMAP={fBase:'base',fSetor:'setor',fGer:'ger',fCoord:'coord',fSup:'sup',fFunc:'func',fTipo:'tipo',fEq:'eq'};
 const FV=id=>X.f[FMAP[id]]||[];
@@ -270,7 +274,7 @@ function cfGrupos(){if(!CFS){CFS=new Map();for(const e of S.emps){const g=gk(e);
 const cfMembros=k=>{const G=cfGrupos().get(k);return G?[...new Set(G.L.map(e=>chp(e.mat)))].sort():[]};
 function cfSig(k,ch){const G=cfGrupos().get(k);if(!G)return'';const ck=ch?ch.join(','):'';if(G.s.has(ck))return G.s.get(ck);
   const RC=rng(X.mes),d1=ds(RC.ma),d2=ds(RC.mb),cs=ch&&new Set(ch),L=G.L.filter(e=>!cs||cs.has(chp(e.mat))).sort((a,b)=>a.mat<b.mat?-1:a.mat>b.mat?1:0);let r='';
-  if(L.length){let t='';for(const e of L){const aj=S.aj[e.mat]||{};const au=(S.aus[chp(e.mat)]||[]).filter(a=>a.inicio<=d2&&a.fim>=d1);t+=(au.length?JSON.stringify(au)+'~':'')+[e.mat,e.off,e.ciclo,e.h1,e.h2,e.h3,e.h4,Object.keys(aj).filter(d=>d>=d1&&d<=d2&&aj[d]).sort().map(d=>d+aj[d].c+(aj[d].tu||'')+(aj[d].hq||'')).join(',')].join('~')+'|'}
+  if(L.length){let t='';for(const e of L){const aj=S.aj[e.mat]||{};const au=(S.aus[chp(e.mat)]||[]).filter(a=>a.inicio<=d2&&a.fim>=d1);t+=(au.length?JSON.stringify(au)+'~':'')+[e.mat,e.off,e.ciclo+(e.tu?'@'+e.tu:''),e.h1,e.h2,e.h3,e.h4,Object.keys(aj).filter(d=>d>=d1&&d<=d2&&aj[d]).sort().map(d=>d+aj[d].c+(aj[d].tu||'')+(aj[d].hq||'')).join(',')].join('~')+'|'}
     const gi=grupoEmp(L[0]);t+=JSON.stringify(cfgTipo(L[0].tpe))+(S.tp['ini|'+gi]?.ini||'');let h=5381;for(let i=0;i<t.length;i++)h=((h<<5)+h+t.charCodeAt(i))|0;r=(h>>>0).toString(36)+L.length}
   G.s.set(ck,r);return r}
 /* Foto da escala no momento da confirmação: o código de cada dia do mês, por pessoa. Serve para listar, na reconfirmação,
@@ -362,6 +366,7 @@ const hPer=h=>h[0]+'–'+h[1]+'<br>'+h[2]+'–'+h[3]+'<small>'+hm(hDia(h)/60)+'/
 const hTur=t=>t.map((a,i)=>(i+1)+'º '+a[0]+'–'+a[1]).join('<br>')+'<small>'+hm(dMin(...t[0])/60)+'/turno</small>';
 const hqDias=q=>({s:'Seg a sex',c:'Conforme o ciclo',r:'12x36'})[q.k]||'';
 function horPdf(e){const q=hqDe(e),cy=S.cic.find(x=>x.id===e.ciclo)||{},A=e.tA||cy.tA,B=e.tB||cy.tB;
+  const tf=turFixo(e);if(tf)return'12x36<br>'+(tf==='A'?'Dia ':'Noite ')+e['t'+tf][0]+'–'+e['t'+tf][1]+'<small>'+hm(dMin(...e['t'+tf])/60)+'/dia</small>';
   if(q&&q.tu)return(q.k==='r'?'12x36<br>':'')+hTur([[q.h[0],q.h[1]],[q.h[2],q.h[3]]]);
   if(q)return q.h[0]+'–'+q.h[1]+'<br>'+q.h[2]+'–'+q.h[3]+'<small>'+(q.k==='s'&&q.sx?'sex até '+q.sx:hm(hDia(q.h)/60)+'/dia')+'</small>';
   if(A||B)return hTur([A,B].filter(Boolean));
@@ -374,5 +379,5 @@ const dhTit=n=>{const f=dhFer(n);return f?'Feriado'+(f.desc?': '+f.desc:''):wd(n
 const dhLbl=n=>+ds(n).slice(8)+'/'+ds(n).slice(5,7);
 const chp=m=>String(m||'').replace(/\D/g,'').replace(/^0+/,'');
 const setSOB=v=>{SOB=v},resetCFS=()=>{CFS=null}
-return { VIG, FIM, ANC, TOL, COD, WORK, REST, AUS, DEFC, p2, dn, ds, wd, br, brs, mins, tt, hm, fx, eom, addM, ymAdd, WDN, MN, MESES, cicOf, empOf, isFer, HQ0, semAc, HQL, lstAc, hqSug, tipoHq, hqAplica, hqDe, hor, offOf, turDia, turObrig, turAsk, horAsk, turCic, turHs, turBtns, ajVal, slot, ausDe, base, turnoH, hqDia, horDia, cicCheck, cicStats, rawP, punches, work, timeline, evalEmp0, evalEmp, gsigNovo, rng, banco, chp, ehFolg, BASES, HOJE, nrm, sid, TIPOS, OFFS, PRES, PADRAO, tkey, tipoDe, cfgTipo, baseDe, grupoDe, tiposCad, iniKey, iniEq, offIni, posDe, ehFora, gIdx, comAjuste, sigHor, gravaFaltantes, syncCad, montaEmp, grupoEmp, DADOS_ESCALA, FV, fOk, setorOf, ehAdm, respOf, filtered, sobBuild, sobHas, cfKey, cfGrupos, cfMembros, cfSig, cfSnap, cfNovo, cfDiff, cfEstado, nomeDe, ehT16, eqJunta, gk, nomeCurto, feriasRuns, tamEsp, incompletas, vazio, FUNC_COORD, fgIs, fgStat, sbFaixas, previsto, cpDia, REGRAS, colRows, colVal, dMin, hDia, hqCarga, hPer, hTur, hqDias, horPdf, horTxt, dhFer, dhCls, dhTit, dhLbl, empC, TOLC, setSOB, resetCFS }
+return { VIG, FIM, ANC, TOL, COD, WORK, REST, AUS, DEFC, p2, dn, ds, wd, br, brs, mins, tt, hm, fx, eom, addM, ymAdd, WDN, MN, MESES, cicOf, empOf, isFer, HQ0, semAc, HQL, lstAc, hqSug, tipoHq, hqAplica, hqDe, hor, offOf, turDia, turFixo, turFixa, turObrig, turAsk, horAsk, turCic, turHs, turBtns, ajVal, slot, ausDe, base, turnoH, hqDia, horDia, cicCheck, cicStats, rawP, punches, work, timeline, evalEmp0, evalEmp, gsigNovo, rng, banco, chp, ehFolg, BASES, HOJE, nrm, sid, TIPOS, OFFS, PRES, PADRAO, tkey, tipoDe, cfgTipo, baseDe, grupoDe, tiposCad, iniKey, iniEq, offIni, posDe, ehFora, gIdx, comAjuste, sigHor, gravaFaltantes, syncCad, montaEmp, grupoEmp, DADOS_ESCALA, FV, fOk, setorOf, ehAdm, respOf, filtered, sobBuild, sobHas, cfKey, cfGrupos, cfMembros, cfSig, cfSnap, cfNovo, cfDiff, cfEstado, nomeDe, ehT16, eqJunta, gk, nomeCurto, feriasRuns, tamEsp, incompletas, vazio, FUNC_COORD, fgIs, fgStat, sbFaixas, previsto, cpDia, REGRAS, colRows, colVal, dMin, hDia, hqCarga, hPer, hTur, hqDias, horPdf, horTxt, dhFer, dhCls, dhTit, dhLbl, empC, TOLC, setSOB, resetCFS }
 }

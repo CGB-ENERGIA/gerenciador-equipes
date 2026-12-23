@@ -96,3 +96,17 @@ def test_folguista_com_horario_do_quadro_escolhido_no_dia():
     tarde = {SEG.isoformat(): {"c": "T", "hq": "gstc_16h", "tu": "B", "h": ["15:00", "23:00"]}}
     d = prever(e, SEG, ajustes=tarde)
     assert d["s"] == [900, 0, 0, 1380] and d["turno"] == "B"
+
+
+def test_turno_fixo_do_12x36():
+    vigia = emp(ciclo="12x36", h1="07:00", h2="19:00", h3="19:00", h4="19:00", tA=["07:00", "19:00"], tB=["19:00", "07:00"])
+    sem_turno = prever(vigia, SEG)
+    assert sem_turno["s"][0] == 420 and sem_turno["s"][3] == 1140 and sem_turno["hb"] == 720
+    dia, noite = prever({**vigia, "tu": "A"}, SEG), prever({**vigia, "tu": "B"}, SEG)
+    assert dia["s"] == [420, 0, 0, 1140] and dia["hb"] == 720 and dia["turno"] == "A"
+    assert noite["s"] == [1140, 0, 0, 1860] and noite["hb"] == 720 and noite["turno"] == "B"
+    assert prever({**vigia, "tu": "B"}, SEG + timedelta(days=1))["cod"] == "F"
+    # o turno marcado no dia vence; T sem turno segue o da pessoa; fora do 12x36 não vale
+    assert prever({**vigia, "tu": "A"}, SEG, ajustes={SEG.isoformat(): {"c": "T", "tu": "B"}})["s"][0] == 1140
+    assert prever({**vigia, "tu": "B"}, SEG + timedelta(days=1), ajustes={"2026-12-15": {"c": "T"}})["s"][0] == 1140
+    assert prever({**vigia, "tu": "B", "ciclo": "5x2-SD"}, SEG)["s"][0] == 420

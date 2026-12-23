@@ -92,6 +92,15 @@
       </label>
       <div style="margin-top:8px"><button id="pHqOk" class="pri" @click="aplicaHq">Aplicar horário</button> <span id="pHqM" class="note" /></div>
       <hr style="margin:12px 0;border:0;border-top:1px solid var(--line)">
+      <template v-if="emp.V.length">
+        <b>Turno do 12x36</b>
+        <p class="note" style="margin:4px 0 8px">Vale para todos os dias de trabalho {{ emp.um ? 'desta pessoa' : 'das ' + emp.V.length + ' pessoa(s) em 12x36 desta seleção' }}. Para trocar um dia só, clique no dia e escolha o turno.</p>
+        <div class="codes" role="group" aria-label="Turno do 12x36" style="display:flex;flex-wrap:wrap;gap:8px">
+          <button v-for="t in emp.turnos" :key="t.k" type="button" :data-tv="t.k" class="btn-turno" :class="{ 'turno-atual': emp.tu === t.k }" :aria-pressed="emp.tu === t.k" @click="aplicaTurno(t.k)">{{ t.nome }}<br>{{ t.h }}</button>
+        </div>
+        <p class="note" style="margin:6px 0 0">{{ emp.tu === undefined ? 'As pessoas selecionadas estão em turnos diferentes.' : emp.tu ? 'Turno atual: ' + (emp.tu === 'A' ? 'Dia' : 'Noite') + '.' : 'Turno ainda não definido: o sistema considera ' + emp.turnos[0].h + '.' }} <button v-if="emp.tu !== ''" type="button" class="lnk" @click="aplicaTurno('')">Tirar o turno</button></p>
+        <hr style="margin:12px 0;border:0;border-top:1px solid var(--line)">
+      </template>
       <b>{{ emp.um ? 'Regime desta pessoa' : 'Regime das selecionadas' }}</b>
       <p class="note" style="margin:4px 0 8px">Troca o ciclo só dela (ex.: 12x36) e o dia em que ele começa. O dia de início é um dia em que ela trabalha.</p>
       <label>Ciclo
@@ -348,7 +357,12 @@ const emp = computed(() => {
     const g = c && M.HQL().find(x => x.id === M.hqSug(c))
     nota = g ? 'Sugerido pelo setor e pela função: ' + g.nome + '.' : 'Sem sugestão: vale o horário do tipo de equipe.'
   }
-  return { L, e: L[0], um, nota }
+  const V = L.filter(e => M.cicOf(e)?.reg12)
+  const tus = [...new Set(V.map(e => e.tu || ''))]
+  const q = M.HQL().find(x => x.k === 'r' && x.tu)
+  const h = q ? q.h : ['07:00', '19:00', '19:00', '07:00']
+  const turnos = [{ k: 'A', nome: 'Dia', h: h[0] + ' – ' + h[1] }, { k: 'B', nome: 'Noite', h: h[2] + ' – ' + h[3] }]
+  return { L, e: L[0], um, nota, V, tu: tus.length === 1 ? tus[0] : undefined, turnos }
 })
 watch(
   () => (p.value && p.value.tipo === 'emp' ? p.value.mats.join() : null),
@@ -379,6 +393,9 @@ function foraEmp() {
 async function aplicaHq() {
   await J.hqGravaV(emp.value.L, ef.hq)
   fechar()
+}
+async function aplicaTurno(tu) {
+  await J.turGravaV(emp.value.V, tu)
 }
 async function aplicaRg() {
   if (ef.c && !ef.ini) {
@@ -494,5 +511,10 @@ async function confirmarJus() {
   line-height: 1.35 !important;
   white-space: nowrap;
   overflow: visible;
+}
+.turno-atual {
+  background: var(--q-primary) !important;
+  border-color: var(--q-primary) !important;
+  color: #fff !important;
 }
 </style>

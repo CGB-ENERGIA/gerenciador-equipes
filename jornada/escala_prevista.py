@@ -6,7 +6,7 @@ Escala, e não do arquivo de ponto. Só funções puras: quem lê o banco é
 ponto/ponto_diario.py. Se a regra mudar na Escala, muda aqui também; os testes
 (tests/test_escala_prevista.py) trazem os mesmos casos da tela.
 
-    emp   documento emps/<chapa>: ciclo, off, h1..h4, tA, tB, hsx, saida, base
+    emp   documento emps/<chapa>: ciclo, off, h1..h4, tA, tB, tu, hsx, saida, base
     ciclos  {id: {"p": "TTTTTFF", "tA": [...], "tB": [...], "reg12": bool, "ferT": bool}}
     ajustes {"AAAA-MM-DD": {"c": código, "tu": "A"|"B", "hq": id, "h": [horas], "sx": sexta}}   aj/<chapa>.m
     ausencias [{"inicio", "fim", "tipo"}]
@@ -129,6 +129,12 @@ def _turno_h(lista):
     return entrada, None, None, saida
 
 
+def turno_fixo(emp, ciclo):
+    """Turno de quem trabalha 12x36: A (dia) ou B (noite), escolhido na pessoa (turFixo da tela)."""
+    tu = emp.get("tu")
+    return tu if tu in ("A", "B") and ciclo and ciclo.get("reg12") and emp.get("t" + tu) else None
+
+
 def horas_do_dia(emp, ciclo, dia, ajuste=None):
     """(entrada, saída p/ intervalo, volta, saída, turno A/B/None) do dia de trabalho."""
     if ajuste and ajuste.get("c") and ajuste.get("hq") and len(ajuste.get("h") or []) >= 2:
@@ -139,7 +145,7 @@ def horas_do_dia(emp, ciclo, dia, ajuste=None):
         e, si, vo, sa = _turno_h(h)
         return e, si, vo, sa, ajuste.get("tu")
     k = (ajuste or {}).get("tu") if (ajuste or {}).get("c") else None
-    k = k or posicao(emp, ciclo, dia)
+    k = k or turno_fixo(emp, ciclo) or posicao(emp, ciclo, dia)
     if ciclo and k in ("A", "B") and (emp.get("t" + k) or ciclo.get("t" + k)):
         e, si, vo, sa = _turno_h(emp.get("t" + k) or ciclo["t" + k])
         return e, si, vo, sa, k
