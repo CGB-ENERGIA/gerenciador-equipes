@@ -201,10 +201,10 @@ def test_por_pessoa_diz_quanto_cada_um_gerou_em_cada_dia():
     assert saida == [
         {"nome": "ANA SILVA", "funcao": "ELETRICISTA", "dias": [
             {"data": "2026-12-14", "entrada": "07:00", "saida": "19:00", "vira_a_noite": False, "completo": True,
-             "trabalhado_min": 600, "extra_min": 90, "intervalo_min": 120}]},
+             "trabalhado_min": 600, "extra_min": 90, "intervalo_min": 120, "almoco_batido": True, "base_min": 510}]},
         {"nome": "BIA SOUZA", "funcao": "ELETRICISTA", "dias": [
             {"data": "2026-12-14", "entrada": "07:00", "saida": "17:40", "vira_a_noite": False, "completo": True,
-             "trabalhado_min": 520, "extra_min": 0, "intervalo_min": 120}]},
+             "trabalhado_min": 520, "extra_min": 0, "intervalo_min": 120, "almoco_batido": True, "base_min": 510}]},
     ]
 
 
@@ -213,7 +213,7 @@ def test_por_pessoa_a_saida_da_madrugada_fica_no_dia_em_que_a_jornada_comecou():
     linhas = [linha("1", SEG, [H(8), H(12), H(14)]), linha("1", terca, [H(2, 9)])]
     [ana] = ip.por_pessoa([pessoa("1")], linhas, {}, {}, SEG, terca)
     assert ana["dias"] == [{"data": "2026-12-14", "entrada": "08:00", "saida": "02:09", "vira_a_noite": True, "completo": True,
-                            "trabalhado_min": 969, "extra_min": 459, "intervalo_min": 120}]
+                            "trabalhado_min": 969, "extra_min": 459, "intervalo_min": 120, "almoco_batido": True, "base_min": 510}]
 
 
 def test_por_pessoa_batida_sem_par_sai_como_incompleta():
@@ -227,6 +227,16 @@ def test_por_pessoa_o_intervalo_e_o_que_nao_contou_entre_a_entrada_e_a_saida():
     for htrab, esperado in ((None, 0), (H(11, 30), 60)):
         [ana] = ip.por_pessoa([pessoa("1")], [linha("1", SEG, [H(6, 49), H(19, 19)], htrab=htrab)], {}, {}, SEG, SEG)
         assert ana["dias"][0]["intervalo_min"] == esperado
+
+
+def test_por_pessoa_diz_se_o_almoco_foi_batido_e_a_jornada_do_dia():
+    """Quem conhece a SI (o Pegasus) precisa saber se o desconto foi batido ou so o previsto, e de quanto e a jornada."""
+    casos = [([H(7), H(12), H(14), H(19)], None, True), ([H(7), H(19)], H(10), False), ([H(7), H(12), H(14)], None, False)]
+    for batidas, htrab, batido in casos:
+        [ana] = ip.por_pessoa([pessoa("1")], [linha("1", SEG, batidas, htrab=htrab)], {}, {}, SEG, SEG)
+        assert (ana["dias"][0]["almoco_batido"], ana["dias"][0]["base_min"]) == (batido, 510)
+    [ana] = ip.por_pessoa([pessoa("1")], [linha("1", SEG, [H(7), H(19)], hbase=None)], {}, {}, SEG, SEG)
+    assert ana["dias"][0]["base_min"] is None
 
 
 def test_por_pessoa_quem_nao_bateu_aparece_sem_dias():

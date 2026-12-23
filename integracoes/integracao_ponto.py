@@ -106,6 +106,9 @@ def por_pessoa(pessoas, linhas, previstos, ausentes, de, ate, limites=regras.LIM
                 "extra_min": _extra(p, limites),
                 # o que ficou entre a entrada e a saída sem contar como trabalho: zero é jornada sem almoço descontado
                 "intervalo_min": max(batidas[-1] - batidas[0] - p["trabalhado"], 0) if completo else None,
+                # batido pela pessoa, ou só o previsto: em dia com SI não há almoço, e o Pegasus devolve o previsto
+                "almoco_batido": len(batidas) >= 4,
+                "base_min": p["base_do_dia"],
             })
     return [
         {"nome": p["nome"], "funcao": p["funcao"], "dias": dias[escopos.chp(p["chapa"])]}
