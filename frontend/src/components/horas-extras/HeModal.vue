@@ -77,6 +77,7 @@
 <script setup>
 import { computed, inject, nextTick, ref, watch } from 'vue'
 import HeHora from './HeHora.vue'
+import { situacaoDoDia as situacao } from '../../utils/he/analise'
 import { DIAS, dbr, dtD, fmt } from '../../utils/he/formato'
 import { pctDaMeta, rotuloPct, situacaoDaMeta } from '../../utils/he/metas'
 
@@ -110,17 +111,5 @@ const previstas = s => {
   const a = [...(s || [])]
   while (a.length && !a[a.length - 1]) a.pop()
   return a.length ? a.map(fmt).join(' · ') : '—'
-}
-
-function situacao(r) {
-  const n = r.p.length
-  const ht = r.ht
-  if (r.fal < 0) return { texto: 'falta: nenhuma batida no dia', ruim: true }
-  if (r.fora) return { texto: `${n} batidas: fora do indicador`, ruim: true }
-  if (r.ader && r.desc_ > 0) return { texto: `jornada normal: ${fmt(r.desc_)} descartadas` }
-  if (r.neg > 0) return { texto: `abaixo da base: ${fmt(r.neg)} a compensar`, ruim: true }
-  if (r.sem_j) return { texto: `sem jornada prevista: HE = HTRAB (${fmt(ht)})` }
-  if (r.parc) return { texto: `jornada prevista parcial: saída medida contra ${fmt(r.parc)}` }
-  return null
 }
 </script>

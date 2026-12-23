@@ -34,6 +34,7 @@ responder = nucleo.responder
 MAX_LOTE_CARGA = 1500
 PAGINA = 6000
 LIMITE_CHAPAS = 5000
+COLUNAS_EXPORTAR = ("chapa", "data", "p", "s", "ht", "hb", "ader", "fora", "sem_j", "parc", "ent", "alm", "sai", "fal", "tot", "desc_", "neg", "origem")
 
 
 def consulta(session, sql, parametros=()):
@@ -141,7 +142,7 @@ def analise():
     acao = c.get("acao")
 
     pedidas = None
-    if acao in ("impares", "quando", "resumo") and c.get("chapas") is not None:
+    if acao in ("impares", "quando", "resumo", "exportar") and c.get("chapas") is not None:
         lista = c["chapas"]
         if not isinstance(lista, list) or len(lista) > LIMITE_CHAPAS:
             return erro("Lista de colaboradores inválida.", 400)
@@ -149,7 +150,7 @@ def analise():
 
     def executar(session):
         escopo = _escopo(session)
-        fora = _inativos(session) if acao in ("banco", "impares", "quando", "resumo") else set()
+        fora = _inativos(session) if acao in ("banco", "impares", "quando", "resumo", "exportar") else set()
 
         if acao == "dias":
             chapa = regras.texto(c.get("chapa"), 20)
@@ -173,13 +174,19 @@ def analise():
                            if x["chapa"] not in fora and escopos.no_escopo(escopo, x["chapa"])],
             })
 
-        if acao not in ("impares", "quando", "resumo"):
+        if acao not in ("impares", "quando", "resumo", "exportar"):
             return erro("Ação inválida.", 400)
+        if acao == "exportar" and pedidas is None:
+            return erro("Informe as chapas.", 400)  # a base toda não cabe numa resposta: a tela pede em partes
         chapas = _chapas_permitidas(session, escopo, pedidas)
         if fora:
             if chapas is None:
                 chapas = [r["chapa"] for r in consulta(session, "select distinct chapa from he_batidas")]
             chapas = [x for x in chapas if x not in fora]
+
+        if acao == "exportar":
+            linhas = consulta(session, SQL.SQL_EXPORTAR, [de, ate, tol, chapas, _previsto_da_jornada(session, de, ate, chapas)])
+            return responder({"colunas": COLUNAS_EXPORTAR, "linhas": [[x[k] for k in COLUNAS_EXPORTAR] for x in linhas]})
 
         if acao == "impares":
             return responder({"linhas": consulta(session, """

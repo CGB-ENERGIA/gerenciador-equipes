@@ -148,3 +148,22 @@ def test_meta_invalida_e_recusada(consultas, corpo):
 def test_previsto_da_jornada_sem_nenhuma_batida_carregada(monkeypatch):
     monkeypatch.setattr(horas_extras, "consulta", lambda *a: [{"de": None, "ate": None}])
     assert horas_extras._previsto_da_jornada(None, None, None, None) == "[]"
+
+
+def test_exportar_batidas_respeita_o_escopo(consultas):
+    feitas, respostas = consultas
+    linha = {k: None for k in horas_extras.COLUNAS_EXPORTAR} | {"chapa": "1", "data": "2026-12-01", "p": [480, 720]}
+    respostas["h.origem from dd"] = [linha]
+    admin, corpo = cliente(ADMIN), {"acao": "exportar", "de": "2026-12-01", "ate": "2026-12-02"}
+    assert admin.post("/api/he-analise", json=corpo).status_code == 400  # sem as chapas seria a base toda
+    dados = admin.post("/api/he-analise", json={**corpo, "chapas": ["1"]}).get_json()
+    assert dict(zip(dados["colunas"], dados["linhas"][0])) == linha
+    assert cliente(SUP_BACABAL).post("/api/he-analise", json={**corpo, "chapas": ["999999"]}).status_code == 200
+    assert feitas[-1][1][3] == []  # quem está fora do escopo não entra na consulta
+
+
+def test_exportar_deixa_de_fora_os_desligados(consultas):
+    feitas, respostas = consultas
+    respostas["select distinct b.chapa from he_batidas b"] = [{"chapa": "2"}]
+    cliente(ADMIN).post("/api/he-analise", json={"acao": "exportar", "chapas": ["1", "2"]})
+    assert feitas[-1][1][3] == ["1"]

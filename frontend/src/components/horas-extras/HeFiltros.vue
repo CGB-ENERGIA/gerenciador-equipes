@@ -8,7 +8,10 @@
         <input id="q" v-model="he.texto" placeholder="nome ou chapa" size="18" />
       </label>
       <button id="copiar" class="pri" type="button" @click="copiarRanking">Copiar ranking</button>
-      <span class="note">{{ copiaMsg }}</span>
+      <button id="exportar" class="pri" type="button" :disabled="exportando" title="Excel com uma linha por colaborador e dia, no período e nos filtros escolhidos" @click="exportarBase">
+        {{ exportando ? 'Exportando…' : 'Exportar batidas' }}
+      </button>
+      <span class="note" role="status">{{ copiaMsg }}</span>
     </div>
 
     <div class="fbar">
@@ -89,7 +92,10 @@
 
 <script setup>
 import { inject, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
-import { FIL, FNOME } from '../../utils/he/analise'
+import { FIL, FNOME, LIM } from '../../utils/he/analise'
+import { apiHE } from '../../composables/useAnaliseHE'
+import { LIMITE_LINHAS, diasEntre, lotesDeChapas, montarBase, montarPlanilha } from '../../utils/he/exportar'
+import { carregarXLSX } from '../../utils/he/planilhas'
 import { NOMES_ORIGEM, N, dbr, fmt, origemPrincipal, norm } from '../../utils/he/formato'
 
 const he = inject('he')
@@ -129,6 +135,51 @@ const fecharFora = e => {
 }
 onMounted(() => document.addEventListener('click', fecharFora))
 onBeforeUnmount(() => document.removeEventListener('click', fecharFora))
+
+// ---- exportar a base de batidas para o Excel
+const exportando = ref(false)
+async function exportarBase() {
+  if (exportando.value) return
+  // período e filtros do momento do clique, mesmo que mudem durante a exportação
+  const { colabs, cad } = he
+  const de = he.d1 > he.fonte.res.de ? he.d1 : he.fonte.res.de
+  const ate = he.d2 && he.d2 < he.fonte.res.ate ? he.d2 : he.fonte.res.ate
+  const chapas = he.chapasDaBusca() || colabs.map(c => c[0])
+  if (!chapas.length || de > ate) {
+    copiaMsg.value = 'Não há batidas neste período e filtros.'
+    return
+  }
+  const dias = diasEntre(de, ate)
+  if (chapas.length * dias > LIMITE_LINHAS) {
+    copiaMsg.value = 'Período grande demais para uma planilha. Escolha menos dias ou filtre os colaboradores.'
+    return
+  }
+  exportando.value = true
+  copiaMsg.value = 'Buscando as batidas…'
+  try {
+    const fila = lotesDeChapas(chapas, dias)
+    const linhas = []
+    const buscar = async () => {
+      while (fila.length) {
+        const r = await apiHE('/api/he-analise', 'POST', { acao: 'exportar', de, ate, tol: LIM.tol, chapas: fila.shift() })
+        for (const l of r.linhas) linhas.push(Object.fromEntries(r.colunas.map((c, i) => [c, l[i]])))
+      }
+    }
+    const [X] = await Promise.all([carregarXLSX(), buscar(), buscar(), buscar()])
+    if (!linhas.length) {
+      copiaMsg.value = 'Não há batidas neste período e filtros.'
+      return
+    }
+    copiaMsg.value = `Montando a planilha com ${N(linhas.length)} linhas…`
+    await new Promise(ok => setTimeout(ok, 50)) // deixa a mensagem aparecer antes do trabalho pesado
+    X.writeFile(montarPlanilha(X, montarBase(linhas, colabs, cad)), `batidas-${de}-a-${ate}.xlsx`, { compression: true })
+    copiaMsg.value = `Exportado: ${N(linhas.length)} linhas, de ${dbr(de)} a ${dbr(ate)}.`
+  } catch (e) {
+    copiaMsg.value = 'Não foi possível exportar: ' + e.message
+  } finally {
+    exportando.value = false
+  }
+}
 
 // ---- copiar o ranking para colar no Excel
 const copiaMsg = ref('')

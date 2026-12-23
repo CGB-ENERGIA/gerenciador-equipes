@@ -182,6 +182,12 @@ select data::text as data, batidas as p, previsto as s, htrab as ht, hbase as hb
   se as s_ent, sa as s_alm, sz as s_sai, fal, tot, descartada as desc_, greatest(-tot, 0) as neg
 from dd order by data"""
 
+# exportação da base de batidas: as mesmas contas do detalhe, para várias chapas de uma vez
+SQL_EXPORTAR = SQL_DIAS[:SQL_DIAS.rindex("select data::text")] + """
+select dd.chapa, dd.data::text as data, dd.batidas as p, dd.previsto as s, dd.htrab as ht, dd.hbase as hb, dd.ader, dd.fora,
+  dd.semj as sem_j, dd.parc, dd.ent, dd.alm, dd.sai, dd.fal, dd.tot, dd.descartada as desc_, greatest(-dd.tot, 0) as neg, h.origem
+from dd join he_batidas h on h.chapa = dd.chapa and h.data = dd.data order by dd.chapa, dd.data"""
+
 SQL_QUANDO = r"""
 with 
 he_prev as (

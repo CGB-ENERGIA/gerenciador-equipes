@@ -561,6 +561,8 @@ body.body--dark .he-raiz .grid tr.grp:hover td.nm,body.body--dark .he-raiz .grid
 .he-raiz .fbtn{padding-left:16px!important}
 .he-raiz button.on,.he-raiz .seg button.on,.he-raiz .tabs button.on{background:var(--acc)!important;color:#fff!important;border-color:var(--acc)!important}
 .he-raiz #fLimpar,.he-raiz #navflt,.he-raiz .pri{border-radius:999px!important}
+.he-raiz #exportar,.he-raiz #exportar:hover:not(:disabled){background:#711424;border-color:#711424;color:#fff}
+.he-raiz #exportar:hover:not(:disabled){background:#8d2136}
 .he-raiz th,.he-raiz .grid thead th{background:color-mix(in srgb,var(--ink) 7%,var(--card))!important;color:color-mix(in srgb,var(--ink) 70%,var(--card))!important;text-transform:uppercase;letter-spacing:.04em;font-size:11.5px;font-weight:700}
 .he-raiz tbody tr:hover{background:color-mix(in srgb,var(--acc) 5%,var(--card))}
 .he-raiz .tag{border-radius:999px!important;padding:2px 10px;font-weight:700}

@@ -56,6 +56,10 @@ export const montarCad = linhas =>
         ger: nome2(V(r.ger)),
         coord: nome2(V(r.coord)),
         sup: nome2(V(r.sup)),
+        // nomes completos, para a exportação
+        gerNome: V(r.ger),
+        coordNome: V(r.coord),
+        supNome: V(r.sup),
         eq: V(r.eq),
         teq: V(r.teq),
         tf: V(r.tf),
@@ -115,6 +119,20 @@ export function chapasFiltradas(colabs, cad, texto, sel, ignorarCampo = null) {
   const fsel = ativosDe(sel).filter(([c]) => c !== ignorarCampo)
   if (!q && !fsel.length) return null
   return colabs.filter(c => casaBusca(c[1], c[0], texto) && passa(infoDe(cad, c[0]), fsel)).map(c => c[0])
+}
+
+/* ---------- situação do dia ---------- */
+// o que aconteceu no dia, em palavras (detalhe do colaborador e exportação da base); null = nada a dizer
+export function situacaoDoDia(r) {
+  const n = r.p.length
+  const ht = r.ht
+  if (r.fal < 0) return { texto: 'falta: nenhuma batida no dia', ruim: true }
+  if (r.fora) return { texto: `${n} batidas: fora do indicador`, ruim: true }
+  if (r.ader && r.desc_ > 0) return { texto: `jornada normal: ${fmt(r.desc_)} descartadas` }
+  if (r.neg > 0) return { texto: `abaixo da base: ${fmt(r.neg)} a compensar`, ruim: true }
+  if (r.sem_j) return { texto: `sem jornada prevista: HE = HTRAB (${fmt(ht)})` }
+  if (r.parc) return { texto: `jornada prevista parcial: saída medida contra ${fmt(r.parc)}` }
+  return null
 }
 
 /* ---------- agregação ---------- */
