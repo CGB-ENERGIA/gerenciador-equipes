@@ -1,7 +1,7 @@
 // Estado e carregamento da Análise de Horas Extras (tela nativa em Vue).
 // O servidor calcula tudo por pessoa uma vez por período; filtrar é só escolher as pessoas e somar aqui.
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
-import { mesDe, partesPorChapa, periodosDaMeta } from '../utils/he/metas'
+import { mesDe, partesPorChapa, periodoPadrao, periodosDaMeta } from '../utils/he/metas'
 import { FIL, LIM, aplicarSel, montarCad, montarView, opcoesDosFiltros, infoDe, chapasFiltradas } from '../utils/he/analise'
 
 export async function apiHE(url, metodo = 'GET', corpo) {
@@ -122,6 +122,15 @@ export function useAnaliseHE() {
     carregando.value = true
     aviso.value = 'Calculando a análise no servidor…'
     try {
+      // tudo de uma vez: cada ida ao servidor em sequência somava na abertura
+      const listas = Promise.all([
+        apiHE('/api/he-dados?tipo=colabs'),
+        apiHE('/api/he-dados?tipo=cadastro'),
+        carregarMetas(),
+        carregarBruto()
+      ])
+      listas.catch(() => {}) // o erro é tratado no await abaixo
+      carga(...periodoPadrao())
       const res = await apiHE('/api/he-dados?tipo=resumo')
       if (!res.linhas) {
         semBatidas.value = true
@@ -133,18 +142,16 @@ export function useAnaliseHE() {
         return
       }
       semBatidas.value = false
-      const [cb, cd] = await Promise.all([apiHE('/api/he-dados?tipo=colabs'), apiHE('/api/he-dados?tipo=cadastro')])
+      const [cb, cd] = await listas
       cad.value = montarCad(cd.cadastro)
       colabs.value = cb.colabs
       opcoes.value = opcoesDosFiltros(cb.colabs, cad.value)
       // valores marcados que não existem mais saem
       for (const [id] of FIL) sel[id] = sel[id].filter(v => opcoes.value[id].includes(v))
-      d1.value = res.de
-      d2.value = res.ate
+      ;[d1.value, d2.value] = periodoPadrao(res.ate)
       const fora = cb.fora ? ` ${cb.fora.toLocaleString('pt-BR')} sem cadastro ou desligados ficam fora da análise.` : ''
       fonte.value = { res, fora }
       bancos.value = res.dins || []
-      await Promise.all([carregarMetas(), carregarBruto()])
       aviso.value = ''
       pronta.value = true
       await atualizar()

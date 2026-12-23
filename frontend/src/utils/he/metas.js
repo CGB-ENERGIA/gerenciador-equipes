@@ -139,6 +139,18 @@ export function mesMais(mes, n) {
 // primeiro e último dia do mês da meta (16 do anterior a 15 dele)
 export const faixaDoMes = mes => (mes ? [mesMais(mes, -1) + '-16', mes + '-15'] : ['', ''])
 
+// 'AAAA-MM-DD' no fuso de quem usa a tela
+const diaLocal = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-')
+
+// período com que a análise abre: do dia 16 do mês anterior até hoje. Se a base parou antes disso,
+// a conta parte do último dia que ela tem, para a tela não abrir vazia
+export function periodoPadrao(ultimoDia, agora = new Date()) {
+  const hoje = diaLocal(agora)
+  const inicio = ate => mesMais(mesDe(ate), -1) + '-16'
+  const ate = ultimoDia && ultimoDia < inicio(hoje) ? ultimoDia : hoje
+  return [inicio(ate), ate]
+}
+
 // horas digitadas no card de metas, em minutos; null quando está em branco
 export function minutosDaMeta(linha) {
   const h = parseFloat(String(linha.horas).replace(',', '.'))

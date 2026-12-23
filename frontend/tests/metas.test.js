@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { metaDoMes, partesPorChapa, resumoDaMeta, pessoasPorCoord, periodosDaMeta, metaDosPeriodos, metaPorGrupo, pctDaMeta, metaDaSemana, situacaoDaMeta, mesMais, faixaDoMes, subtotalDaMeta } from '../src/utils/he/metas.js'
+import { metaDoMes, partesPorChapa, resumoDaMeta, pessoasPorCoord, periodosDaMeta, metaDosPeriodos, metaPorGrupo, pctDaMeta, metaDaSemana, situacaoDaMeta, mesMais, faixaDoMes, periodoPadrao, subtotalDaMeta } from '../src/utils/he/metas.js'
 
 const cad = new Map([
   ['1', { coord: 'ANA' }], ['2', { coord: 'ANA' }], ['3', { coord: 'ANA' }], ['4', { coord: 'ANA' }],
@@ -72,4 +72,16 @@ test('subtotal: meta inteira do coordenador e a parte das pessoas filtradas', ()
     { horas: '', pessoas: 5, noFiltro: 1 }
   ])
   assert.deepEqual(s, { pessoas: 7, meta: 7230, parte: 2400 + 1230, comMeta: 6, semMeta: 1 })
+})
+
+test('a análise abre do dia 16 do mês anterior até hoje', () => {
+  const em = (a, m, d) => new Date(a, m - 1, d, 22, 30)
+  assert.deepEqual(periodoPadrao('2026-12-22', em(2026, 12, 22)), ['2026-11-16', '2026-12-22'])
+  assert.deepEqual(periodoPadrao('2026-12-04', em(2026, 12, 5)), ['2026-11-16', '2026-12-05'])
+  assert.deepEqual(periodoPadrao('2027-01-01', em(2027, 1, 2)), ['2026-12-16', '2027-01-02'])
+  assert.deepEqual(periodoPadrao(undefined, em(2026, 12, 22)), ['2026-11-16', '2026-12-22'])
+})
+
+test('base parada antes do período abre no último que ela tem', () => {
+  assert.deepEqual(periodoPadrao('2026-09-20', new Date(2026, 11, 22)), ['2026-08-16', '2026-09-20'])
 })
