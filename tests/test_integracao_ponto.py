@@ -201,10 +201,10 @@ def test_por_pessoa_diz_quanto_cada_um_gerou_em_cada_dia():
     assert saida == [
         {"nome": "ANA SILVA", "funcao": "ELETRICISTA", "dias": [
             {"data": "2026-12-14", "entrada": "07:00", "saida": "19:00", "vira_a_noite": False, "completo": True,
-             "trabalhado_min": 600, "extra_min": 90}]},
+             "trabalhado_min": 600, "extra_min": 90, "intervalo_min": 120}]},
         {"nome": "BIA SOUZA", "funcao": "ELETRICISTA", "dias": [
             {"data": "2026-12-14", "entrada": "07:00", "saida": "17:40", "vira_a_noite": False, "completo": True,
-             "trabalhado_min": 520, "extra_min": 0}]},
+             "trabalhado_min": 520, "extra_min": 0, "intervalo_min": 120}]},
     ]
 
 
@@ -213,13 +213,20 @@ def test_por_pessoa_a_saida_da_madrugada_fica_no_dia_em_que_a_jornada_comecou():
     linhas = [linha("1", SEG, [H(8), H(12), H(14)]), linha("1", terca, [H(2, 9)])]
     [ana] = ip.por_pessoa([pessoa("1")], linhas, {}, {}, SEG, terca)
     assert ana["dias"] == [{"data": "2026-12-14", "entrada": "08:00", "saida": "02:09", "vira_a_noite": True, "completo": True,
-                            "trabalhado_min": 969, "extra_min": 459}]
+                            "trabalhado_min": 969, "extra_min": 459, "intervalo_min": 120}]
 
 
 def test_por_pessoa_batida_sem_par_sai_como_incompleta():
     [ana] = ip.por_pessoa([pessoa("1")], [linha("1", SEG, [H(7), H(12), H(14)])], {}, {}, SEG, SEG)
     [dia] = ana["dias"]
-    assert dia["completo"] is False and dia["saida"] is None and dia["entrada"] == "07:00"
+    assert dia["completo"] is False and dia["intervalo_min"] is None and dia["saida"] is None and dia["entrada"] == "07:00"
+
+
+def test_por_pessoa_o_intervalo_e_o_que_nao_contou_entre_a_entrada_e_a_saida():
+    """Duas batidas: sem desconto do relogio o intervalo e zero; com desconto (htrab menor), e a diferenca."""
+    for htrab, esperado in ((None, 0), (H(11, 30), 60)):
+        [ana] = ip.por_pessoa([pessoa("1")], [linha("1", SEG, [H(6, 49), H(19, 19)], htrab=htrab)], {}, {}, SEG, SEG)
+        assert ana["dias"][0]["intervalo_min"] == esperado
 
 
 def test_por_pessoa_quem_nao_bateu_aparece_sem_dias():

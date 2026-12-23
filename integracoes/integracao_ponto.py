@@ -10,7 +10,7 @@ configurada, a rota fica desligada.
 
 A ponto-equipe tem SÓ totais da equipe por dia (quantas pessoas bateram, média trabalhada
 e horas extras), sem nome. A ponto-pessoas abre o mesmo total por pessoa: nome, função,
-entrada, saída, trabalhado e hora extra de cada dia. Chapa, alertas e motivo de ausência
+entrada, saída, trabalhado, intervalo e hora extra de cada dia. Chapa, alertas e motivo de ausência
 não saem daqui.
 
 A hora extra de cada pessoa é o saldo do Ponto Diário (trabalhado menos o previsto do
@@ -104,6 +104,8 @@ def por_pessoa(pessoas, linhas, previstos, ausentes, de, ate, limites=regras.LIM
                 "completo": completo,
                 "trabalhado_min": p["trabalhado"],
                 "extra_min": _extra(p, limites),
+                # o que ficou entre a entrada e a saída sem contar como trabalho: zero é jornada sem almoço descontado
+                "intervalo_min": max(batidas[-1] - batidas[0] - p["trabalhado"], 0) if completo else None,
             })
     return [
         {"nome": p["nome"], "funcao": p["funcao"], "dias": dias[escopos.chp(p["chapa"])]}
