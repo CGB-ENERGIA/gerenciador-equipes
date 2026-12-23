@@ -1,6 +1,7 @@
 {
   "buildCommand": "cd frontend && npm ci && npm run build",
   "outputDirectory": "frontend/dist/spa",
+  "regions": ["gru1"],
   "build": {
     "env": {
       "UV_LINK_MODE": "copy"
