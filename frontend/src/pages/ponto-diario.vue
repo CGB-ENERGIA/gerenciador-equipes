@@ -222,31 +222,43 @@
                 <q-icon name="expand_more" size="24px" class="secao__seta" aria-hidden="true" />
                 Ranking dos motivos de alerta
               </button>
-              <div class="text-caption">{{ dataBR(dados.dia) }} · {{ totalComAlerta }} pessoa(s) com alerta</div>
+              <template v-if="!fechadas.ranking">
+                <q-input
+                  :model-value="rank.inicio"
+                  dense
+                  outlined
+                  type="date"
+                  stack-label
+                  label="A partir de"
+                  style="width: 160px"
+                  :min="dados.de || undefined"
+                  :max="dados.dia || undefined"
+                  @update:model-value="v => v && mudarInicio(v)"
+                />
+                <div class="text-caption">até {{ dataBR(dados.dia) }}</div>
+              </template>
             </div>
             <q-slide-transition>
-              <div v-show="!fechadas.ranking" id="secao-ranking">
-                <q-card class="cartao-painel q-pa-md">
-                  <div v-if="!ranking.length" class="text-caption">Nenhum alerta neste dia com estes filtros.</div>
-                  <template v-else>
-                    <div class="text-caption q-mb-sm">
-                      Pessoas em cada motivo e quanto isso representa de quem teve alerta. Uma pessoa pode ter mais de um motivo. Clique para ver quem são.
-                    </div>
-                    <ol class="ranking">
-                      <li v-for="(m, i) in ranking" :key="m.codigo">
-                        <button type="button" class="ranking__linha" :class="{ ativo: codigo === m.codigo }" :aria-pressed="codigo === m.codigo" @click="verMotivo(m.codigo)">
-                          <span class="ranking__posicao">{{ i + 1 }}º</span>
-                          <span class="ranking__motivo">
-                            {{ dados.artigos?.[m.codigo] || m.codigo }}
-                            <span v-if="GRAVES.has(m.codigo)" class="selo grave">Grave</span>
-                          </span>
-                          <span class="ranking__trilho" aria-hidden="true"><span class="ranking__barra" :style="{ width: m.largura + '%' }" /></span>
-                          <span class="ranking__valor"><b>{{ m.n }}</b> <small>{{ m.parte || '&lt;1' }}%</small></span>
-                        </button>
-                      </li>
-                    </ol>
-                  </template>
+              <div v-show="!fechadas.ranking" id="secao-ranking" :class="{ 'secao--atualizando': carregandoRank && rankFiltrado.length }" :aria-busy="carregandoRank">
+                <div v-if="erroRank" class="text-negative" role="alert">{{ erroRank }} <q-btn flat dense no-caps label="Tentar de novo" @click="carregarRanking" /></div>
+                <q-card v-else-if="!rankFiltrado.length" class="cartao-painel q-pa-md">
+                  <div v-if="carregandoRank" class="row items-center q-gutter-sm" role="status"><q-spinner color="primary" size="20px" /><span>Somando o período…</span></div>
+                  <div v-else class="text-caption">Nenhum alerta neste período com estes filtros.</div>
                 </q-card>
+                <PainelRanking
+                  v-else
+                  :pessoas="rankFiltrado"
+                  :inicio="rank.inicio"
+                  :fim="rank.fim"
+                  :artigos="dados.artigos"
+                  :graves="GRAVES"
+                  :grupos="OFENSORES"
+                  :filtros="filtros"
+                  :codigos-do-dia="codigosDoDia.map(c => c.codigo)"
+                  @ofensor="clicarOfensor"
+                  @espelho="verMotivo"
+                  @dia="abrirDiaDoGrafico"
+                />
               </div>
             </q-slide-transition>
           </section>
@@ -488,10 +500,10 @@
 <script setup>
 import { semAcento } from '../utils/texto'
 import { abrirCalendario } from '../utils/ponto/calendario'
-import { rankingDeAlertas } from '../utils/ponto/ranking'
 import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CabecalhoApp from '../components/CabecalhoApp.vue'
+import PainelRanking from '../components/ponto/PainelRanking.vue'
 import FiltroMultiplo from '../components/folgas/FiltroMultiplo.vue'
 import { PODE_VER_JORNADA, useSessao } from '../composables/useSessao'
 
@@ -506,10 +518,16 @@ const FILTROS = [
   { campo: 'base', rotulo: 'Base' },
   { campo: 'setor', rotulo: 'Setor' },
   { campo: 'gerente', rotulo: 'Gerente' },
-  { campo: 'coordenador', rotulo: 'Coordenador' },
+  { campo: 'coordenador', rotulo: 'Coordenador / responsável' },
   { campo: 'supervisor', rotulo: 'Supervisor' },
   { campo: 'funcao', rotulo: 'Função' },
+  { campo: 'tipo_equipe', rotulo: 'Tipo de equipe' },
   { campo: 'equipe', rotulo: 'Equipe' }
+]
+// por quem o ranking mostra os principais ofensores de cada motivo
+const OFENSORES = [
+  ...['base', 'coordenador', 'supervisor', 'funcao', 'tipo_equipe'].map(c => FILTROS.find(f => f.campo === c)),
+  { campo: 'chapa', rotulo: 'Colaborador' }
 ]
 
 const dataBR = iso => (iso ? iso.split('-').reverse().join('/') : '—')
@@ -614,11 +632,14 @@ const inicio = ref('') // vazio: o servidor escolhe o dia 16 do período atual
 // O botão de atualizar esvazia os dois.
 const diasGuardados = new Map()
 const calendariosGuardados = new Map()
+const rankingsGuardados = new Map()
 function atualizar() {
   diasGuardados.clear()
   calendariosGuardados.clear()
+  rankingsGuardados.clear()
   dados.value = { ...dados.value, calendario: null }
   carregarDia(dados.value.dia)
+  if (rankingVisivel.value) carregarRanking()
   if (painel.value === 'calendario') carregarCalendario()
 }
 async function pedir(so, extras) {
@@ -698,9 +719,11 @@ watch(qtdDias, carregarCalendario)
 watch([painel, aberta], () => {
   if (!dados.value.calendario && (painel.value === 'calendario' || aberta.value)) carregarCalendario()
 })
+// a data "A partir de" é uma só: vale para o calendário e para o ranking
 function mudarInicio(v) {
   inicio.value = v
-  carregarCalendario()
+  if (painel.value === 'calendario') carregarCalendario()
+  else dados.value = { ...dados.value, calendario: null } // o do período antigo; o novo é pedido quando a aba abrir
 }
 
 function mover(passo) {
@@ -715,18 +738,19 @@ const opcoes = computed(() =>
   Object.fromEntries(
     FILTROS.map(f => [
       f.campo,
-      [...new Set([...dados.value.pessoas, ...(dados.value.calendario || [])].map(p => p[f.campo]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
+      [...new Set([...dados.value.pessoas, ...(dados.value.calendario || []), ...rank.value.pessoas].map(p => p[f.campo]).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'pt-BR'))
     ])
   )
 )
-const filtradas = computed(() => {
+const filtradas = computed(() => comFiltros(dados.value.pessoas))
+function comFiltros(pessoas) {
   const termo = semAcento(busca.value)
-  return dados.value.pessoas.filter(
+  return pessoas.filter(
     p =>
       FILTROS.every(f => !filtros[f.campo].length || filtros[f.campo].includes(p[f.campo])) &&
       (!termo || semAcento(`${p.chapa} ${p.nome}`).includes(termo))
   )
-})
+}
 const linhas = computed(() =>
   filtradas.value
     .filter(p => !codigo.value || p.alertas.some(a => (codigo.value === 'graves' ? a.nivel === 'grave' : a.codigo === codigo.value)))
@@ -743,8 +767,46 @@ const codigosDoDia = computed(() => {
     .sort((a, b) => Number(GRAVES.has(b.codigo)) - Number(GRAVES.has(a.codigo)) || b.n - a.n)
 })
 
-// O ranking segue a quantidade de pessoas; a gravidade aparece no selo. Usa os mesmos filtros da lista.
-const ranking = computed(() => rankingDeAlertas(codigosDoDia.value, totalComAlerta.value))
+// O ranking soma o período, da data "A partir de" até o dia da tela, com os mesmos filtros da lista.
+const rank = shallowRef({ inicio: '', fim: '', pessoas: [] })
+const carregandoRank = ref(false)
+const erroRank = ref('')
+let vezRank = 0
+async function carregarRanking() {
+  const dia = dados.value.dia
+  const chave = `${inicio.value}|${dia}`
+  const vez = ++vezRank
+  erroRank.value = ''
+  carregandoRank.value = !rankingsGuardados.has(chave)
+  try {
+    if (!rankingsGuardados.has(chave)) {
+      rankingsGuardados.set(chave, await pedir('ranking', { dia, ...(inicio.value ? { inicio: inicio.value } : {}) }))
+    }
+    if (vez === vezRank) rank.value = rankingsGuardados.get(chave)
+  } catch (e) {
+    if (vez === vezRank) erroRank.value = e.message
+  } finally {
+    if (vez === vezRank) carregandoRank.value = false
+  }
+}
+const rankFiltrado = computed(() => comFiltros(rank.value.pessoas))
+// grupo: filtra a tela inteira por ele (clicar de novo tira o filtro). Pessoa: abre a caixa dela.
+function clicarOfensor(campo, o) {
+  if (campo === 'chapa') {
+    const quem = p => p.chapa === o.chave
+    const pessoa = dados.value.pessoas.find(quem) || dados.value.pessoas_sem_dia?.find(quem)
+    if (pessoa) aberta.value = pessoa
+    else busca.value = o.chave // sem ponto nos últimos dias: a caixa não tem o que mostrar
+    return
+  }
+  filtros[campo] = filtros[campo].includes(o.chave) ? filtros[campo].filter(x => x !== o.chave) : [o.chave]
+}
+// clicar numa coluna da evolução abre aquele dia, no topo da tela
+function abrirDiaDoGrafico(dia) {
+  if (dia === dados.value.dia) return
+  carregarDia(dia)
+  window.scrollTo({ top: 0, behavior: 'smooth' })
+}
 function verMotivo(c) {
   codigo.value = codigo.value === c ? '' : c
   soAlerta.value = false
@@ -765,6 +827,9 @@ function alternarSecao(nome) {
     localStorage.setItem(CHAVE_SECOES, JSON.stringify(Object.keys(fechadas).filter(n => fechadas[n])))
   } catch { /* só não fica guardado */ }
 }
+// o ranking só é pedido com a seção aberta, depois que o dia chegou
+const rankingVisivel = computed(() => painel.value === 'dia' && dados.value.diaPronto && Boolean(dados.value.dia) && !fechadas.ranking)
+watch([rankingVisivel, () => dados.value.dia, inicio], () => rankingVisivel.value && carregarRanking())
 
 const comCenario = computed(() => dados.value.pessoas.filter(p => p.cenario).length)
 const conferem = computed(() => dados.value.pessoas.filter(p => p.cenario?.confere).length)
@@ -829,14 +894,7 @@ const classeCelula = d => [
 ]
 
 const diasCal = computed(() => (dados.value.calendario?.[0]?.dias || []).map(d => d.data))
-const calDosFiltros = computed(() => {
-  const termo = semAcento(busca.value)
-  return (dados.value.calendario || []).filter(
-    p =>
-      FILTROS.every(f => !filtros[f.campo].length || filtros[f.campo].includes(p[f.campo])) &&
-      (!termo || semAcento(`${p.chapa} ${p.nome}`).includes(termo))
-  )
-})
+const calDosFiltros = computed(() => comFiltros(dados.value.calendario || []))
 const calFiltrado = computed(() =>
   calDosFiltros.value
     .filter(e => !soAlertaCal.value || e.dias.some(d => d.alertas.length))
@@ -988,8 +1046,7 @@ function limparFiltros() {
 .secao__titulo:hover {
   background: rgba(128, 128, 128, 0.14);
 }
-.secao__titulo:focus-visible,
-.ranking__linha:focus-visible {
+.secao__titulo:focus-visible {
   outline: 3px solid #1e6fd9;
 }
 .secao__seta {
@@ -998,68 +1055,8 @@ function limparFiltros() {
 .secao__titulo[aria-expanded='false'] .secao__seta {
   transform: rotate(-90deg);
 }
-.ranking {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-.ranking__linha {
-  display: grid;
-  grid-template-columns: 36px minmax(0, 380px) minmax(80px, 1fr) 96px;
-  align-items: center;
-  gap: 12px;
-  width: 100%;
-  min-height: 40px;
-  padding: 6px 10px;
-  border: 0;
-  border-radius: 10px;
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  font-size: 14px;
-  text-align: left;
-  cursor: pointer;
-}
-.ranking__linha:hover {
-  background: rgba(113, 20, 36, 0.06);
-}
-.ranking__linha.ativo {
-  background: rgba(113, 20, 36, 0.12);
-}
-.body--dark .ranking__linha:hover {
-  background: rgba(255, 255, 255, 0.06);
-}
-.body--dark .ranking__linha.ativo {
-  background: rgba(255, 255, 255, 0.12);
-}
-.ranking__posicao {
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  opacity: 0.72;
-}
-.ranking__trilho {
-  height: 12px;
-}
-.ranking__barra {
-  display: block;
-  height: 100%;
-  min-width: 3px;
-  border-radius: 0 4px 4px 0;
-  background: #a8475a;
-  transition: width 400ms cubic-bezier(0.22, 1, 0.36, 1);
-}
-.body--dark .ranking__barra {
-  background: #d0798a;
-}
-.ranking__valor {
-  text-align: right;
-  font-variant-numeric: tabular-nums;
-}
-.ranking__valor small {
-  display: inline-block;
-  min-width: 38px;
-  font-size: 12.5px;
-  opacity: 0.72;
+.secao--atualizando {
+  opacity: 0.55;
 }
 .historico-rolavel {
   overflow-x: auto;
@@ -1619,7 +1616,6 @@ function limparFiltros() {
   .indicador,
   .indicador__seta,
   .secao__seta,
-  .ranking__barra,
   .linha-tempo__trabalho,
   .tabela-ponto :deep(tbody tr) {
     transition: none;
@@ -1648,13 +1644,6 @@ function limparFiltros() {
   }
   .q-chip :deep(.q-chip__content) {
     white-space: normal;
-  }
-  .ranking__linha {
-    grid-template-columns: 28px minmax(0, 1fr) auto;
-  }
-  .ranking__trilho {
-    grid-column: 2 / -1;
-    grid-row: 2;
   }
   .grade-escala .grade__pessoa {
     width: 150px;

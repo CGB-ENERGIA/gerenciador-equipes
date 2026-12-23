@@ -1,5 +1,6 @@
 """Ponto Diário: regras da CLT sobre as batidas e a montagem da resposta."""
 
+from collections import Counter
 from datetime import date, timedelta
 
 import pytest
@@ -301,3 +302,31 @@ def test_a_tela_abre_no_ultimo_dia_completo():
     assert ponto_diario.dia_de_abertura(dias[:2] + [c(2, 3, 0)]) == INICIO + timedelta(days=1)  # só começou
     assert ponto_diario.dia_de_abertura([c(0, 5, 5)]) == INICIO
     assert ponto_diario.dia_de_abertura([]) is None
+
+
+def test_ranking_soma_os_mesmos_alertas_de_cada_dia():
+    pessoas = [{"chapa": c, "nome": c, "funcao": "", "base": "BACABAL", "setor": "", "coordenador": "", "supervisor": "", "equipe": "", "tipo_equipe": "PODA"} for c in ("10", "20")]
+    linha = lambda c, n, p: {"chapa": c, "data": INICIO + timedelta(days=n), "batidas": p, "previsto": [H(7), H(11), H(12), H(16)], "hbase": 480, "htrab": None}  # noqa: E731
+    linhas = [linha("10", n, p) for n, p in enumerate([[H(7), H(20)], [H(9), H(11), H(12), H(16)], [], [H(7)]])] + [linha("20", 0, [])]
+    ate = INICIO + timedelta(days=3)
+    ferias = {"20": [(INICIO, INICIO)]}
+    dias = Counter()
+    for n in range(4):
+        d = INICIO + timedelta(days=n)
+        dias += ponto_diario.montar(pessoas, linhas, d, ausentes={"20": "FER"} if n == 0 else {})[1]
+    [x] = ponto_diario.contar_alertas(pessoas, linhas, INICIO, ate, ausencias=ferias)
+    assert x["chapa"] == "10" and x["tipo_equipe"] == "PODA" and {c: len(d) for c, d in x["alertas"].items()} == dict(dias) and dias["sem_batida"] == 1
+    # fora do período não entra
+    [y] = ponto_diario.contar_alertas(pessoas, linhas, ate, ate)
+    assert y["alertas"] and all(d == [0] for d in y["alertas"].values())
+    assert x["alertas"]["sem_batida"] == [2]
+
+
+def test_periodo_do_ranking():
+    p = ponto_diario.periodo_do_ranking
+    dia, primeiro = date(2026, 12, 21), date(2026, 9, 1)
+    assert p(None, dia, primeiro) == date(2026, 12, 16)
+    assert p(date(2026, 11, 16), dia, primeiro) == date(2026, 11, 16)
+    assert p(date(2026, 12, 25), dia, primeiro) == date(2026, 12, 16)  # começa depois do dia: vale o período do dia
+    assert p(date(2026, 1, 1), dia, primeiro) == dia - timedelta(days=ponto_diario.RANKING_MAX - 1)
+    assert p(None, date(2026, 9, 5), primeiro) == primeiro

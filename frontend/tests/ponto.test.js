@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { abrirCalendario } from '../src/utils/ponto/calendario.js'
-import { rankingDeAlertas } from '../src/utils/ponto/ranking.js'
+import { escalaRedonda, evolucaoDosAlertas, principaisOfensores, rankingDeAlertas } from '../src/utils/ponto/ranking.js'
 
 test('calendário enxuto volta ao formato da tela', () => {
   const enxuto = {
@@ -18,8 +18,43 @@ test('calendário enxuto volta ao formato da tela', () => {
   ])
 })
 
-test('ranking dos motivos: mais pessoas primeiro, com a parte de quem teve alerta', () => {
-  const r = rankingDeAlertas([{ codigo: 'interjornada', n: 5 }, { codigo: 'desvio', n: 20 }, { codigo: 'batida_impar', n: 5 }], 25)
-  assert.deepEqual(r.map(m => [m.codigo, m.parte, m.largura]), [['desvio', 80, 100], ['batida_impar', 20, 25], ['interjornada', 20, 25]])
-  assert.deepEqual(rankingDeAlertas([], 0), [])
+const COM_ALERTA = [
+  { chapa: '1', nome: 'ANA', base: 'BACABAL', supervisor: 'RUI', alertas: { desvio: [0, 1, 2, 3], interjornada: [1] } },
+  { chapa: '2', nome: 'BIA', base: 'PEDREIRAS', supervisor: '', alertas: { desvio: [0, 1, 2] } },
+  { chapa: '3', nome: 'CAIO', base: 'PEDREIRAS', supervisor: 'RUI', alertas: { desvio: [1, 2, 3] } }
+]
+
+test('ranking dos motivos: soma as ocorrências do período', () => {
+  assert.deepEqual(rankingDeAlertas(COM_ALERTA).map(m => [m.codigo, m.n, m.pessoas, m.parte, m.largura]), [['desvio', 10, 3, 91, 100], ['interjornada', 1, 1, 9, 10]])
+  assert.deepEqual(rankingDeAlertas([]), [])
+})
+
+test('principais ofensores de um motivo, por grupo ou por pessoa', () => {
+  const por = campo => principaisOfensores(COM_ALERTA, 'desvio', campo).map(o => [o.chave, o.nome, o.n, o.pessoas, o.parte])
+  assert.deepEqual(por('base'), [['PEDREIRAS', 'PEDREIRAS', 6, 2, 60], ['BACABAL', 'BACABAL', 4, 1, 40]])
+  assert.deepEqual(por('supervisor'), [['RUI', 'RUI', 7, 2, 70], ['', 'Sem informação', 3, 1, 30]])
+  assert.deepEqual(por('chapa').map(x => x[1]), ['ANA', 'BIA', 'CAIO'])
+  assert.deepEqual(principaisOfensores(COM_ALERTA, 'interjornada', 'base').map(o => o.nome), ['BACABAL'])
+  assert.deepEqual(principaisOfensores(COM_ALERTA, '', 'base').map(o => [o.nome, o.n]), [['PEDREIRAS', 6], ['BACABAL', 5]])
+})
+
+test('evolução por dia separa as graves e segue o motivo escolhido', () => {
+  const periodo = { dias: 4, graves: new Set(['interjornada']) }
+  const e = evolucaoDosAlertas(COM_ALERTA, '', periodo)
+  assert.deepEqual([e.n, e.graves, e.pessoas], [11, 1, 3])
+  assert.deepEqual(e.dias.map(d => [d.graves, d.outros]), [[0, 2], [1, 3], [0, 3], [0, 2]])
+  assert.deepEqual(evolucaoDosAlertas(COM_ALERTA, 'interjornada', periodo).dias.map(d => d.n), [0, 1, 0, 0])
+  const [pedreiras, bacabal] = principaisOfensores(COM_ALERTA, '', 'base', periodo)
+  assert.deepEqual([pedreiras.serie, pedreiras.graves], [[1, 2, 2, 1], 0])
+  assert.deepEqual([bacabal.graves, bacabal.motivos], [1, { desvio: 4, interjornada: 1 }])
+  assert.deepEqual(rankingDeAlertas(COM_ALERTA, periodo)[1].serie, [0, 1, 0, 0])
+})
+
+test('eixo da evolução em números redondos', () => {
+  assert.deepEqual(escalaRedonda(1180), [500, 1000, 1500])
+  assert.deepEqual(escalaRedonda(1), [1])
+  for (const n of [2, 7, 24, 133, 999, 21341]) {
+    const l = escalaRedonda(n)
+    assert.ok(l.at(-1) >= n && l.length <= 4 && l.every(Number.isInteger), `${n}: ${l}`)
+  }
 })

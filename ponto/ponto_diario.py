@@ -31,6 +31,7 @@ responder = nucleo.responder
 JANELA = 8  # dias para trás: a sequência, o descanso entre jornadas e a rotina da pessoa
 HORIZONTE = 31  # dias do calendário: um período, do dia 16 ao dia 15
 HORIZONTE_MAX = 45
+RANKING_MAX = 92  # dias que o ranking dos motivos soma de uma vez
 
 
 def _data(valor):
@@ -137,6 +138,7 @@ def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previsto
             "base": pessoa["base"], "setor": pessoa["setor"], "gerente": pessoa.get("gerente", ""),
             "coordenador": pessoa["coordenador"],
             "supervisor": pessoa["supervisor"], "equipe": pessoa["equipe"],
+            "tipo_equipe": pessoa.get("tipo_equipe", ""),
             "batidas": d["p"], "previsto": d["s"], "base_do_dia": d["hb"],
             "trabalhado": ht if d["p"] else None,
             "saldo": ht - d["hb"] if d["p"] and d["hb"] is not None else None,
@@ -230,10 +232,46 @@ def montar_calendario(pessoas, previstos, linhas, inicio, quantos, limites=regra
                 "alertas": [{"codigo": a["codigo"], "nivel": a["nivel"], "detalhe": a["detalhe"]} for a in alertas],
             })
         saida.append({
-            **{k: pessoa.get(k, "") for k in ("chapa", "nome", "funcao", "base", "setor", "gerente", "coordenador", "supervisor", "equipe")},
+            **{k: pessoa.get(k, "") for k in ("chapa", "nome", "funcao", "base", "setor", "gerente", "coordenador", "supervisor", "equipe", "tipo_equipe")},
             "dias": dias,
         })
     saida.sort(key=lambda x: (x["base"] or "", x["equipe"] or "", x["nome"]))
+    return saida
+
+
+def periodo_do_ranking(inicio, dia, primeiro):
+    """De quando o ranking soma, até 'dia': a data "A partir de" da tela. Sem ela, ou quando ela
+    vem depois do dia, é o dia 16 do período em que o dia está."""
+    de = inicio if inicio and inicio <= dia else inicio_do_ciclo(dia)
+    return max(de, primeiro, dia - timedelta(days=RANKING_MAX - 1))
+
+
+def contar_alertas(pessoas, linhas, de, ate, previstos=None, ausencias=None, limites=regras.LIMITES):
+    """Quem teve alerta de 'de' a 'ate' e em que dias teve cada um: [{chapa, nome..., alertas: {código: [dias]}}],
+    com cada dia contado a partir de 'de' (0 é o próprio 'de').
+    São os mesmos alertas que montar() dá em cada um desses dias.
+    'ausencias' é {chapa normalizada: [(início, fim)]} de férias e afastamentos."""
+    previstos, ausencias = previstos or {}, ausencias or {}
+    por_chapa = {}
+    for r in linhas:
+        chave = escopos.chp(r["chapa"])
+        por_chapa.setdefault(chave, []).append(_dia_do_ponto(r, _da_escala(previstos.get(chave, {}), r["data"])))
+    saida = []
+    for pessoa in pessoas:
+        chave = escopos.chp(pessoa["chapa"])
+        dias = {}
+        for data, alertas in regras.analisar(por_chapa.get(chave, []), limites).items():
+            if not de <= data <= ate:
+                continue
+            ausente = any(i <= data <= f for i, f in ausencias.get(chave, ()))
+            for a in alertas:
+                if not (ausente and a["codigo"] in SO_DE_QUEM_ESTA_ATIVO):
+                    dias.setdefault(a["codigo"], []).append((data - de).days)
+        if dias:
+            saida.append({
+                **{k: pessoa.get(k, "") for k in ("chapa", "nome", "funcao", "base", "setor", "gerente", "coordenador", "supervisor", "equipe", "tipo_equipe")},
+                "alertas": dias,
+            })
     return saida
 
 
@@ -323,7 +361,7 @@ def dados():
         if not periodo["de"] <= dia <= periodo["ate"]:
             return erro("Não há batidas carregadas neste dia.", 400)
 
-        # "so" deixa a tela pedir só o que falta: o dia ou o calendário (sem ele, vêm os dois)
+        # "so" deixa a tela pedir só o que falta: o dia, o calendário ou o ranking (sem ele, vêm o dia e o calendário)
         so = request.args.get("so")
         com_dia, com_calendario = so != "calendario", so != "dia"
         corpo = {
@@ -332,6 +370,17 @@ def dados():
         }
         # a chapa do ponto pode vir sem os zeros à esquerda: pede as duas formas
         chapas = sorted({c for p in pessoas for c in (p["chapa"], escopos.chp(p["chapa"]))})
+        if so == "ranking":
+            de = periodo_do_ranking(_data(request.args.get("inicio")), dia, periodo["de"])
+            antes, depois = de - timedelta(days=JANELA), dia + timedelta(days=1)
+            ausencias = {}
+            for a in ler_colecao(session, "ausencia").values():
+                ausencias.setdefault(escopos.chp(a["chapa"]), []).append((_dia(a["inicio"]), _dia(a["fim"])))
+            return responder({
+                "inicio": de.isoformat(), "fim": dia.isoformat(), "artigos": regras.ARTIGOS,
+                "pessoas": contar_alertas(pessoas, _ler(session, antes, depois, chapas), de, dia,
+                                          carregar_escala(session, pessoas, antes, depois), ausencias),
+            })
         primeiro = min(([dia] if com_dia else []) + ([inicio] if com_calendario else []))
         ultimo = max(([dia + timedelta(days=1)] if com_dia else []) + ([fim] if com_calendario else []))
         previstos = carregar_escala(session, pessoas, primeiro - timedelta(days=JANELA), ultimo)
@@ -373,6 +422,11 @@ def _simulado(pessoas):
     dia = _data(request.args.get("dia")) or ate
     if not de <= dia <= ate:
         return erro("Não há batidas simuladas neste dia.", 400)
+    if request.args.get("so") == "ranking":
+        inicio = periodo_do_ranking(_data(request.args.get("inicio")), dia, de)
+        fora = {chave: [(dia, dia)] for chave in ausentes}
+        return responder({"inicio": inicio.isoformat(), "fim": dia.isoformat(), "artigos": regras.ARTIGOS,
+                          "pessoas": contar_alertas(pessoas, linhas, inicio, dia, previstos, fora)})
     inicio, quantos, _ = _periodo_pedido()
     saida, resumo = montar(pessoas, linhas, dia, ausentes=ausentes, previstos=previstos)
     calendario = montar_calendario(pessoas, previstos, linhas, inicio, quantos, ate=ate)
