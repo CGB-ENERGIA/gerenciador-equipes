@@ -11,7 +11,7 @@
     <div ref="mapa" class="tmap" :class="{ temsel: tem }">
       <div
         v-for="b in tiles"
-        :key="b.demais ? 'demais' : b.k"
+        :key="chave(b)"
         class="tm"
         :class="{ dm: b.demais, sel: !b.demais && marcado(b.k) }"
         :title="`${b.nome}: ${fmt(b.v)} · ${pc(b.v, soma)}`"
@@ -28,7 +28,7 @@
     <div v-if="semNome.length" class="tmleg">
       <button
         v-for="b in semNome"
-        :key="b.demais ? 'demais' : b.k"
+        :key="chave(b)"
         type="button"
         :style="{ '--c': b.cor }"
         @click="clicar(b)"
@@ -61,8 +61,25 @@ const pos = computed(() => base.value.pos)
 const soma = computed(() => base.value.soma)
 const junta = computed(() => base.value.junta)
 const tem = computed(() => pos.value.some(i => marcado(i.k)))
-const tiles = computed(() => (soma.value ? layoutDoMapa(base.value.blocos, medida.value.W, medida.value.H) : []))
+const chave = b => (b.demais ? 'demais' : b.k)
+// Quem não coube no mapa vai para a legenda e fica nela. A legenda tira altura do mapa: se o nome
+// pudesse voltar ao bloco, a legenda sumiria, o mapa cresceria e os dois trocariam sem parar.
+const naLegenda = ref(new Set())
+const tiles = computed(() =>
+  (soma.value ? layoutDoMapa(base.value.blocos, medida.value.W, medida.value.H) : [])
+    .map(b => (naLegenda.value.has(chave(b)) ? { ...b, cabeNome: false } : b))
+)
 const semNome = computed(() => tiles.value.filter(b => !b.cabeNome))
+watch(semNome, l => {
+  if (l.some(b => !naLegenda.value.has(chave(b)))) naLegenda.value = new Set([...naLegenda.value, ...l.map(chave)])
+}, { immediate: true })
+// outros blocos ou outra largura: tudo é medido de novo (até 20px é só a barra de rolagem da página)
+let larguraMedida = 0
+watch([() => base.value.blocos.map(b => `${chave(b)}:${b.v}`).join('|'), () => medida.value.W], ([blocos, W], [antes]) => {
+  if (blocos === antes && Math.abs(W - larguraMedida) <= 20) return
+  larguraMedida = W
+  naLegenda.value = new Set()
+})
 
 function clicar(b) {
   if (b.demais) {
