@@ -18,6 +18,13 @@ HTRAB = """h.htrab - case when h.origem = 'bruto' and jsonb_array_length(h.batid
                     case when e.c is not null then e.s2 else (h.previsto->>2)::int end as s2,
                     case when e.c is not null then e.s3 else (h.previsto->>3)::int end as s3) x) y), 0) else 0 end"""
 
+# Extra do almoço: o tempo previsto de almoço que a pessoa trabalhou (voltou antes, ou saiu depois).
+# Com o previsto da Escala é refeita contra ele, pela mesma conta da planilha de batidas; só com as
+# quatro batidas. O almoço maior que o previsto é abatido adiante, em "sa".
+XALM = """case when e.c is null then h.x_alm
+      when jsonb_array_length(h.batidas) = 4 and e.s1 > 0 and e.s2 > 0
+      then greatest((e.s2 - e.s1 + 1440) % 1440 - ((h.batidas->>2)::int - (h.batidas->>1)::int + 1440) % 1440, 0) else 0 end"""
+
 SQL_RESUMO = r"""
 with 
 he_prev as (
@@ -26,9 +33,9 @@ he_prev as (
     case when e.c is not null then jsonb_build_array(e.s0, e.s1, e.s2, e.s3) else h.previsto end as previsto,
     {htrab} as htrab,
     case when e.c is not null then e.hb else h.hbase end as hbase,
-    -- com o previsto da Escala, as extras de entrada e saída são refeitas contra ele (as da planilha são contra o previsto dela)
+    -- com o previsto da Escala, as extras são refeitas contra ele (as da planilha são contra o previsto dela)
     case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent end as x_ent,
-    case when e.c is not null then 0 else h.x_alm end as x_alm,
+    {xalm} as x_alm,
     case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai end as x_sai,
     case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent2 end as x_ent2,
     case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai2 end as x_sai2
@@ -62,7 +69,7 @@ b as (
   select c2.*,
     case when semj or semprev then 0 when parcial then s0 - p0 when completa then e0 - greatest(p0 - s0, 0) else e0 end as se,
     case when semj or parcial or semprev then 0
-         when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1) - (s2 - s1), 0) else 0 end
+         when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1 + 1440) % 1440 - (s2 - s1 + 1440) % 1440, 0) else 0 end
          else a0 end as sa,
     case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when parcial then pl + case when pl < p0 then 1440 else 0 end - ultima when completa then z0 - greatest(s3 + case when s3 < s0 then 1440 else 0 end - pl - case when pl < p0 then 1440 else 0 end, 0) else z0 end as sz
   from c2
@@ -116,7 +123,7 @@ col as (
 )
 select (select coalesce(json_agg(col), '[]'::json) from col) as colabs,
        (select coalesce(json_agg(json_build_array(chapa, w, ent, alm, sai, tot, pos)), '[]'::json) from wk) as sem,
-       (select coalesce(json_agg(json_build_array(chapa, w, ent, alm, sai, tot, pos)), '[]'::json) from dw) as dow""".replace("{htrab}", HTRAB)
+       (select coalesce(json_agg(json_build_array(chapa, w, ent, alm, sai, tot, pos)), '[]'::json) from dw) as dow""".replace("{htrab}", HTRAB).replace("{xalm}", XALM)
 
 SQL_DIAS = r"""
 with 
@@ -126,9 +133,9 @@ he_prev as (
     case when e.c is not null then jsonb_build_array(e.s0, e.s1, e.s2, e.s3) else h.previsto end as previsto,
     {htrab} as htrab,
     case when e.c is not null then e.hb else h.hbase end as hbase,
-    -- com o previsto da Escala, as extras de entrada e saída são refeitas contra ele (as da planilha são contra o previsto dela)
+    -- com o previsto da Escala, as extras são refeitas contra ele (as da planilha são contra o previsto dela)
     case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent end as x_ent,
-    case when e.c is not null then 0 else h.x_alm end as x_alm,
+    {xalm} as x_alm,
     case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai end as x_sai,
     case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent2 end as x_ent2,
     case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai2 end as x_sai2
@@ -162,7 +169,7 @@ b as (
   select c2.*,
     case when semj or semprev then 0 when parcial then s0 - p0 when completa then e0 - greatest(p0 - s0, 0) else e0 end as se,
     case when semj or parcial or semprev then 0
-         when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1) - (s2 - s1), 0) else 0 end
+         when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1 + 1440) % 1440 - (s2 - s1 + 1440) % 1440, 0) else 0 end
          else a0 end as sa,
     case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when parcial then pl + case when pl < p0 then 1440 else 0 end - ultima when completa then z0 - greatest(s3 + case when s3 < s0 then 1440 else 0 end - pl - case when pl < p0 then 1440 else 0 end, 0) else z0 end as sz
   from c2
@@ -197,7 +204,7 @@ b as (
 )
 select data::text as data, batidas as p, previsto as s, htrab as ht, hbase as hb, net, ader, fora, semj as sem_j, parc,
   se as s_ent, sa as s_alm, sz as s_sai, fal, tot, descartada as desc_, greatest(-tot, 0) as neg
-from dd order by data""".replace("{htrab}", HTRAB)
+from dd order by data""".replace("{htrab}", HTRAB).replace("{xalm}", XALM)
 
 # exportação da base de batidas: as mesmas contas do detalhe, para várias chapas de uma vez
 SQL_EXPORTAR = SQL_DIAS[:SQL_DIAS.rindex("select data::text")] + """
@@ -213,9 +220,9 @@ he_prev as (
     case when e.c is not null then jsonb_build_array(e.s0, e.s1, e.s2, e.s3) else h.previsto end as previsto,
     {htrab} as htrab,
     case when e.c is not null then e.hb else h.hbase end as hbase,
-    -- com o previsto da Escala, as extras de entrada e saída são refeitas contra ele (as da planilha são contra o previsto dela)
+    -- com o previsto da Escala, as extras são refeitas contra ele (as da planilha são contra o previsto dela)
     case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent end as x_ent,
-    case when e.c is not null then 0 else h.x_alm end as x_alm,
+    {xalm} as x_alm,
     case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai end as x_sai,
     case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent2 end as x_ent2,
     case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai2 end as x_sai2
@@ -249,7 +256,7 @@ b as (
   select c2.*,
     case when semj or semprev then 0 when parcial then s0 - p0 when completa then e0 - greatest(p0 - s0, 0) else e0 end as se,
     case when semj or parcial or semprev then 0
-         when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1) - (s2 - s1), 0) else 0 end
+         when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1 + 1440) % 1440 - (s2 - s1 + 1440) % 1440, 0) else 0 end
          else a0 end as sa,
     case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when parcial then pl + case when pl < p0 then 1440 else 0 end - ultima when completa then z0 - greatest(s3 + case when s3 < s0 then 1440 else 0 end - pl - case when pl < p0 then 1440 else 0 end, 0) else z0 end as sz
   from c2
@@ -286,7 +293,7 @@ select chapa, sum(ent)::int as ent, sum(alm)::int as alm, sum(sai)::int as sai, 
   string_agg(to_char(data, 'DD/MM') || ' ' || case when tot < 0 then '-' else '' end || lpad((abs(tot) / 60)::text, 2, '0') || ':' || lpad((abs(tot) % 60)::text, 2, '0'), ', ' order by data) filter (where tot <> 0) as datas
 from dd
 where case when $6::text = 'semana' then date_trunc('week', data)::date::text = $5::text else extract(dow from data)::int = $5::int end
-group by chapa having sum(tot) <> 0 order by sum(tot) desc""".replace("{htrab}", HTRAB)
+group by chapa having sum(tot) <> 0 order by sum(tot) desc""".replace("{htrab}", HTRAB).replace("{xalm}", XALM)
 
 SQL_BANCO_DIN = r"""
 with 
@@ -296,9 +303,9 @@ he_prev as (
     case when e.c is not null then jsonb_build_array(e.s0, e.s1, e.s2, e.s3) else h.previsto end as previsto,
     {htrab} as htrab,
     case when e.c is not null then e.hb else h.hbase end as hbase,
-    -- com o previsto da Escala, as extras de entrada e saída são refeitas contra ele (as da planilha são contra o previsto dela)
+    -- com o previsto da Escala, as extras são refeitas contra ele (as da planilha são contra o previsto dela)
     case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent end as x_ent,
-    case when e.c is not null then 0 else h.x_alm end as x_alm,
+    {xalm} as x_alm,
     case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai end as x_sai,
     case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent2 end as x_ent2,
     case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai2 end as x_sai2
@@ -332,7 +339,7 @@ b as (
   select c2.*,
     case when semj or semprev then 0 when parcial then s0 - p0 when completa then e0 - greatest(p0 - s0, 0) else e0 end as se,
     case when semj or parcial or semprev then 0
-         when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1) - (s2 - s1), 0) else 0 end
+         when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1 + 1440) % 1440 - (s2 - s1 + 1440) % 1440, 0) else 0 end
          else a0 end as sa,
     case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when parcial then pl + case when pl < p0 then 1440 else 0 end - ultima when completa then z0 - greatest(s3 + case when s3 < s0 then 1440 else 0 end - pl - case when pl < p0 then 1440 else 0 end, 0) else z0 end as sz
   from c2
@@ -369,7 +376,7 @@ sis as (select chapa, sum(tot) filter (where data <= $5::date)::int as he_ate, s
 bk as (
   select chapa, nome, funcao, ant_real as ea, ant_atr as aa, atu_real as ee, atu_atr as ae from he_banco_din where referencia = $5::date
 )
-select bk.chapa, bk.nome, bk.funcao, bk.ea, bk.aa, bk.ee, bk.ae, sis.he_ate, sis.he_apos from bk left join sis on sis.chapa = bk.chapa order by bk.nome""".replace("{htrab}", HTRAB)
+select bk.chapa, bk.nome, bk.funcao, bk.ea, bk.aa, bk.ee, bk.ae, sis.he_ate, sis.he_apos from bk left join sis on sis.chapa = bk.chapa order by bk.nome""".replace("{htrab}", HTRAB).replace("{xalm}", XALM)
 
 # O tratado tem prioridade, menos no dia que ainda não fechou nele: sem nenhuma batida, ou com
 # batidas em número ímpar e nenhuma hora apurada (falta a saída). Ímpar COM horas é dia fechado:

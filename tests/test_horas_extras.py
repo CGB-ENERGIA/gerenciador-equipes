@@ -167,3 +167,11 @@ def test_exportar_deixa_de_fora_os_desligados(consultas):
     respostas["select distinct b.chapa from he_batidas b"] = [{"chapa": "2"}]
     cliente(ADMIN).post("/api/he-analise", json={"acao": "exportar", "chapas": ["1", "2"]})
     assert feitas[-1][1][3] == ["1"]
+
+
+def test_almoco_extra_conta_contra_o_previsto_da_escala():
+    # de 16/12/2026 em diante o almoço ficou zerado: nenhuma consulta pode voltar a fixá-lo em 0
+    for nome in ("SQL_RESUMO", "SQL_DIAS", "SQL_EXPORTAR", "SQL_QUANDO", "SQL_BANCO_DIN"):
+        sql = getattr(horas_extras.SQL, nome)
+        assert horas_extras.SQL.XALM + " as x_alm" in sql, nome
+        assert "{xalm}" not in sql and "{htrab}" not in sql, nome
