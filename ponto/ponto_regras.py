@@ -6,7 +6,8 @@ regras. Tempos em minutos desde 00:00; a saída que passa da meia-noite vale
 mais de 1440.
 
     dia = {"data": date, "p": [batidas], "s": [previsto 4 valores], "hb": base do dia,
-           "ht": horas trabalhadas que o relógio apurou (ou None)}
+           "ht": horas trabalhadas que o relógio apurou (ou None),
+           "folga": True quando a folga estava prevista (folga_prevista)}
 
 O relógio desconta o intervalo pré-assinalado: num dia de duas batidas, o
 trabalhado (ht) vem menor que a saída menos a entrada, e a diferença é o
@@ -36,6 +37,7 @@ TURNO_MAXIMO = 1200
 ARTIGOS = {
     "batida_impar": "Batida sem par",
     "sem_batida": "Dia previsto sem batida",
+    "folga_trabalhada": "Folga prevista, mas trabalhou",
     "jornada_longa": "Art. 59: mais de 2h extras ou mais de 10h no dia",
     "sem_intervalo": "Art. 71: sem intervalo acima de 6h",
     "intervalo_curto": "Art. 71: intervalo menor que o mínimo",
@@ -45,6 +47,18 @@ ARTIGOS = {
     "almoco_curto": "Almoço menor que o previsto de 2h",
 }
 GRAVES = {"jornada_longa", "sem_intervalo", "interjornada", "dias_seguidos"}
+
+
+FOLGAS = {"F", "FO", "FC", "FB"}  # códigos de folga da Escala; feriado, férias e sobreaviso não entram
+
+
+def folga_prevista(da_escala, previsto, base):
+    """O dia era de folga? Quem diz é a Escala; sem ela, a planilha de batidas, onde a folga vem
+    sem horário e com a jornada do dia zerada. Sem horário mas com jornada é turno sem horário
+    preenchido, e o dia só do relógio (base None) não traz o previsto: nenhum dos dois é folga."""
+    if da_escala:
+        return da_escala["cod"] in FOLGAS
+    return base == 0 and not any(previsto)
 
 
 def hora(minutos):
@@ -153,6 +167,9 @@ def analisar(dias, limites=LIMITES):
             if (base or 0) > 0 or s[0] > 0:
                 lista.append(_alerta("sem_batida", "Previsto trabalhar e não há batidas."))
         else:
+            if d.get("folga"):
+                feito = f"trabalhou {duracao(horas(d))}, das {hora(p[0])} às {hora(p[-1])}" if len(p) % 2 == 0 else f"há batida às {hora(p[0])}"
+                lista.append(_alerta("folga_trabalhada", f"O dia era de folga e {feito}."))
             if len(p) % 2 == 1:
                 lista.append(_alerta("batida_impar", f"{len(p)} batida(s); falta a entrada ou a saída."))
             ht = horas(d)

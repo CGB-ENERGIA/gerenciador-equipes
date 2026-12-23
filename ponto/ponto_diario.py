@@ -56,6 +56,40 @@ def _da_escala(escala_da_pessoa, data):
     return None if dia and dia["cod"] == "BR" else dia  # dia em branco na Escala: fica o da planilha
 
 
+def _dia_do_ponto(r, da_escala):
+    """A linha de he_batidas no formato das regras, com o previsto da Escala quando ela vale."""
+    previsto = list(da_escala["s"]) if da_escala else list(r["previsto"] or [0, 0, 0, 0])
+    base = da_escala["hb"] if da_escala else r["hbase"]
+    return {
+        "data": r["data"], "p": regras.batidas_do_ponto(r), "s": previsto, "hb": base,
+        "ht": regras.horas_do_ponto(r, previsto), "bruto": r.get("origem") == "bruto",
+        "folga": regras.folga_prevista(da_escala, previsto, base),
+    }
+
+
+def dia_de_abertura(contagens):
+    """O dia em que a tela abre: o último já completo. 'contagens' é [{data, bateu, impares}].
+    O dia em andamento fica de fora: quase ninguém bateu, ou a maioria só tem a entrada."""
+    com_batida = [c for c in contagens if c["bateu"]]
+    cheio = max((c["bateu"] for c in com_batida), default=0)
+    completos = [c["data"] for c in com_batida if c["bateu"] >= cheio * 0.05 and c["impares"] * 2 < c["bateu"]]
+    return max(completos or [c["data"] for c in com_batida], default=None)
+
+
+def _contar_dias(session, ate):
+    return nucleo.consulta_posicional(
+        session,
+        """select data, count(*) filter (where jsonb_array_length(batidas) > 0) as bateu,
+                  count(*) filter (where jsonb_array_length(batidas) % 2 = 1) as impares
+             from he_batidas where data between $1::date and $2::date group by data""",
+        [ate - timedelta(days=JANELA), ate],
+    )
+
+
+# estes dois alertas não valem para quem está de férias ou afastado
+SO_DE_QUEM_ESTA_ATIVO = {"sem_batida", "folga_trabalhada"}
+
+
 def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previstos=None, sem_linha=None):
     """Junta quem é a pessoa, o que bateu e o que a CLT diz, no dia pedido.
     'ausentes' é {chapa normalizada: tipo} de quem está de férias ou afastado
@@ -72,12 +106,7 @@ def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previsto
     for r in linhas:
         chave = escopos.chp(r["chapa"])
         da_escala = _da_escala(previstos.get(chave, {}), r["data"])
-        previsto = list(da_escala["s"]) if da_escala else list(r["previsto"] or [0, 0, 0, 0])
-        por_chapa.setdefault(chave, []).append({
-            "data": r["data"], "p": regras.batidas_do_ponto(r),
-            "s": previsto, "hb": da_escala["hb"] if da_escala else r["hbase"],
-            "ht": regras.horas_do_ponto(r, previsto), "bruto": r.get("origem") == "bruto",
-        })
+        por_chapa.setdefault(chave, []).append(_dia_do_ponto(r, da_escala))
 
     saida, resumo = [], Counter()
     for pessoa in pessoas:
@@ -99,7 +128,7 @@ def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previsto
                  "hb": prevista["hb"] if prevista else None}
         ht = regras.horas(d)
         ausencia = ausentes.get(chave)
-        alertas = [a for a in achados.get(dia, []) if not (ausencia and a["codigo"] == "sem_batida")]
+        alertas = [a for a in achados.get(dia, []) if not (ausencia and a["codigo"] in SO_DE_QUEM_ESTA_ATIVO)]
         if not fora_do_dia:
             for a in alertas:
                 resumo[a["codigo"]] += 1
@@ -175,13 +204,7 @@ def montar_calendario(pessoas, previstos, linhas, inicio, quantos, limites=regra
             continue
         batidos = []
         for data in sorted(ponto):
-            r, da_escala = ponto[data], _da_escala(escala_da_pessoa, data)
-            previsto = list(da_escala["s"]) if da_escala else list(r["previsto"] or [0, 0, 0, 0])
-            batidos.append({
-                "data": data, "p": regras.batidas_do_ponto(r),
-                "s": previsto, "hb": da_escala["hb"] if da_escala else r["hbase"],
-                "ht": regras.horas_do_ponto(r, previsto), "bruto": r.get("origem") == "bruto",
-            })
+            batidos.append(_dia_do_ponto(ponto[data], _da_escala(escala_da_pessoa, data)))
         achados = regras.analisar(batidos, limites) if batidos else {}
         ajustados = {d["data"]: d for d in regras.ajustar_viradas(batidos, limites)}
         corrido = [escala_da_pessoa[d] for d in sorted(escala_da_pessoa) if inicio - timedelta(days=JANELA) <= d <= fim]
@@ -194,7 +217,8 @@ def montar_calendario(pessoas, previstos, linhas, inicio, quantos, limites=regra
             if ultimo and data <= ultimo:
                 alertas = achados.get(data, [])
                 if e and not e.get("trabalha", True):  # férias, folga ou afastamento: não bater não é falta
-                    alertas = [a for a in alertas if a["codigo"] != "sem_batida"]
+                    alertas = [a for a in alertas if a["codigo"] != "sem_batida"
+                               and (a["codigo"] != "folga_trabalhada" or e["cod"] in regras.FOLGAS)]
             else:
                 alertas = planejados.get(data, [])
             bateu = bool(x and x["p"])
@@ -294,7 +318,7 @@ def dados():
         periodo = nucleo.consulta_posicional(session, "select min(data) as de, max(data) as ate from he_batidas")[0]
         if not periodo["ate"]:
             return responder({"dia": None, "de": None, "ate": None, "pessoas": [], "resumo": {}, "limites": regras.LIMITES})
-        dia = _data(request.args.get("dia")) or periodo["ate"]
+        dia = _data(request.args.get("dia")) or dia_de_abertura(_contar_dias(session, periodo["ate"])) or periodo["ate"]
         inicio, quantos, fim = _periodo_pedido()
         if not periodo["de"] <= dia <= periodo["ate"]:
             return erro("Não há batidas carregadas neste dia.", 400)

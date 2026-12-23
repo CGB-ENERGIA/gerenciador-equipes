@@ -256,3 +256,48 @@ def test_saida_esquecida_no_relogio_nao_vira_jornada_de_mais_de_20h():
     dias = [dia(0, [H(7, 6)]), dia(1, [H(3, 18)])]
     assert [len(d["p"]) for d in regras.ajustar_viradas(dias)] == [2, 0]  # tratado: como sempre foi
     assert [len(d["p"]) for d in regras.ajustar_viradas([{**d, "bruto": True} for d in dias])] == [1, 1]
+
+
+def test_folga_prevista_e_trabalhada():
+    trabalho = [H(7), H(11), H(12), H(16)]
+    linha = lambda **k: {"chapa": "10", "data": INICIO, "batidas": trabalho, "previsto": [0, 0, 0, 0], "hbase": 0, "htrab": 480, **k}  # noqa: E731
+    pessoa = {"chapa": "10", "nome": "ANA", "funcao": "", "base": "", "setor": "", "coordenador": "", "supervisor": "", "equipe": ""}
+
+    def alertas(r, **k):
+        [x] = ponto_diario.montar([pessoa], [r], r["data"], **k)[0]
+        return {a["codigo"]: a["detalhe"] for a in x["alertas"]}
+
+    assert alertas(linha())["folga_trabalhada"] == "O dia era de folga e trabalhou 8h00, das 07:00 às 16:00."
+    assert "há batida às 07:00" in alertas(linha(batidas=[H(7)], htrab=None))["folga_trabalhada"]
+    assert alertas(linha(batidas=[], htrab=None)) == {}  # folgou
+    # sem horário, mas com jornada: turno sem horário preenchido; só do relógio: não se sabe o previsto
+    assert "folga_trabalhada" not in alertas(linha(hbase=480))
+    assert "folga_trabalhada" not in alertas(linha(hbase=None, origem="bruto"))
+    assert "folga_trabalhada" not in alertas(linha(), ausentes={"10": "FER"})
+
+
+@pytest.mark.parametrize("cod, alerta", [("F", True), ("FO", True), ("FC", True), ("FB", True), ("FE", False), ("FER", False), ("SA", False), ("T", False)])
+def test_folga_trabalhada_pela_escala(cod, alerta):
+    quando = date(2026, 12, 21)
+    r = {"chapa": "10", "data": quando, "batidas": [H(7), H(16)], "previsto": None, "hbase": None, "htrab": H(9), "origem": "bruto"}
+    escala = {"10": {quando: {"data": quando, "cod": cod, "trabalha": cod == "T", "turno": None, "s": [0, 0, 0, 0], "hb": 0}}}
+    pessoa = {"chapa": "10", "nome": "ANA", "funcao": "", "base": "", "setor": "", "coordenador": "", "supervisor": "", "equipe": ""}
+    _, resumo = ponto_diario.montar([pessoa], [r], quando, previstos=escala)
+    assert ("folga_trabalhada" in resumo) is alerta
+    [c] = ponto_diario.montar_calendario([pessoa], escala, [r], quando, 1)
+    assert ("folga_trabalhada" in [a["codigo"] for a in c["dias"][0]["alertas"]]) is alerta
+
+
+def test_saida_da_madrugada_no_dia_de_folga_nao_e_folga_trabalhada():
+    noite = [{**dia(0, [H(22)]), "folga": False}, {**dia(1, [H(5, 30)], hb=0), "folga": True}]
+    assert codigos(noite, 1) == []
+
+
+def test_a_tela_abre_no_ultimo_dia_completo():
+    c = lambda n, bateu, impares: {"data": INICIO + timedelta(days=n), "bateu": bateu, "impares": impares}  # noqa: E731
+    dias = [c(0, 890, 60), c(1, 872, 71), c(2, 844, 781), c(3, 0, 0)]
+    assert ponto_diario.dia_de_abertura(dias) == INICIO + timedelta(days=1)
+    assert ponto_diario.dia_de_abertura(dias[:2] + [c(2, 179, 23)]) == INICIO + timedelta(days=2)  # domingo: pouca gente, mas completo
+    assert ponto_diario.dia_de_abertura(dias[:2] + [c(2, 3, 0)]) == INICIO + timedelta(days=1)  # só começou
+    assert ponto_diario.dia_de_abertura([c(0, 5, 5)]) == INICIO
+    assert ponto_diario.dia_de_abertura([]) is None

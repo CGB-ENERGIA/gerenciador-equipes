@@ -44,7 +44,7 @@ def ultimo_dia_util(hoje):
 
 
 def _dia(data, p=(), s=SEM_PREVISTO, hb=480, ht=0):
-    return {"data": data, "p": list(p), "s": list(s), "hb": hb, "ht": ht}
+    return {"data": data, "p": list(p), "s": list(s), "hb": hb, "ht": ht, "folga": hb == 0 and not any(s)}
 
 
 def _folga(data):
@@ -192,6 +192,10 @@ def _folga_dia(ate):
     return dias
 
 
+def _folga_trabalhada(ate):
+    return [{**d, "p": list(PADRAO)} if d["data"] == ate else d for d in _folga_dia(ate)]
+
+
 # nome: (descrição, construtor, alertas esperados no último dia, sugestões esperadas,
 #        alertas esperados na escala planejada dos próximos dias)
 CENARIOS = {
@@ -213,6 +217,7 @@ CENARIOS = {
     "horizonte_interjornada": ("Escala futura: tarde e, no dia seguinte, manhã (art. 66)", _horizonte_interjornada, set(), set(), {"interjornada"}),
     "horizonte_sete_dias": ("Escala futura sem folga: passa de 6 dias (art. 67)", _horizonte_sete_dias, set(), set(), {"dias_seguidos"}),
     "folga": ("Folga no dia: sem batida é o esperado", _folga_dia, set(), set(), set()),
+    "folga_trabalhada": ("Era folga e trabalhou 8h", _folga_trabalhada, {"folga_trabalhada"}, set(), set()),
 }
 ORDEM = list(CENARIOS)
 
