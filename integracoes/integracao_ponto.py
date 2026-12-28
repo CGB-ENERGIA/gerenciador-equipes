@@ -35,6 +35,8 @@ bp = Blueprint("integracao_ponto", __name__)
 
 VARIAVEL_DA_CHAVE = "INTEGRACAO_TOKEN_PEGASUS"
 MAX_DIAS = 45
+# diferença menor que esta entre as batidas e o trabalhado é acerto do relógio, não almoço
+DESCONTO_DE_ALMOCO = 30
 
 
 def _chave_confere(enviada):
@@ -89,6 +91,26 @@ def calcular(pessoas, linhas, previstos, ausentes, de, ate, limites=regras.LIMIT
     return dias
 
 
+def _almoco(batidas, trabalhado, previsto):
+    """(minutos de almoço do dia, se foi batido). O tempo entre a jornada e um acionamento não é almoço.
+
+    O que os períodos batidos têm a mais que o trabalhado é o almoço previsto que o ponto descontou sem
+    ninguém bater. Em dia com SI não há almoço, e é só esse desconto que o Pegasus devolve às horas."""
+    descontado = max(regras.trabalhado(batidas) - trabalhado, 0)
+    if descontado >= DESCONTO_DE_ALMOCO:
+        return descontado, False
+    s = list(previsto or [])
+    tem_previsto = len(s) >= 4 and s[3] and s[1] != s[2]
+    if tem_previsto:
+        s = [s[0]] + [v + 1440 if v < s[0] else v for v in s[1:]]
+    pausas = 0
+    for sai, volta in zip(batidas[1::2], batidas[2::2]):
+        # quem entrou depois do almoço previsto fez outro horário: a pausa dele é a refeição
+        fora = tem_previsto and batidas[0] < s[1] and (volta >= s[3] or sai <= s[0])
+        pausas += 0 if fora else volta - sai
+    return pausas + descontado, pausas > 0
+
+
 def por_pessoa(pessoas, linhas, previstos, ausentes, de, ate, limites=regras.LIMITES):
     """Cada pessoa da equipe, em ordem de nome, com os dias em que bateu o ponto. Quem não bateu vem sem dias."""
     dias = {escopos.chp(p["chapa"]): [] for p in pessoas}
@@ -96,6 +118,7 @@ def por_pessoa(pessoas, linhas, previstos, ausentes, de, ate, limites=regras.LIM
         for p in com_ponto:
             batidas = p["batidas"]
             completo = len(batidas) % 2 == 0
+            almoco, batido = _almoco(batidas, p["trabalhado"], p["previsto"]) if completo else (None, False)
             dias[escopos.chp(p["chapa"])].append({
                 "data": dia.isoformat(),
                 "entrada": regras.hora(batidas[0]),
@@ -104,10 +127,8 @@ def por_pessoa(pessoas, linhas, previstos, ausentes, de, ate, limites=regras.LIM
                 "completo": completo,
                 "trabalhado_min": p["trabalhado"],
                 "extra_min": _extra(p, limites),
-                # o que ficou entre a entrada e a saída sem contar como trabalho: zero é jornada sem almoço descontado
-                "intervalo_min": max(batidas[-1] - batidas[0] - p["trabalhado"], 0) if completo else None,
-                # batido pela pessoa, ou só o previsto: em dia com SI não há almoço, e o Pegasus devolve o previsto
-                "almoco_batido": len(batidas) >= 4,
+                "intervalo_min": almoco,  # zero é jornada sem almoço
+                "almoco_batido": batido,
                 "base_min": p["base_do_dia"],
             })
     return [
