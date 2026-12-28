@@ -191,7 +191,7 @@ export function criarJornada(opcoes = {}) {
   function saveAj(mat, s, v) {
     ;(X.S.aj[mat] = X.S.aj[mat] || {})[s] = v
     render()
-    w('aj/' + mat, () => up('aj/' + mat, { m: { [s]: v } }))
+    w('aj/' + mat, () => up('aj/' + mat, { m: { [s]: M.ajEnvia(v) } }))
   }
   const gravaLote = async L => {
     if (!X.db || !L.length) return

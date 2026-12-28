@@ -456,6 +456,35 @@ test('exportação: Excel sai como zip e o relatório de justificativas avisa qu
   assert.match(avisos[0], /Nenhuma justificativa/)
 })
 
+test('folguista: marcar T sem exibir horário', () => {
+  const { G, M } = novo()
+  const e = emp({ equipe: 'Folguista' })
+  G.S.emps = [e]
+  const dom = M.dn('2026-12-27')
+  const com = M.ajVal(e, dom, 'T#' + M.HQL().find(q => !q.tu).id, null)
+  G.S.aj = { 100: { '2026-12-27': com } }
+  assert.ok(M.turDia(e, dom, 'T'))
+  const sem = M.ajVal(e, dom, 'T#-', com)
+  assert.deepEqual([sem.c, sem.hq, sem.h, sem.tu], ['T', undefined, undefined, undefined])
+  G.S.aj = { 100: { '2026-12-27': sem } }
+  // a gravação de um dia junta com o que havia no banco: o horário antigo vai como null para sair de lá
+  assert.deepEqual(M.ajEnvia(sem), { tu: null, hq: null, hn: null, h: null, sx: null, sh: null, ...sem })
+  assert.equal(M.ajEnvia(com).hq, com.hq)
+  assert.equal(M.ajEnvia(null), null)
+  assert.equal(M.turDia(e, dom, 'T'), null)
+  assert.equal(M.horDia(e, dom).ent, M.hor(e).ent) // vale o horário do cadastro
+  assert.equal(M.ajVal(e, M.dn('2026-12-21'), 'T#-', null), null) // já é trabalho no ciclo
+  // folguista de plantão: o turno do dia continua valendo nas contas, só não aparece
+  const p = emp({ equipe: 'Folguista', ciclo: 'PL16-4x2', off: 0 })
+  G.S.emps = [p]
+  const tarde = M.dn('2026-12-16')
+  const v = M.ajVal(p, tarde, 'T#-', { em: true, c: 'F' })
+  assert.deepEqual([v.c, v.sh, v.em], ['T', true, true])
+  G.S.aj = { 100: { '2026-12-16': v } }
+  assert.equal(M.turDia(p, tarde, 'T'), null)
+  assert.equal(M.horDia(p, tarde).ent, 15 * 60)
+})
+
 test('turno fixo do 12x36: dia ou noite na pessoa, com o dia marcado vencendo', () => {
   const { G, M } = novo()
   const v = { ...emp({ ciclo: '12x36' }) }

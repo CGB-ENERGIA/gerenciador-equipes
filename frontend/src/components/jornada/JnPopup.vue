@@ -148,8 +148,9 @@
 
     <!-- qual horário do quadro (folguista) -->
     <template v-else-if="p.tipo === 'horario'">
-      <div class="pcab"><div><b>Qual horário?</b><br><span class="note">{{ p.titulo }}</span></div><button id="pX" class="lnk" @click="fechar">Fechar</button></div>
-      <div style="margin-top:12px;display:grid;gap:6px;max-height:55vh;overflow:auto">
+      <div class="pcab"><div><b>Qual horário? (opcional)</b><br><span class="note">{{ p.titulo }}</span></div><button id="pX" class="lnk" @click="fechar">Fechar</button></div>
+      <div style="margin-top:12px;display:grid"><button type="button" data-hq="-" class="btn-esc" @click="p.ok('-')">Não exibir horário<br><span class="note" style="font-weight:400">O dia fica só com T e vale o horário do cadastro da pessoa</span></button></div>
+      <div style="margin-top:12px;display:grid;gap:6px;max-height:50vh;overflow:auto">
         <button v-for="b in opcoesHorario" :key="b[0]" type="button" :data-hq="b[0]" class="c-T btn-esc" @click="p.ok(b[0])">{{ b[1] }}<br><span class="note">{{ b[2] }}</span></button>
       </div>
       <div v-if="p.volta"><button id="pVolta" @click="p.volta">Voltar</button></div>

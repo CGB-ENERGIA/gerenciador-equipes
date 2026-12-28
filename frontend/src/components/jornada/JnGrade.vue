@@ -344,7 +344,7 @@ function celulaClasse(o, n) {
       bad: o.bad.has(n),
       sob: M.sobHas(e.mat, M.ds(n)),
       pre: n < R.value.a || n > R.value.b,
-      semtu: !tu && M.WORK.has(c) && M.turObrig(e),
+      semtu: !tu && !d?.aj?.sh && M.WORK.has(c) && M.turObrig(e),
       sel: cSel.value.has(e.mat + '|' + n)
     }
   ]
@@ -357,7 +357,7 @@ function celulaTitulo(o, n) {
   const tu = turno(o, n)
   return (
     M.brs(n) + ' · ' + (M.COD[c] || c) +
-    (tu ? (tu.nome ? ' · ' + tu.nome + ' ' + tu.txt : (tu.m === 'dia' ? ' · turno do ' : ' · turno da ') + tu.m + ' ' + tu.txt) : M.WORK.has(c) && M.turObrig(e) ? ' · sem turno: clique e escolha Manhã ou Tarde' : '') +
+    (tu ? (tu.nome ? ' · ' + tu.nome + ' ' + tu.txt : (tu.m === 'dia' ? ' · turno do ' : ' · turno da ') + tu.m + ' ' + tu.txt) : d?.aj?.sh ? ' · horário não exibido' : M.WORK.has(c) && M.turObrig(e) ? ' · sem turno: clique e escolha Manhã ou Tarde' : '') +
     (sb ? ' · Sobreaviso previsto' : '') +
     (d && d.P.length ? ' · batidas ' + d.P.map(M.tt).join(' ') : '') +
     (d && d.de != null ? ' · compensa ' + M.brs(d.de) : '') +
