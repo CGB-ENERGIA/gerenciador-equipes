@@ -32,7 +32,7 @@
     <!-- um dia de uma pessoa -->
     <template v-if="p.tipo === 'dia' && dia">
       <div class="pcab"><div><b>{{ dia.e.nome }}</b><br><span class="note">{{ M.WDN[M.wd(p.n)] }} {{ M.br(dia.s) }} · escala prevista: {{ M.COD[dia.b] || dia.b }}</span></div><button class="lnk" @click="fechar">Fechar</button></div>
-      <p style="margin:8px 0 0">Situação: <b>{{ M.COD[dia.c] || dia.c }}</b>{{ dia.aj && dia.aj.c ? ' (ajuste manual)' : '' }}{{ dia.d && dia.d.de != null ? ' · compensa o repouso trabalhado em ' + M.brs(dia.d.de) : '' }}{{ dia.d && dia.d.folga != null ? ' · folga obrigatória em ' + M.brs(dia.d.folga) : '' }}</p>
+      <p style="margin:8px 0 0">Situação: <b>{{ M.COD[dia.c] || dia.c }}</b>{{ dia.aj && dia.aj.c ? (M.ehTroca(dia.aj) ? ` (troca de folga com ${M.br(dia.aj.par)})` : ' (ajuste manual)') : '' }}{{ dia.d && dia.d.de != null ? ' · compensa o repouso trabalhado em ' + M.brs(dia.d.de) : '' }}{{ dia.d && dia.d.folga != null ? ' · folga obrigatória em ' + M.brs(dia.d.folga) : '' }}</p>
       <p class="note" style="margin:12px 0 0">Mudar o dia desta pessoa:</p>
       <div class="codes">
         <button v-for="k in CODS" :key="k" :data-k="k" :title="M.COD[k]" :class="'c-' + k" @click="mudaDia(k)">{{ k }}</button>

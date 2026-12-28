@@ -28,6 +28,7 @@ bp = Blueprint("ponto_diario", __name__)
 erro = nucleo.erro
 responder = nucleo.responder
 
+ADIANTE = 2  # dias para a frente: a saída da madrugada, e se o dia que a recebe também vira a noite
 JANELA = 8  # dias para trás: a sequência, o descanso entre jornadas e a rotina da pessoa
 HORIZONTE = 31  # dias do calendário: um período, do dia 16 ao dia 15
 HORIZONTE_MAX = 45
@@ -220,6 +221,35 @@ def inicio_do_ciclo(hoje):
     return (hoje.replace(day=1) - timedelta(days=1)).replace(day=16)
 
 
+def _de_folga(e, x):
+    """O dia era de folga? 'e' é o dia da Escala e 'x', o do ponto (qualquer um pode faltar)."""
+    if e and not e.get("trabalha", True) and e["cod"] not in regras.FOLGAS:  # férias não é folga
+        return False
+    return x["folga"] if x else bool(e and e["cod"] in regras.FOLGAS)
+
+
+def menos_folga(linhas, previstos, de, dia, limites=regras.LIMITES):
+    """{chapa: alerta} de quem, de 'de' a 'dia', folgou menos dias do que o previsto. É a mesma
+    conta da coluna Folga do calendário (montar_calendario e utils/ponto/folga.js)."""
+    por_chapa = {}
+    for r in linhas:
+        chave = escopos.chp(r["chapa"])
+        por_chapa.setdefault(chave, []).append(_dia_do_ponto(r, _da_escala(previstos.get(chave, {}), r["data"])))
+    saida = {}
+    for chave, dias in por_chapa.items():
+        ajustados = {d["data"]: d for d in regras.ajustar_viradas(dias, limites)}
+        escala_da_pessoa = previstos.get(chave, {})
+        datas = [de + timedelta(days=n) for n in range((dia - de).days + 1)]
+        previstas = [d for d in datas if _de_folga(escala_da_pessoa.get(d), ajustados.get(d))]
+        trabalhou = [d for d in previstas if d in ajustados and ajustados[d]["p"]]
+        if trabalhou:
+            quais = ", ".join(f"{d:%d/%m}" for d in trabalhou)
+            saida[chave] = regras.alerta_menos_folga(
+                f"De {de:%d/%m} a {dia:%d/%m}, folgou {len(previstas) - len(trabalhou)} de {len(previstas)} dia(s) previstos. "
+                f"Trabalhou na folga de {quais}.")
+    return saida
+
+
 def montar_calendario(pessoas, previstos, linhas, inicio, quantos, limites=regras.LIMITES, ate=None):
     """O calendário: por pessoa, cada dia a partir de 'inicio' com o código da Escala,
     as batidas quando já existem e os alertas (do ponto até o último dia carregado;
@@ -249,6 +279,7 @@ def montar_calendario(pessoas, previstos, linhas, inicio, quantos, limites=regra
         planejados = regras.analisar_escala(corrido) if corrido else {}
 
         dias = []
+        folgas_previstas = []  # posições dos dias de folga até o último ponto carregado; folga com batida não foi tirada
         for n in range(quantos):
             data = inicio + timedelta(days=n)
             e, x = escala_da_pessoa.get(data), ajustados.get(data)
@@ -260,6 +291,9 @@ def montar_calendario(pessoas, previstos, linhas, inicio, quantos, limites=regra
             else:
                 alertas = planejados.get(data, [])
             bateu = bool(x and x["p"])
+            if ultimo and data <= ultimo:
+                if _de_folga(e, x):
+                    folgas_previstas.append(n)
             dias.append({
                 "data": data.isoformat(), "cod": e["cod"] if e else "", "turno": e["turno"] if e else None,
                 "s": e["s"] if e else (x["s"] if x else [0, 0, 0, 0]),
@@ -269,7 +303,7 @@ def montar_calendario(pessoas, previstos, linhas, inicio, quantos, limites=regra
             })
         saida.append({
             **{k: pessoa.get(k, "") for k in ("chapa", "nome", "funcao", "base", "setor", "gerente", "coordenador", "supervisor", "equipe", "tipo_equipe")},
-            "dias": dias,
+            "dias": dias, "folgas_previstas": folgas_previstas,
         })
     saida.sort(key=lambda x: (x["base"] or "", x["equipe"] or "", x["nome"]))
     return saida
@@ -354,6 +388,12 @@ def _ler_ajustes(session, chapas, de, ate):
 
 def carregar_escala(session, pessoas, de, ate):
     """{chapa: {data: dia previsto}} para quem tem escala montada (emps/<chapa>)."""
+    return ler_escala(session, pessoas, de, ate)["previstos"]
+
+
+def ler_escala(session, pessoas, de, ate):
+    """O previsto de carregar_escala e de onde ele saiu: {previstos, emps, ciclos, ajustes}, por chapa.
+    O '_id' de cada emps é a chapa como está nos documentos da pessoa."""
     from jornada import cadastros  # tardio: cadastros usa este módulo
 
     quer = {escopos.chp(p["chapa"]) for p in pessoas}
@@ -370,13 +410,13 @@ def carregar_escala(session, pessoas, de, ate):
         e = folgas._doc(r["data"]) or {}
         chave = escopos.chp(e.get("mat") or r["id"])
         if chave in quer and e.get("ciclo"):
-            com_ciclo[chave] = e
+            com_ciclo[chave] = {**e, "_id": e.get("mat") or r["id"]}
     ajustes = _ler_ajustes(session, sorted(com_ciclo), de, ate)
     previstos = {}
     for chave, e in com_ciclo.items():
         dias = escala.periodo(e, ciclos, de, ate, ajustes.get(chave), ausencias.get(chave, ()), feriados)
         previstos[chave] = {d["data"]: d for d in dias}
-    return previstos
+    return {"previstos": previstos, "emps": com_ciclo, "ciclos": ciclos, "ajustes": ajustes}
 
 
 @bp.route("/api/ponto-diario", methods=["GET"])
@@ -414,7 +454,7 @@ def dados():
 
         if so == "ranking":
             de = periodo_do_ranking(_data(request.args.get("inicio")), dia, periodo["de"])
-            antes, depois = de - timedelta(days=JANELA), dia + timedelta(days=1)
+            antes, depois = de - timedelta(days=JANELA), dia + timedelta(days=ADIANTE)
             ausencias = {}
             for a in ler_colecao(session, "ausencia").values():
                 ausencias.setdefault(escopos.chp(a["chapa"]), []).append((_dia(a["inicio"]), _dia(a["fim"])))
@@ -423,18 +463,21 @@ def dados():
                 "inicio": de.isoformat(), "fim": dia.isoformat(), "artigos": regras.ARTIGOS,
                 "pessoas": contar_alertas(pessoas, ler_completo(antes, depois, previstos), de, dia, previstos, ausencias),
             })
-        primeiro = min(([dia] if com_dia else []) + ([inicio] if com_calendario else []))
+        desde = periodo_do_ranking(_data(request.args.get("inicio")), dia, periodo["de"])  # de quando contar as folgas do dia
+        primeiro = min(([dia, desde] if com_dia else []) + ([inicio] if com_calendario else []))
         ultimo = max(([dia + timedelta(days=1)] if com_dia else []) + ([fim] if com_calendario else []))
         previstos = carregar_escala(session, pessoas, primeiro - timedelta(days=JANELA), ultimo)
         if com_calendario:
             corpo["calendario"] = montar_calendario(
-                pessoas, previstos, ler_completo(inicio - timedelta(days=JANELA), fim + timedelta(days=1), previstos),
+                pessoas, previstos, ler_completo(inicio - timedelta(days=JANELA), fim + timedelta(days=ADIANTE), previstos),
                 inicio, quantos, ate=periodo["ate"])
             if request.args.get("enxuto"):
                 corpo["calendario"] = enxugar(corpo["calendario"])
         if com_dia:
-            # o dia seguinte só serve para a saída da madrugada; não vira linha da tela
-            linhas = ler_completo(dia - timedelta(days=JANELA), dia + timedelta(days=1), previstos)
+            # os dias seguintes só servem para a saída da madrugada; não viram linha da tela
+            janela = dia - timedelta(days=JANELA)
+            do_periodo = ler_completo(min(janela, desde - timedelta(days=JANELA)), dia + timedelta(days=ADIANTE), previstos)
+            linhas = [r for r in do_periodo if r["data"] >= janela]
             ausentes = {
                 escopos.chp(a["chapa"]): a["tipo"]
                 for a in ler_colecao(session, "ausencia").values()
@@ -442,6 +485,10 @@ def dados():
             }
             sem_linha = []
             saida, resumo = montar(pessoas, linhas, dia, ausentes=ausentes, previstos=previstos, sem_linha=sem_linha)
+            faltou = menos_folga(do_periodo, previstos, desde, dia)
+            for x in saida + sem_linha:  # quem está de folga no dia também entra: a tela lista pelo alerta
+                if alerta := faltou.get(escopos.chp(x["chapa"])):
+                    x["alertas"] = [*x["alertas"], alerta]
             saida.sort(key=lambda x: (-sum(a["nivel"] == "grave" for a in x["alertas"]), -len(x["alertas"]), x["nome"]))
             corpo.update(pessoas=saida, resumo=dict(resumo), pessoas_sem_dia=sem_linha)
         return responder(corpo)

@@ -50,12 +50,14 @@ from jornada.jornada_he import bp as bp_jornada_he  # noqa: E402
 from he.horas_extras import bp as bp_horas_extras  # noqa: E402
 from ferias.folgas import bp as bp_folgas  # noqa: E402
 from ponto.ponto_diario import bp as bp_ponto_diario  # noqa: E402
+from ponto.marcacao_folga import bp as bp_marcacao_folga  # noqa: E402
 from jornada.cadastros import bp as bp_cadastros  # noqa: E402
 
 app.register_blueprint(bp_jornada_he)
 app.register_blueprint(bp_horas_extras)
 app.register_blueprint(bp_folgas)
 app.register_blueprint(bp_ponto_diario)
+app.register_blueprint(bp_marcacao_folga)
 app.register_blueprint(bp_cadastros)
 
 # Assina o cookie de sessao. Sem um valor fixo no .env, todo reinicio do

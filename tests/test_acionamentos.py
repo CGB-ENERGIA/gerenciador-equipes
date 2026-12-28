@@ -66,6 +66,38 @@ def test_turno_da_noite_sai_de_manha():
     assert refeitos(linha(1, [H(18)], 300), linha(2, [H(7), H(12), H(14), H(18)], 540)) == {}
 
 
+def test_saida_da_madrugada_repetida_no_tratado_conta_uma_vez():
+    # o relógio fechou a véspera às 02:44; o tratado traz a mesma batida no dia seguinte
+    vespera = {**linha(1, [H(7, 5), H(2, 44)], 1179), "origem": "bruto"}
+    so_ela = refeitos(vespera, linha(2, [H(2, 44)], 0, s=[0, 0, 0, 0], hb=0))
+    assert so_ela["02"]["p"] == [] and not so_ela["02"]["ht"] and "01" not in so_ela
+    # com a jornada do dia seguinte: sobram só as batidas dela
+    r = refeitos(vespera, linha(2, [H(2, 44), H(8), H(17)], 316))
+    assert r["02"]["p"] == [H(8), H(17)] and r["02"]["ht"] == 420
+    # hora diferente não é a mesma batida
+    assert "02" not in refeitos(vespera, linha(2, [H(8), H(17)], 480))
+
+
+def test_tratado_sem_horas_apuradas_desconta_o_almoco_previsto_nao_batido():
+    r = refeitos(linha(1, [H(6, 54)], 0), linha(2, [H(2, 59)], 0))
+    assert r["01"]["p"] == [H(6, 54), H(2, 59)] and r["01"]["ht"] == 1205 - 120
+    # quem bateu o almoço fica com o intervalo que fez
+    r = refeitos(linha(1, [H(7), H(12), H(13)], 0), linha(2, [H(2)], 0))
+    assert r["01"]["ht"] == 300 + 780
+
+
+def test_batida_da_manha_repetida_e_saida_da_noite_ou_entrada_do_dia():
+    bruto = lambda dia, *p: linha(dia, list(p), None, "bruto")  # noqa: E731
+    noite = refeitos(bruto(1, H(22, 52), H(6, 49)), linha(2, [H(6, 49)], 0))
+    assert noite["02"]["p"] == [] and "01" not in noite
+    # o tratado fechou o dia a partir dela: é entrada, e na véspera falta uma batida
+    dia = refeitos(bruto(1, H(19, 24), H(6, 54)), linha(2, [H(6, 54), H(18, 38)], 584), linha(3, [H(6, 54), H(13, 31)], 397))
+    assert dia["01"]["p"] == [H(19, 24)] and not dia["01"]["ht"] and "02" not in dia
+    # turno da noite seguido de outro que também vira: 23:08-07:00 e 14:49-03:11
+    r = refeitos(bruto(1, H(23, 8), H(7)), linha(2, [H(7), H(14, 49)], 469), linha(3, [H(3, 11)], 0))
+    assert (r["02"]["p"], r["02"]["ht"], r["03"]["p"]) == ([H(14, 49), H(3, 11)], 742 - 120, [])
+
+
 def test_dia_comum_nao_e_refeito():
     assert refeitos(linha(1, [H(8), H(12), H(13), H(18)], 540), linha(2, [H(8), H(18)], 480)) == {}
 

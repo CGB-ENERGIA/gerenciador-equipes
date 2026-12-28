@@ -180,7 +180,7 @@ def _material(session, prefixo, de, ate):
         return pessoas, [], {}, {}, ponto_ate, ultima_carga
     janela = timedelta(days=ponto_diario.JANELA)
     chapas = sorted({c for p in pessoas for c in (p["chapa"], escopos.chp(p["chapa"]))})
-    linhas = ponto_diario._ler(session, de - janela, ate + timedelta(days=1), chapas)
+    linhas = ponto_diario._ler(session, de - janela, ate + timedelta(days=ponto_diario.ADIANTE), chapas)
     previstos = ponto_diario.carregar_escala(session, pessoas, de - janela, ate + timedelta(days=1))
     ausentes = {
         escopos.chp(a["chapa"]): a["tipo"]

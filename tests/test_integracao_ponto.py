@@ -166,7 +166,7 @@ def test_a_leitura_do_banco_liga_as_pecas_com_a_janela_e_as_chapas_certas(monkey
 
     pessoas, dias, ponto_ate, ultima_carga = ip._ler_do_banco(None, PREFIXO, SEG, SEG)
     assert [p["chapa"] for p in pessoas] == ["0123"]                      # só a equipe pedida
-    assert chamadas["ler"] == (SEG - timedelta(days=8), SEG + timedelta(days=1), ["0123", "123"])
+    assert chamadas["ler"] == (SEG - timedelta(days=8), SEG + timedelta(days=2), ["0123", "123"])
     assert chamadas["escala"][2] == ["0123"]
     assert dias[0]["extras_total_min"] == 90                              # a férias de dezembro 1-5 não anula o dia 14
     assert ponto_ate == date(2026, 12, 12) and ultima_carga == "2026-12-12T20:00:00+00:00"
@@ -232,8 +232,8 @@ def test_por_pessoa_batida_sem_par_sai_como_incompleta():
 
 
 def test_por_pessoa_o_intervalo_e_o_que_nao_contou_entre_a_entrada_e_a_saida():
-    """Duas batidas: sem desconto do relogio o intervalo e zero; com desconto (htrab menor), e a diferenca."""
-    for htrab, esperado in ((None, 0), (H(11, 30), 60)):
+    """Duas batidas: o intervalo é o que o ponto descontou; sem horas apuradas, é o almoço previsto."""
+    for htrab, esperado in ((None, 120), (H(12, 30), 0), (H(11, 30), 60)):
         [ana] = ip.por_pessoa([pessoa("1")], [linha("1", SEG, [H(6, 49), H(19, 19)], htrab=htrab)], {}, {}, SEG, SEG)
         assert ana["dias"][0]["intervalo_min"] == esperado
 

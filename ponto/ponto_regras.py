@@ -42,6 +42,7 @@ ARTIGOS = {
     "batida_impar": "Batida sem par",
     "sem_batida": "Dia previsto sem batida",
     "folga_trabalhada": "Folga prevista, mas trabalhou",
+    "menos_folga": "Menos folga que o previsto",  # do período, não de um dia
     "jornada_longa": "Art. 59: mais de 2h extras ou mais de 10h no dia",
     "sem_intervalo": "Art. 71: sem intervalo acima de 6h",
     "intervalo_curto": "Art. 71: intervalo menor que o mínimo",
@@ -63,6 +64,10 @@ def folga_prevista(da_escala, previsto, base):
     if da_escala:
         return da_escala["cod"] in FOLGAS
     return base == 0 and not any(previsto)
+
+
+def alerta_menos_folga(detalhe):
+    return _alerta("menos_folga", detalhe)
 
 
 def hora(minutos):
@@ -131,10 +136,10 @@ def horas_do_ponto(linha, previsto):
 
 
 def horas(d):
-    """O trabalhado do dia: o apurado, ou a soma dos pares (no dia do relógio, sem o almoço não batido)."""
+    """O trabalhado do dia: o apurado ou, sem ele, a soma dos pares menos o almoço previsto que não foi batido."""
     if d.get("ht"):
         return d["ht"]
-    return trabalhado(d["p"]) - (almoco_nao_batido(d["p"], d.get("s")) if d.get("bruto") else 0)
+    return trabalhado(d["p"]) - almoco_nao_batido(d["p"], d.get("s"))
 
 
 def _saida_da_vespera(anterior, atual, limites):
@@ -151,6 +156,32 @@ def _saida_da_vespera(anterior, atual, limites):
     return len(a) == 1 and a[0] >= ENTRADA_DA_NOITE and len(b) % 2 == 1 and b[0] < 720 and b[0] + 1440 - a[0] <= TURNO_DA_NOITE
 
 
+def _separar_repetida(anterior, atual, seguinte, limites):
+    """A véspera do relógio guarda a saída depois da meia-noite, e o tratado repete essa mesma
+    batida como a primeira do dia seguinte: ela só conta num dos dois. É a saída da véspera, a não
+    ser que, de manhã, o tratado tenha o dia fechado a partir dela (07:00-18:00): aí é a entrada
+    dele, e na véspera falta uma batida. Devolve o dia que mudou, ou None."""
+    p, q = anterior["p"], atual["p"]
+    if not anterior.get("bruto") or atual.get("bruto") or not q or q[0] + 1440 not in p:
+        return None
+    resto = q[1:]
+    if q[0] >= limites["madrugada"] and len(resto) % 2 and not (
+            seguinte and seguinte["data"] - atual["data"] == timedelta(days=1)
+            and _saida_da_vespera({**atual, "p": resto}, seguinte, limites)):
+        anterior.update(p=p[:p.index(q[0] + 1440)], ht=None)
+        return anterior
+    while resto and resto[0] + 1440 in p:  # acionamento inteiro depois da meia-noite
+        resto = resto[1:]
+    atual["p"] = resto
+    if atual.get("ht"):  # sem as horas do pedaço que era da véspera
+        ht = atual["ht"] - sum(max(b, 1440) - max(a, 1440) for a, b in zip(p[::2], p[1::2]))
+        if len(resto) % 2:  # só a entrada: as horas valem se vão dela até a meia-noite
+            ate_meia_noite = trabalhado([*resto, 1440])
+            ht = ht if ate_meia_noite - ALMOCO_MAXIMO <= ht <= ate_meia_noite else 0
+        atual["ht"] = max(ht, 0) if resto else 0
+    return atual
+
+
 def ajustar_viradas(dias, limites=LIMITES):
     """Jornada que vira a noite: a batida que fecha a véspera (_saida_da_vespera) passa para ela
     (soma 1440) e sai do dia seguinte. Vale também para o acionamento depois da jornada; o de antes
@@ -158,8 +189,13 @@ def ajustar_viradas(dias, limites=LIMITES):
     meia-noite: o pedaço depois dela muda de dia junto com a batida."""
     ajustados = [{**d, "p": sorted(d["p"])} for d in dias]
     mudaram = {}
-    for anterior, atual in zip(ajustados, ajustados[1:]):
-        if atual["data"] - anterior["data"] != timedelta(days=1) or not _saida_da_vespera(anterior, atual, limites):
+    for anterior, atual, seguinte in zip(ajustados, ajustados[1:], [*ajustados[2:], None]):
+        if atual["data"] - anterior["data"] != timedelta(days=1):
+            continue
+        if mudou := _separar_repetida(anterior, atual, seguinte, limites):
+            mudaram[id(mudou)] = mudou
+            continue
+        if not _saida_da_vespera(anterior, atual, limites):
             continue
         saida = atual["p"][0]
         anterior["p"] = anterior["p"] + [saida + 1440]

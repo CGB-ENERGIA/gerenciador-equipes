@@ -16,6 +16,7 @@
               :options="[
                 { label: 'Dia', value: 'dia' },
                 { label: dados.calendario ? `Calendário (${nCalAlerta})` : 'Calendário', value: 'calendario' },
+                ...(podeMarcar ? [{ label: 'Folgas marcadas', value: 'folgas' }] : []),
                 { label: `Sugestões (${dados.diaPronto ? comSugestao.length : '…'})`, value: 'sugestoes' }
               ]"
             />
@@ -31,6 +32,19 @@
                 style="width: 160px"
                 @update:model-value="v => v && mudarInicio(v)"
               />
+              <q-input
+                :model-value="contarAte || ultimoPonto"
+                dense
+                outlined
+                type="date"
+                stack-label
+                label="Contar até"
+                title="Até que dia contar os dias trabalhados e as folgas"
+                style="width: 160px"
+                :min="dados.inicio || undefined"
+                :max="ultimoPonto || undefined"
+                @update:model-value="v => (contarAte = v && v < ultimoPonto ? v : '')"
+              />
               <q-btn-toggle
                 v-model="qtdDias"
                 no-caps
@@ -41,6 +55,11 @@
                 toggle-color="primary"
                 :options="[{ label: '15 dias', value: 15 }, { label: '31 dias', value: 31 }, { label: '45 dias', value: 45 }]"
               />
+            </template>
+            <template v-else-if="painel === 'folgas'">
+              <q-btn flat round dense icon="chevron_left" aria-label="Mês anterior" :disable="mesFolgas <= (dados.de || '').slice(0, 7)" @click="moverMes(-1)" />
+              <b>{{ mesFolgas.split('-').reverse().join('/') }}</b>
+              <q-btn flat round dense icon="chevron_right" aria-label="Próximo mês" :disable="mesFolgas >= (dados.ate || '').slice(0, 7)" @click="moverMes(1)" />
             </template>
             <template v-else>
             <q-btn flat round dense icon="chevron_left" aria-label="Dia anterior" :disable="!podeVoltar" @click="mover(-1)" />
@@ -141,11 +160,18 @@
               </q-chip>
               <q-toggle v-if="!fechadas.espelho" v-model="soAlerta" dense label="Só com alerta" />
               <div class="text-caption">{{ linhas.length }} pessoa(s)</div>
+              <template v-if="podeMarcar && !fechadas.espelho">
+                <q-space />
+                <span v-if="!marcados.length" class="text-caption">Marque quem trabalhou na folga para escolher outro dia.</span>
+                <q-btn unelevated no-caps color="primary" icon="event_available" :label="marcados.length ? `Marcar folga (${marcados.length})` : 'Marcar folga'" :disable="!marcados.length" @click="marcarFolga" />
+              </template>
             </div>
             <q-slide-transition>
               <div v-show="!fechadas.espelho" id="secao-espelho">
               <q-table
                 v-model:pagination="paginacao"
+                v-model:selected="selecao"
+                :selection="podeMarcar ? 'multiple' : 'none'"
                 class="cartao-painel q-card tabela-ponto"
                 flat
                 dense
@@ -308,8 +334,8 @@
                       <span class="grade__sem">{{ semana(d) }}</span>
                       <span class="grade__dia">{{ d.slice(8) }}/{{ d.slice(5, 7) }}</span>
                     </th>
-                    <th>Trab.</th>
-                    <th>Saldo</th>
+                    <th title="Dias com batida, até a data em Contar até">Dias trab.</th>
+                    <th title="Folgas que teve / folgas previstas, até a data em Contar até">Folga</th>
                     <th>Situação</th>
                   </tr>
                 </thead>
@@ -347,10 +373,10 @@
                           <template v-else>{{ d.cod }}</template>
                         </button>
                       </td>
-                      <td class="grade__num">{{ duracao(l.trabalhado) }}</td>
-                      <td class="grade__num" :class="classeSaldo(l.saldo)">{{ duracao(l.saldo) }}</td>
+                      <td class="grade__num">{{ l.periodo.trabalhados }}</td>
+                      <td class="grade__num" :class="{ 'saldo--menos': l.periodo.alertas.length }" :title="l.periodo.alertas[0]?.detalhe">{{ l.periodo.previstas ? `${l.periodo.teve}/${l.periodo.previstas}` : '—' }}</td>
                       <td class="grade__situacao">
-                        <span v-if="l.nAlertas" class="selo" :class="l.grave ? 'grave' : 'atencao'">{{ l.nAlertas }} alerta(s)</span>
+                        <span v-if="l.nAlertas" class="selo" :class="l.grave ? 'grave' : 'atencao'" :title="l.motivos">{{ l.nAlertas }} alerta(s)</span>
                         <span v-else class="grade__ok">Conforme</span>
                       </td>
                     </tr>
@@ -368,6 +394,11 @@
               <span class="legenda__item"><i class="cel cel--grave" />Alerta grave (CLT)</span>
             </div>
           </template>
+        </template>
+
+        <template v-else-if="painel === 'folgas' && mesFolgas">
+          <MarcarFolga v-if="aMarcar" ref="marcacao" :key="aMarcar.vez" class="q-mb-md" :dia="aMarcar.dia" :chapas="aMarcar.chapas" @mudou="atualizar" @fechar="aMarcar = null" />
+          <FolgasMarcadas :key="versaoFolgas" :mes="mesFolgas" :filtrar="comFiltros" :filtros="filtrosPorExtenso" @mudou="folgaExcluida" />
         </template>
 
         <template v-else>
@@ -500,18 +531,21 @@
 <script setup>
 import { semAcento } from '../utils/texto'
 import { abrirCalendario } from '../utils/ponto/calendario'
+import { contarPeriodo } from '../utils/ponto/folga'
 import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CabecalhoApp from '../components/CabecalhoApp.vue'
+import FolgasMarcadas from '../components/ponto/FolgasMarcadas.vue'
+import MarcarFolga from '../components/ponto/MarcarFolga.vue'
 import PainelRanking from '../components/ponto/PainelRanking.vue'
 import FiltroMultiplo from '../components/folgas/FiltroMultiplo.vue'
-import { PODE_VER_JORNADA, useSessao } from '../composables/useSessao'
+import { PODE_EDITAR_ESCALA, PODE_VER_JORNADA, useSessao } from '../composables/useSessao'
 
 definePage({ meta: { permissao: PODE_VER_JORNADA } })
 
 const route = useRoute()
 const router = useRouter()
-const { marcarSessaoExpirada } = useSessao()
+const { marcarSessaoExpirada, temPermissao } = useSessao()
 
 const GRAVES = new Set(['jornada_longa', 'sem_intervalo', 'interjornada', 'dias_seguidos'])
 const FILTROS = [
@@ -627,18 +661,24 @@ const soAlertaCal = ref(false)
 const codigoCal = ref('')
 
 const qtdDias = ref(31)
+const contarAte = ref('') // dias trabalhados e folgas do calendário; vazio: até o último ponto carregado
 const inicio = ref('') // vazio: o servidor escolhe o dia 16 do período atual
 // o que já foi carregado fica na memória da tela: voltar a um dia ou a um período é na hora.
 // O botão de atualizar esvazia os dois.
 const diasGuardados = new Map()
 const calendariosGuardados = new Map()
 const rankingsGuardados = new Map()
-function atualizar() {
+// a Escala mudou (folga excluída) ou pediram para atualizar: nada do que está guardado vale
+function esvaziar() {
   diasGuardados.clear()
   calendariosGuardados.clear()
   rankingsGuardados.clear()
   dados.value = { ...dados.value, calendario: null }
   carregarDia(dados.value.dia)
+}
+function atualizar() {
+  esvaziar()
+  versaoFolgas.value++
   if (rankingVisivel.value) carregarRanking()
   if (painel.value === 'calendario') carregarCalendario()
 }
@@ -665,7 +705,8 @@ function carregarDia(dia) {
 async function buscarDia(dia) {
   const vez = ++vezDia
   erro.value = ''
-  const guardado = dia && diasGuardados.get(dia)
+  const desde = inicio.value // as folgas do dia são contadas a partir da mesma data do calendário e do ranking
+  const guardado = dia && diasGuardados.get(`${dia}|${desde}`)
   if (guardado) {
     dados.value = { ...dados.value, ...guardado }
     carregandoDia.value = false
@@ -673,10 +714,10 @@ async function buscarDia(dia) {
   }
   carregandoDia.value = true
   try {
-    const { inicio: _inicio, horizonte: _horizonte, ...doDia } = await pedir('dia', dia ? { dia } : {})
+    const { inicio: _inicio, horizonte: _horizonte, ...doDia } = await pedir('dia', { ...(dia ? { dia } : {}), ...(desde ? { inicio: desde } : {}) })
     if (vez !== vezDia) return // chegou um pedido mais novo
     const partes = { ...doDia, diaPronto: true }
-    if (partes.dia) diasGuardados.set(partes.dia, partes)
+    if (partes.dia) diasGuardados.set(`${partes.dia}|${desde}`, partes)
     dados.value = { ...dados.value, ...partes }
   } catch (e) {
     if (vez === vezDia) erro.value = e.message
@@ -714,14 +755,16 @@ async function carregarCalendario() {
     if (vez === vezCal) carregandoCal.value = false
   }
 }
-onMounted(() => carregarDia())
+onMounted(() => carregarDia(/^\d{4}-\d{2}-\d{2}$/.test(route.query.dia || '') ? route.query.dia : undefined))
 watch(qtdDias, carregarCalendario)
 watch([painel, aberta], () => {
   if (!dados.value.calendario && (painel.value === 'calendario' || aberta.value)) carregarCalendario()
 })
-// a data "A partir de" é uma só: vale para o calendário e para o ranking
+// a data "A partir de" é uma só: vale para o calendário, o ranking e as folgas do dia
 function mudarInicio(v) {
   inicio.value = v
+  contarAte.value = ''
+  carregarDia(dados.value.dia)
   if (painel.value === 'calendario') carregarCalendario()
   else dados.value = { ...dados.value, calendario: null } // o do período antigo; o novo é pedido quando a aba abrir
 }
@@ -751,17 +794,50 @@ function comFiltros(pessoas) {
       (!termo || semAcento(`${p.chapa} ${p.nome}`).includes(termo))
   )
 }
+// "Menos folga que o previsto" é do período: quem está de folga no dia escolhido também entra na lista desse alerta
+const foraDoDia = computed(() => comFiltros(dados.value.pessoas_sem_dia || []).filter(p => p.alertas.some(a => a.codigo === 'menos_folga')))
 const linhas = computed(() =>
-  filtradas.value
+  (codigo.value === 'menos_folga' ? [...filtradas.value, ...foraDoDia.value] : filtradas.value)
     .filter(p => !codigo.value || p.alertas.some(a => (codigo.value === 'graves' ? a.nivel === 'grave' : a.codigo === codigo.value)))
     .filter(p => !soAlerta.value || p.alertas.length)
 )
+// quem foi marcado no Espelho para a marcação de folga; quem sai da lista pelo filtro não vai junto
+const podeMarcar = computed(() => temPermissao(PODE_EDITAR_ESCALA) && !dados.value.simulado)
+const selecao = ref([])
+const marcados = computed(() => {
+  const naLista = new Set(linhas.value.map(p => p.chapa))
+  return selecao.value.filter(p => naLista.has(p.chapa))
+})
+watch(() => dados.value.dia, () => (selecao.value = []))
+// quem está sendo marcado agora, na aba Folgas marcadas, acima da lista
+const aMarcar = ref(null)
+const marcacao = ref(null)
+let vezes = 0
+function marcarFolga() {
+  aMarcar.value = { dia: dados.value.dia, chapas: marcados.value.map(p => p.chapa), vez: ++vezes }
+  selecao.value = []
+  mesEscolhido.value = dados.value.dia.slice(0, 7)
+  painel.value = 'folgas'
+}
+function folgaExcluida(m) {
+  marcacao.value?.desfeita(m)
+  esvaziar()
+}
+// a aba Folgas marcadas mostra um mês calendário por vez; começa no do dia da tela
+const mesEscolhido = ref('')
+const mesFolgas = computed(() => mesEscolhido.value || (dados.value.dia || '').slice(0, 7))
+const versaoFolgas = ref(0) // muda para a lista ser pedida de novo
+function moverMes(passo) {
+  const [ano, mes] = mesFolgas.value.split('-').map(Number)
+  mesEscolhido.value = new Date(Date.UTC(ano, mes - 1 + passo, 1)).toISOString().slice(0, 7)
+}
 const comSugestao = computed(() => filtradas.value.filter(p => p.sugestoes.length))
 const totalComAlerta = computed(() => filtradas.value.filter(p => p.alertas.length).length)
 const totalGraves = computed(() => filtradas.value.filter(p => p.alertas.some(a => a.nivel === 'grave')).length)
 const codigosDoDia = computed(() => {
   const n = {}
   for (const p of filtradas.value) for (const a of p.alertas) n[a.codigo] = (n[a.codigo] || 0) + 1
+  if (foraDoDia.value.length) n.menos_folga = (n.menos_folga || 0) + foraDoDia.value.length
   return Object.entries(n)
     .map(([c, qtd]) => ({ codigo: c, n: qtd }))
     .sort((a, b) => Number(GRAVES.has(b.codigo)) - Number(GRAVES.has(a.codigo)) || b.n - a.n)
@@ -893,18 +969,29 @@ const classeCelula = d => [
   { 'cel--alerta': d.alertas.length, 'cel--grave': d.alertas.some(a => a.nivel === 'grave') }
 ]
 
+const ultimoPonto = computed(() => {
+  let ultimo = ''
+  for (const e of dados.value.calendario || []) for (const d of e.dias) if (d.data > ultimo && d.batidas.length) ultimo = d.data
+  return ultimo
+})
+// as contas de cada pessoa e todos os alertas dela: os de cada dia e o do período (menos folga que o previsto)
+const periodos = computed(() => new Map((dados.value.calendario || []).map(e => {
+  const periodo = contarPeriodo(e, contarAte.value)
+  return [e, { periodo, alertas: [...e.dias.flatMap(d => d.alertas), ...periodo.alertas] }]
+})))
+const alertasDe = e => periodos.value.get(e).alertas
 const diasCal = computed(() => (dados.value.calendario?.[0]?.dias || []).map(d => d.data))
 const calDosFiltros = computed(() => comFiltros(dados.value.calendario || []))
 const calFiltrado = computed(() =>
   calDosFiltros.value
-    .filter(e => !soAlertaCal.value || e.dias.some(d => d.alertas.length))
-    .filter(e => !codigoCal.value || e.dias.some(d => d.alertas.some(a => a.codigo === codigoCal.value)))
+    .filter(e => !soAlertaCal.value || alertasDe(e).length)
+    .filter(e => !codigoCal.value || alertasDe(e).some(a => a.codigo === codigoCal.value))
 )
-const nCalAlerta = computed(() => calDosFiltros.value.filter(e => e.dias.some(d => d.alertas.length)).length)
+const nCalAlerta = computed(() => calDosFiltros.value.filter(e => alertasDe(e).length).length)
 const codigosCal = computed(() => {
   const n = {}
   for (const e of calDosFiltros.value) {
-    const vistos = new Set(e.dias.flatMap(d => d.alertas.map(a => a.codigo)))
+    const vistos = new Set(alertasDe(e).map(a => a.codigo))
     for (const c of vistos) n[c] = (n[c] || 0) + 1
   }
   return Object.entries(n)
@@ -953,16 +1040,14 @@ function recolherTodas() {
 }
 
 function resumoDaPessoa(p) {
-  const comPonto = p.dias.filter(d => d.batidas.length)
-  const trabalhado = comPonto.length ? comPonto.reduce((t, d) => t + (d.ht || 0), 0) : null
-  const alertas = p.dias.flatMap(d => d.alertas)
+  const { periodo, alertas } = periodos.value.get(p)
   const dia = p.dias.find(d => d.hb && d.s?.[0])
   return {
     id: p.chapa,
     p,
     horario: dia ? previsto(dia.s) : '—',
-    trabalhado,
-    saldo: comPonto.length ? trabalhado - comPonto.reduce((t, d) => t + (d.hb || 0), 0) : null,
+    periodo,
+    motivos: [...new Set(alertas.map(a => dados.value.artigos?.[a.codigo] || a.codigo))].join('; ') || undefined,
     nAlertas: alertas.length,
     grave: alertas.some(a => a.nivel === 'grave')
   }
@@ -973,7 +1058,7 @@ const montagem = computed(() => {
   let ocultas = 0
   for (const [id, lista] of grupos.value) {
     const aberto = estaAberta(id)
-    saida.push({ grupo: true, id, aberto, n: lista.length, comAlerta: lista.filter(p => p.dias.some(d => d.alertas.length)).length })
+    saida.push({ grupo: true, id, aberto, n: lista.length, comAlerta: lista.filter(p => alertasDe(p).length).length })
     if (!aberto) continue
     for (const p of lista) {
       if (pessoas >= limite.value) ocultas++
@@ -1021,6 +1106,10 @@ async function abrirCelula(chapa, data) {
   await abrirPessoa(chapa)
 }
 
+const filtrosPorExtenso = computed(() => [
+  ...FILTROS.filter(f => filtros[f.campo].length).map(f => `${f.rotulo}: ${filtros[f.campo].join(', ')}`),
+  ...(busca.value ? [`Busca: ${busca.value}`] : [])
+].join(' · '))
 const temFiltro = computed(() => Boolean(busca.value) || FILTROS.some(f => filtros[f.campo].length))
 function limparFiltros() {
   busca.value = ''

@@ -104,10 +104,13 @@ def _dias_refeitos(session, de, ate, chapas, previsto):
     """Os dias com saída depois da meia-noite ou acionamento, refeitos (he/acionamentos.py).
     'previsto' é o JSON de _previsto_da_jornada. Só vêm do banco os dias que podem mudar."""
     linhas = consulta(session, """
-        select chapa, data, batidas, previsto, htrab, hbase, origem from he_batidas
-         where ($1::date is null or data >= $1::date - 2) and ($2::date is null or data <= $2::date + 1)
+        select chapa, data, batidas, previsto, htrab, hbase, origem from he_batidas h
+         where ($1::date is null or data >= $1::date - 2) and ($2::date is null or data <= $2::date + 2)
            and ($3::text[] is null or chapa = any($3::text[]))
-           and (jsonb_array_length(batidas) % 2 = 1 or jsonb_array_length(batidas) >= 4 or (batidas->>0)::int < 360)""", [de, ate, chapas])
+           and (jsonb_array_length(batidas) % 2 = 1 or jsonb_array_length(batidas) >= 4 or (batidas->>0)::int < 360
+             or (origem = 'bruto' and (batidas->>-1)::int < (batidas->>0)::int)
+             or (origem = 'tratado' and exists (select 1 from he_batidas v where v.chapa = h.chapa and v.data = h.data - 1
+                   and v.origem = 'bruto' and v.batidas->>-1 = h.batidas->>0)))""", [de, ate, chapas])
     return acionamentos.refazer(linhas, {(x["c"], x["d"]): x for x in json.loads(previsto)})
 
 

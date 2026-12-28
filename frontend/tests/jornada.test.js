@@ -362,6 +362,30 @@ test('confirmação: pendente → confirmada → alterada depois (precisa justif
   assert.deepEqual(alt.map(a => [a[0], a[1], a[3]]), [['1', '2026-12-22', 'FER']])
 })
 
+test('confirmação: a troca de folga não desconfirma a equipe; mexer no dia depois, sim', () => {
+  const { G, M } = novo()
+  G.S.emps = trio().slice(0, 2)
+  G.S.aj['1'] = { '2026-12-22': { c: 'T', hq: 'adm', t: 1 } }
+  M.gsigNovo()
+  M.resetCFS()
+  const k = 'Bacabal · BAC-01'
+  G.S.tp[M.cfKey(k)] = M.cfNovo(k)
+  G.S.aj['1'] = {
+    '2026-12-20': { c: 'T', t: 9, tf: 9, par: '2026-12-22' },
+    '2026-12-22': { c: 'F', t: 9, tf: 9, par: '2026-12-20', ant: { c: 'T', hq: 'adm' } }
+  }
+  M.gsigNovo()
+  M.resetCFS()
+  assert.equal(M.cfEstado(k).s, 'c')
+  const o = M.evalEmp(G.S.emps[0], '2026-12')
+  assert.deepEqual([o.codes[M.dn('2026-12-20')], o.codes[M.dn('2026-12-22')]], ['T', 'F'])
+  // a gravação da Escala junta os campos: o 't' novo é que diz que mexeram no dia depois
+  G.S.aj['1']['2026-12-22'] = { c: 'FER', t: 10, tf: 9, ant: { c: 'T' } }
+  M.gsigNovo()
+  M.resetCFS()
+  assert.equal(M.cfEstado(k).s, 'x')
+})
+
 test('confirmação: a chave vale por mês e por período escolhido', () => {
   const { G, M } = novo()
   assert.equal(M.cfKey('X'), 'cf|2026-12|X')
