@@ -57,7 +57,9 @@ ARTIGOS = {
 GRAVES = {"jornada_longa", "sem_intervalo", "interjornada", "dias_seguidos"}
 
 
-FOLGAS = {"F", "FO", "FC", "FB"}  # códigos de folga da Escala; feriado, férias e sobreaviso não entram
+# os códigos que a Escala conta como repouso (REST em frontend/src/utils/jornada/motor.js); feriado e férias não
+# entram. O sobreaviso (SA) é folga enquanto ninguém é acionado: com batida, foi folga trabalhada
+FOLGAS = {"F", "FO", "FC", "FB", "SA"}
 
 
 def folga_prevista(da_escala, previsto, base):

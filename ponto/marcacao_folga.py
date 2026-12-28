@@ -95,7 +95,7 @@ def _situacao_do_dia(prevista, batidas):
         return "T"
     if not prevista:
         return ""
-    return "F" if prevista["cod"] in regras.FOLGAS or prevista["cod"] == "SA" else "FE" if prevista["cod"] == "FE" else ""
+    return "F" if prevista["cod"] in regras.FOLGAS else "FE" if prevista["cod"] == "FE" else ""
 
 
 def _apurado_ate(session):

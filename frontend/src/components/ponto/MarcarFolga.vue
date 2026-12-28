@@ -118,7 +118,7 @@ const hora = m => `${String(Math.floor((m % 1440) / 60)).padStart(2, '0')}:${Str
 
 const mes = computed(() => props.dia.slice(0, 7).split('-').reverse().join('/'))
 const codigoEm = (p, data) => p.dias[data]?.[0] || '?'
-const NOMES = { T: 'Trabalho', TF: 'Trabalho no feriado', F: 'Folga', FO: 'Folga', FC: 'Folga', FB: 'Folga', FE: 'Feriado' }
+const NOMES = { T: 'Trabalho', TF: 'Trabalho no feriado', F: 'Folga', FO: 'Folga', FC: 'Folga', FB: 'Folga', SA: 'Sobreaviso', FE: 'Feriado' }
 const trocasDe = p => [
   { data: props.dia, antes: p.cod, depois: p.cod === 'FE' ? 'TF' : 'T' },
   ...(datas[p.chapa] ? [{ data: datas[p.chapa], antes: codigoEm(p, datas[p.chapa]), depois: 'F' }] : [])
@@ -263,7 +263,8 @@ small {
 .cod--F,
 .cod--FO,
 .cod--FC,
-.cod--FB {
+.cod--FB,
+.cod--SA {
   color: #5c4600;
   background: #fbd95f;
 }

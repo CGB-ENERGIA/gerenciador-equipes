@@ -277,7 +277,7 @@ def test_folga_prevista_e_trabalhada():
     assert "folga_trabalhada" not in alertas(linha(), ausentes={"10": "FER"})
 
 
-@pytest.mark.parametrize("cod, alerta", [("F", True), ("FO", True), ("FC", True), ("FB", True), ("FE", False), ("FER", False), ("SA", False), ("T", False)])
+@pytest.mark.parametrize("cod, alerta", [("F", True), ("FO", True), ("FC", True), ("FB", True), ("FE", False), ("FER", False), ("SA", True), ("T", False)])
 def test_folga_trabalhada_pela_escala(cod, alerta):
     quando = date(2026, 12, 21)
     r = {"chapa": "10", "data": quando, "batidas": [H(7), H(16)], "previsto": None, "hbase": None, "htrab": H(9), "origem": "bruto"}

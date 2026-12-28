@@ -241,6 +241,16 @@ def test_a_nova_folga_pode_ser_em_dia_que_ja_passou_se_ele_nao_bateu_ponto(tela,
     assert {d: a["c"] for d, a in doc["m"].items()} == {"2026-12-25": "T", "2026-12-24": "F"}
 
 
+def test_sobreaviso_vale_como_folga_igual_na_escala():
+    sa = previsto("SA")
+    assert mf.motivo_da_origem(sa, [420, 960], NATAL) == ""  # acionado: pode ganhar outro dia
+    assert "Não há batida" in mf.motivo_da_origem(sa, [], NATAL)
+    assert mf.motivo_do_destino(sa, [], SEGUNDA, NATAL) == "Folga já prevista para esta data."
+    ajustes = {"2026-12-25": {"c": "SA", "t": 1}}
+    novo = mf.ajustes_da_troca({}, None, ajustes, NATAL, SEGUNDA, "SA", 420, 9)["2026-12-25"]
+    assert novo["c"] == "T" and novo["antes"] == {"c": "SA", "t": 1}  # excluir devolve o sobreaviso
+
+
 def test_avisa_semana_sem_folga_e_mais_de_seis_dias_seguidos_sem_impedir(tela):
     # segunda 21/12 a domingo 27/12; a única folga da semana, no domingo, foi trabalhada
     d = lambda n: date(2026, 12, n)  # noqa: E731
