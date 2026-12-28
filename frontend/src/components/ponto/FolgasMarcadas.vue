@@ -43,7 +43,10 @@
             <th scope="row">{{ m.nome }}<small>{{ m.chapa }} · {{ m.funcao }}{{ m.equipe ? ` · ${m.equipe}` : '' }}</small></th>
             <td>{{ m.supervisor || '—' }}</td>
             <td>{{ dataBR(m.de) }} ({{ semana(m.de) }})</td>
-            <td>{{ dataBR(m.para) }} ({{ semana(m.para) }})</td>
+            <td>
+              {{ dataBR(m.para) }} ({{ semana(m.para) }})
+              <span v-for="a in m.avisos || []" :key="a" class="aviso"><q-icon name="warning" size="16px" /> {{ a }}</span>
+            </td>
             <td class="text-right">
               <span v-if="m.motivo" class="ruim">{{ m.motivo }}</span>
               <q-btn
@@ -144,6 +147,18 @@ async function excluir(m) {
 </script>
 
 <style scoped>
+.aviso {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #9a4b00;
+}
+.body--dark .aviso {
+  color: #ffb870;
+}
 .rolagem {
   overflow-x: auto;
 }

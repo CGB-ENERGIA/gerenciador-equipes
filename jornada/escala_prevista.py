@@ -14,7 +14,8 @@ ponto/ponto_diario.py. Se a regra mudar na Escala, muda aqui também; os testes
 
 Cada dia sai assim: {"data", "cod", "trabalha", "turno", "s", "hb"}, com 's' no
 formato do ponto (entrada, saída para o intervalo, volta, saída; a que passa
-da meia-noite soma 1440) e 'hb' as horas da jornada do dia, em minutos.
+da meia-noite soma 1440) e 'hb' as horas da jornada do dia, em minutos. 'reg12' diz
+que a pessoa trabalha 12x36.
 """
 
 import unicodedata
@@ -175,7 +176,8 @@ def dia_previsto(emp, ciclo, dia, ajustes=None, ausencias=(), feriados=frozenset
     base = codigo_base(emp, ciclo, dia, ausencias, feriados)
     cod = ajuste["c"] if ajuste and ajuste.get("c") else base
     trabalha = cod in TRABALHO and ciclo is not None
-    saida = {"data": dia, "cod": cod, "trabalha": trabalha, "turno": None, "s": [0, 0, 0, 0], "hb": 0}
+    saida = {"data": dia, "cod": cod, "trabalha": trabalha, "turno": None, "s": [0, 0, 0, 0], "hb": 0,
+             "reg12": bool(ciclo and ciclo.get("reg12"))}
     if trabalha:
         e, si, vo, sa, turno = horas_do_dia(emp, ciclo, dia, ajuste)
         s, hb = _no_formato_do_ponto(e, si, vo, sa)

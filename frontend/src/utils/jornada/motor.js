@@ -118,9 +118,9 @@ function timeline(e,A,B){
   return D}
 function evalEmp0(e,ym){
   const R=rng(ym),A=R.a-35,B=R.mb+15,D=timeline(e,A,B),H=hor(e);
-  /* plantão em ciclo próprio (4x2, 6S, 2x1): as folgas giram e não casam com a semana; isso não é violação, então o mínimo de repousos no período arredonda para baixo e as regras de semana fechada não se aplicam */
+  /* plantão em ciclo próprio (4x2, 6S, 2x1): as folgas giram e não casam com a semana; isso não é violação, então as regras de semana fechada não se aplicam. No mês inteiro o mínimo é o mesmo de todos (9 em 30/31 dias, Cl. 10 §2 III); só no mês incompleto (vigência, férias) ele arredonda para baixo */
   const rot=/^PL/.test(e.ciclo||'')||turObrig(e),arr=rot?Math.floor:Math.ceil;
-  const o={e,D,codes:{},trab:0,rep:0,aus:0,dom:0,seq:0,fo:0,min:arr(2*(R.b-R.a+1)/7),al:[],bad:new Set(),hmes:0,hdesc:0,he50:0,he100:0,hfer:0,deb:0,bh:{},days:[],sev:''};
+  const o={e,D,codes:{},trab:0,rep:0,aus:0,dom:0,seq:0,fo:0,min:(R.full?Math.ceil:arr)(2*(R.b-R.a+1)/7),al:[],bad:new Set(),hmes:0,hdesc:0,he50:0,he100:0,hfer:0,deb:0,bh:{},days:[],sev:''};
   const add=(sev,quando,txt,cl,dia)=>{o.al.push({sev,quando,txt,cl,dia});if(dia!=null&&sev==='v')o.bad.add(dia)};
   const C=n=>D[n]?D[n].c:base(e,n);
   for(let n=R.ma;n<=R.mb;n++)o.codes[n]=C(n);

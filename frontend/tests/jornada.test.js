@@ -491,3 +491,17 @@ test('montaEmp: o turno gravado na pessoa vale também para o 12x36 dado pelo re
   G.S.tp = { 'tv|200': { tu: 'B' } }
   assert.equal(M.montaEmp(c, e).tu, undefined) // voltou ao ciclo da equipe
 })
+
+test('plantão: 9 folgas no mês inteiro de 30/31 dias, 8 em fevereiro, e proporcional no mês incompleto', () => {
+  const { G, M } = novo()
+  for (const ciclo of ['PL16-4x2', 'PL8-2x1', '5x2-SD']) {
+    const e = emp({ ciclo, off: 0 })
+    G.S.emps = [e]
+    M.gsigNovo()
+    assert.deepEqual(['2027-01', '2027-02', '2027-03'].map(mes => M.evalEmp(e, mes).min), [9, 8, 9], ciclo)
+  }
+  const p = emp({ ciclo: 'PL8-2x1', off: 0 })
+  G.S.emps = [p]
+  M.gsigNovo()
+  assert.equal(M.evalEmp(p, '2026-12').minP, 4) // 16 a 31/12: 4,57 arredonda para baixo no plantão
+})

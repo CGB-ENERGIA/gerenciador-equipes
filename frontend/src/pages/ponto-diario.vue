@@ -139,6 +139,7 @@
                 v-for="c in codigosDoDia"
                 :key="c.codigo"
                 clickable
+                :class="{ apagado: codigo && !doFiltro(c.codigo) }"
                 :color="codigo === c.codigo ? 'primary' : GRAVES.has(c.codigo) ? 'red-2' : 'orange-2'"
                 :text-color="codigo === c.codigo ? 'white' : GRAVES.has(c.codigo) ? 'red-10' : 'orange-10'"
                 @click="codigo = codigo === c.codigo ? '' : c.codigo"
@@ -220,10 +221,10 @@
                 <template #body-cell-alertas="{ row }">
                   <q-td>
                     <span
-                      v-for="a in row.alertas"
+                      v-for="a in alertasEmOrdem(row.alertas)"
                       :key="a.codigo"
                       class="selo"
-                      :class="a.nivel"
+                      :class="[a.nivel, codigo && (doFiltro(a.codigo) ? 'destacado' : 'apagado')]"
                       :title="a.detalhe"
                     >{{ dados.artigos?.[a.codigo] || a.codigo }}</span>
                     <span v-if="!row.alertas.length" class="text-caption">—</span>
@@ -310,6 +311,7 @@
                 v-for="c in codigosCal"
                 :key="c.codigo"
                 clickable
+                :class="{ apagado: codigoCal && codigoCal !== c.codigo }"
                 :color="codigoCal === c.codigo ? 'primary' : GRAVES.has(c.codigo) ? 'red-2' : 'orange-2'"
                 :text-color="codigoCal === c.codigo ? 'white' : GRAVES.has(c.codigo) ? 'red-10' : 'orange-10'"
                 @click="codigoCal = codigoCal === c.codigo ? '' : c.codigo"
@@ -358,7 +360,7 @@
                         <button
                           type="button"
                           class="cel"
-                          :class="classeCelula(d)"
+                          :class="classeCelula(d, l)"
                           :title="tituloDaCelula(d)"
                           @click="abrirCelula(l.p.chapa, d.data)"
                         >
@@ -374,9 +376,9 @@
                         </button>
                       </td>
                       <td class="grade__num">{{ l.periodo.trabalhados }}</td>
-                      <td class="grade__num" :class="{ 'saldo--menos': l.periodo.alertas.length }" :title="l.periodo.alertas[0]?.detalhe">{{ l.periodo.previstas ? `${l.periodo.teve}/${l.periodo.previstas}` : '—' }}</td>
+                      <td class="grade__num" :class="{ 'saldo--menos': l.periodo.alertas.length, 'apagado': codigoCal && codigoCal !== 'menos_folga' }" :title="l.periodo.alertas[0]?.detalhe">{{ l.periodo.previstas ? `${l.periodo.teve}/${l.periodo.previstas}` : '—' }}</td>
                       <td class="grade__situacao">
-                        <span v-if="l.nAlertas" class="selo" :class="l.grave ? 'grave' : 'atencao'" :title="l.motivos">{{ l.nAlertas }} alerta(s)</span>
+                        <span v-if="l.nAlertas" class="selo" :class="l.grave ? 'grave' : 'atencao'" :title="l.motivos">{{ codigoCal ? `${l.nFiltrados} de ${l.nAlertas}` : l.nAlertas }} alerta(s)</span>
                         <span v-else class="grade__ok">Conforme</span>
                       </td>
                     </tr>
@@ -832,6 +834,9 @@ function moverMes(passo) {
   mesEscolhido.value = new Date(Date.UTC(ano, mes - 1 + passo, 1)).toISOString().slice(0, 7)
 }
 const comSugestao = computed(() => filtradas.value.filter(p => p.sugestoes.length))
+// o alerta é o que está filtrado na aba Dia? "graves" são todos os da CLT
+const doFiltro = c => (codigo.value === 'graves' ? GRAVES.has(c) : c === codigo.value)
+const alertasEmOrdem = lista => (codigo.value ? [...lista].sort((a, b) => Number(doFiltro(b.codigo)) - Number(doFiltro(a.codigo))) : lista)
 const totalComAlerta = computed(() => filtradas.value.filter(p => p.alertas.length).length)
 const totalGraves = computed(() => filtradas.value.filter(p => p.alertas.some(a => a.nivel === 'grave')).length)
 const codigosDoDia = computed(() => {
@@ -964,8 +969,11 @@ const tituloDaCelula = d =>
   ]
     .filter(Boolean)
     .join('\n')
-const classeCelula = d => [
+// com um alerta filtrado, só os dias dele ficam em destaque; o de folgas é do período e destaca as folgas trabalhadas
+const temOFiltrado = (d, l) => (codigoCal.value === 'menos_folga' ? l.folgasTrabalhadas.has(d.data) : d.alertas.some(a => a.codigo === codigoCal.value))
+const classeCelula = (d, l) => [
   d.batidas.length ? 'cel--batida' : `c-${d.cod}`,
+  codigoCal.value && (temOFiltrado(d, l) ? 'destacado' : 'apagado'),
   { 'cel--alerta': d.alertas.length, 'cel--grave': d.alertas.some(a => a.nivel === 'grave') }
 ]
 
@@ -1049,6 +1057,10 @@ function resumoDaPessoa(p) {
     periodo,
     motivos: [...new Set(alertas.map(a => dados.value.artigos?.[a.codigo] || a.codigo))].join('; ') || undefined,
     nAlertas: alertas.length,
+    nFiltrados: alertas.filter(a => a.codigo === codigoCal.value).length,
+    folgasTrabalhadas: new Set(codigoCal.value === 'menos_folga'
+      ? p.folgas_previstas.map(n => p.dias[n]).filter(d => d.batidas.length && (!contarAte.value || d.data <= contarAte.value)).map(d => d.data)
+      : []),
     grave: alertas.some(a => a.nivel === 'grave')
   }
 }
@@ -1290,6 +1302,23 @@ function limparFiltros() {
 .selo.atencao {
   background: #fff0cc;
   color: #7a5200;
+}
+/* com um alerta filtrado: ele em destaque, o resto apagado (volta ao passar o mouse ou focar) */
+.apagado {
+  opacity: 0.35;
+  transition: opacity 150ms;
+}
+.apagado:hover,
+.apagado:focus-visible {
+  opacity: 1;
+}
+.selo.destacado {
+  outline: 2px solid currentColor;
+  outline-offset: -1px;
+}
+.cel.destacado {
+  outline: 2px solid var(--marca-texto);
+  outline-offset: 1px;
 }
 .celula-pessoa {
   min-width: 190px;

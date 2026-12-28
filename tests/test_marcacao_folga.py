@@ -97,6 +97,8 @@ def tela(banco, monkeypatch):  # noqa: F811
     from jornada import jornada_he
     monkeypatch.setattr(mf, "SessionLocal", jornada_he.SessionLocal)
     pessoas = [{"chapa": c, "nome": c, "funcao": "", "base": "BACABAL", "equipe": "E", "supervisor": ""} for c in ("10", "20")]
+    monkeypatch.setattr(mf.folgas, "_hoje", lambda: NATAL)
+    monkeypatch.setattr(mf, "_apurado_ate", lambda _s: NATAL)
     monkeypatch.setattr(mf, "roster", lambda _s, com_livres=False: pessoas)
     dias = {NATAL: F, SEGUNDA: T, NATAL + timedelta(days=1): F}
     monkeypatch.setattr(ponto_diario, "ler_escala", lambda *_a: {
@@ -182,10 +184,11 @@ def test_excluir_devolve_o_ajuste_que_havia(tela, monkeypatch):
     gravados, escopo = tela
     havia = {"2026-12-28": {"c": "T", "hq": "adm", "h": ["08:00"], "t": 1}}
     ajustes = {**havia, **mf.ajustes_da_troca({}, None, havia, NATAL, SEGUNDA, "F", 420, 7)}
-    monkeypatch.setattr(ponto_diario, "ler_escala", lambda *_a: {"emps": {"10": {"_id": "0010"}, "20": {"_id": "20"}}, "ajustes": {"10": ajustes}})
+    monkeypatch.setattr(ponto_diario, "ler_escala", lambda *_a: {
+        "previstos": {"10": {}}, "emps": {"10": {"_id": "0010"}, "20": {"_id": "20"}}, "ajustes": {"10": ajustes}})
     monkeypatch.setattr(mf.nucleo, "consulta", lambda _s, _sql, **p: gravados.append(p) or [{"id": "0010"}])
     [m] = cliente(ADMIN).get("/api/marcacao-folga?dia=2026-12-25").get_json()["marcadas"]
-    assert (m["chapa"], m["de"], m["para"], m["motivo"], m["feriado"]) == ("10", "2026-12-25", "2026-12-28", "", False)
+    assert (m["chapa"], m["de"], m["para"], m["motivo"], m["avisos"], m["feriado"]) == ("10", "2026-12-25", "2026-12-28", "", [], False)
     excluir = lambda quem, **c: cliente(quem).post("/api/marcacao-folga/excluir", json=c)  # noqa: E731
     assert excluir(ADMIN, dia="2026-12-26", chapa="10").status_code == 404
     escopo[0] = {"20"}
@@ -200,11 +203,11 @@ def test_excluir_devolve_o_ajuste_que_havia(tela, monkeypatch):
 
 def test_consultar_devolve_o_motivo_de_cada_dia(tela):
     r = cliente(ADMIN).post("/api/marcacao-folga/consultar", json={"dia": "2026-12-25", "chapas": ["10"]})
-    assert (r.get_json()["de"], r.get_json()["ate"]) == ("2026-12-16", "2026-12-31")
+    assert (r.get_json()["de"], r.get_json()["ate"]) == ("2026-12-25", "2026-12-31")  # de hoje em diante
     [p] = r.get_json()["pessoas"]
     assert p["chapa"] == "10" and p["motivo"] == "" and p["batidas"] == [420, 960]
-    assert p["dias"]["2026-12-28"] == ["T", ""]
-    assert p["dias"]["2026-12-26"] == ["F", "Folga já prevista para esta data."]
+    assert p["dias"]["2026-12-28"] == ["T", "", []]
+    assert p["dias"]["2026-12-26"] == ["F", "Folga já prevista para esta data.", []]
 
 
 def calendario(previstos, linhas, quantos=4):
@@ -220,3 +223,38 @@ def test_folgas_previstas_vao_ate_o_ultimo_ponto_e_ferias_nao_e_folga():
     assert c["folgas_previstas"] == [0, 1]  # a folga do dia 28 ainda não chegou
     assert calendario([T, F, T], [(0, [420, 960]), (2, [420])], 3)["folgas_previstas"] == [1]
     assert calendario([previsto("FER"), T], [(1, [420, 960])], 2)["folgas_previstas"] == []
+
+
+def test_a_nova_folga_nao_pode_ser_em_dia_que_ja_passou(tela, monkeypatch):
+    assert mf.motivo_do_destino(T, [], SEGUNDA, NATAL, SEGUNDA) == ""  # hoje ainda pode
+    assert mf.motivo_do_destino(T, [], SEGUNDA, NATAL, SEGUNDA + timedelta(days=1)) == "Este dia já passou."
+    gravados, _ = tela
+    monkeypatch.setattr(mf.folgas, "_hoje", lambda: SEGUNDA + timedelta(days=1))
+    r = marcar(ADMIN, ("10", "2026-12-28"))
+    assert r.status_code == 422 and r.get_json()["erros"] == {"10": "Este dia já passou."} and gravados == []
+    consulta = lambda: cliente(ADMIN).post("/api/marcacao-folga/consultar", json={"dia": "2026-12-25", "chapas": ["10"]}).get_json()  # noqa: E731
+    assert consulta()["de"] == "2026-12-29" and consulta()["pessoas"][0]["motivo"] == ""
+    monkeypatch.setattr(mf.folgas, "_hoje", lambda: date(2027, 1, 2))
+    assert "já acabou" in consulta()["pessoas"][0]["motivo"]
+
+
+def test_avisa_semana_sem_folga_e_mais_de_seis_dias_seguidos_sem_impedir(tela):
+    # segunda 21/12 a domingo 27/12; a única folga da semana, no domingo, foi trabalhada
+    d = lambda n: date(2026, 12, n)  # noqa: E731
+    previstos = {d(n): F if n in (20, 27) else T for n in range(16, 32)}
+    batidas = {d(27): [420, 960]}
+    fora = mf.avisos_da_troca(previstos, batidas, d(27), d(30))
+    assert fora == ["A semana de 21/12 a 27/12 fica sem folga.", "9 dias seguidos de trabalho, de 21/12 a 29/12."]
+    assert mf.avisos_da_troca(previstos, batidas, d(27), d(23)) == ["8 dias seguidos de trabalho, de 24/12 a 31/12."]
+    assert mf.avisos_da_troca({**previstos, d(30): F}, batidas, d(27), d(24)) == []
+    # dia já apurado e sem batida interrompe a sequência, mas a falta não é repouso da semana
+    foi = {**{d(n): [420, 960] for n in range(16, 28)}, d(23): []}
+    assert mf.avisos_da_troca(previstos, foi, d(27), d(30), d(27)) == ["A semana de 21/12 a 27/12 fica sem folga."]
+    assert mf.avisos_da_troca(previstos, {**foi, d(23): [420]}, d(27), d(30), d(27)) == [
+        "A semana de 21/12 a 27/12 fica sem folga.", "14 dias seguidos de trabalho, de 16/12 a 29/12."]
+    # feriado não é repouso, sobreaviso sem acionamento é
+    assert len(mf.avisos_da_troca({**previstos, d(25): previsto("FE")}, batidas, d(27), d(28))) == 1
+    assert mf.avisos_da_troca({**previstos, d(25): previsto("SA")}, batidas, d(27), d(28)) == []
+    # o aviso vem na consulta e na lista, e a marcação grava
+    gravados, _ = tela
+    assert marcar(ADMIN, ("10", "2026-12-28")).status_code == 200 and gravados

@@ -1,4 +1,5 @@
 import { defineRouter } from '#q-app'
+import { Dialog } from 'quasar'
 import { routes, handleHotUpdate } from 'vue-router/auto-routes'
 import {
   createMemoryHistory,
@@ -8,6 +9,7 @@ import {
 } from 'vue-router'
 
 import { useSessao } from '../composables/useSessao'
+import { deveRecarregar, telaNaoCarregou } from '../utils/versao'
 
 export const ROTA_LOGIN = '/login'
 export const ROTA_SEM_ACESSO = '/sem-acesso'
@@ -79,6 +81,20 @@ export default defineRouter((/* { store, ssrContext } */) => {
     }
 
     return true
+  })
+
+  // O sistema foi publicado com esta aba aberta: recarrega já na tela que a pessoa pediu
+  Router.onError((erro, destino) => {
+    if (!telaNaoCarregou(erro)) return
+    if (deveRecarregar(window.sessionStorage, Date.now(), navigator.onLine)) {
+      window.history.replaceState(null, '', Router.resolve(destino.fullPath).href)
+      window.location.reload()
+      return
+    }
+    Dialog.create({
+      title: 'A tela não abriu',
+      message: 'Confira a internet e atualize a página (tecla F5). O que você salvou continua salvo.'
+    })
   })
 
   return Router

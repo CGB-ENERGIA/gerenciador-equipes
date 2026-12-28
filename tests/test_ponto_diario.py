@@ -351,3 +351,36 @@ def test_dia_da_escala_sem_registro_no_ponto_aparece_e_conta_como_falta():
     assert ponto_diario.montar([pessoa], todas, d(20), previstos=escala, sem_linha=sem_linha)[0] == [] and len(sem_linha) == 1
     # quem não aparece no ponto há mais de 15 dias não acumula falta
     assert ponto_diario.sem_registro([], escala, {"10": (d(1), d(4))}, d(23), d(20), d(22)) == []
+
+
+def test_12x36_tem_doze_horas_de_jornada_normal_e_intervalo_indenizado():
+    previsto = (H(19), 0, 0, H(31))
+    vigia = lambda sai, **k: {**dia(0, [H(19), sai], previsto, hb=720, **k), "reg12": True}  # noqa: E731
+    assert codigos([vigia(H(31))]) == [] and codigos([vigia(H(31, 10))]) == []
+    assert codigos([vigia(H(31, 11))]) == ["jornada_longa", "desvio"]
+    assert codigos([{**dia(0, [H(7), H(12), H(12, 20), H(19)], hb=720), "reg12": True}]) == []
+    assert {"jornada_longa", "sem_intervalo"} <= set(codigos([dia(0, [H(19), H(31)], previsto)]))  # os demais: como sempre
+    planejado = {"data": INICIO, "s": list(previsto), "hb": 720}
+    assert regras.analisar_escala([{**planejado, "reg12": True}])[INICIO] == []
+    assert [a["codigo"] for a in regras.analisar_escala([planejado])[INICIO]] == ["jornada_longa"]
+
+
+@pytest.mark.parametrize("volta, da_vespera", [(H(0, 40), True), (H(1, 9), True), (H(1, 10), False), (H(3), False)])
+def test_turno_que_segue_na_madrugada_da_folga_e_da_vespera_com_pausa_menor_que_duas_horas(volta, da_vespera):
+    dias = [dia(0, [H(14), H(23, 10)], hb=480), {**dia(1, [volta, H(4)], hb=0), "folga": True}]
+    antes, folga = regras.ajustar_viradas(dias)
+    assert ("folga_trabalhada" in codigos(dias, 1)) is not da_vespera
+    assert (folga["p"] == []) is da_vespera
+    assert regras.horas(antes) + regras.horas(folga) == H(9, 10) + H(4) - volta  # nenhuma hora se perde
+    # em dia de trabalho a madrugada continua no próprio dia
+    assert regras.ajustar_viradas([dias[0], {**dias[1], "folga": False}])[1]["p"] == [volta, H(4)]
+
+
+def test_madrugada_da_vespera_nao_esconde_quem_voltou_a_trabalhar_na_folga():
+    for bruto in (False, True):
+        dias = [{**dia(0, [H(14), H(22), H(22, 30), H(23, 50)], ht=H(9, 20)), "bruto": bruto},
+                {**dia(1, [H(0, 30), H(2), H(8), H(12)], hb=0, ht=H(5, 30)), "folga": True, "bruto": bruto}]
+        antes, folga = regras.ajustar_viradas(dias)
+        assert antes["p"][-2:] == [H(24, 30), H(26)] and folga["p"] == [H(8), H(12)]
+        assert (regras.horas(antes), regras.horas(folga)) == (H(10, 50), H(4))
+        assert "folga_trabalhada" in codigos(dias, 1)

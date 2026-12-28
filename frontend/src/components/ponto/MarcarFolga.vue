@@ -5,7 +5,7 @@
         <q-btn flat round dense icon="close" aria-label="Fechar a marcação" title="Fechar a marcação" @click="$emit('fechar')" />
         <div>
           <div class="cartao-painel__titulo">Folga trabalhada em {{ dataBR(dia) }} ({{ semana(dia) }})</div>
-          <div class="text-caption">Escolha o dia em que cada um vai folgar no lugar. Precisa ser um dia previsto de trabalho, em {{ mes }}.</div>
+          <div class="text-caption">Escolha o dia em que cada um vai folgar no lugar. Precisa ser um dia previsto de trabalho, de hoje em diante, em {{ mes }}.</div>
         </div>
         <q-space />
         <div v-if="pessoas.length > 1 && podem.length" class="row items-center q-gutter-sm">
@@ -70,6 +70,7 @@
                     <q-icon name="arrow_forward" size="16px" aria-label="passa a ser" />
                     <span class="cod" :class="`cod--${t.depois}`"><b>{{ t.depois }}</b> {{ NOMES[t.depois] }}</span>
                   </span>
+                  <span v-for="a in avisosDe(p)" :key="a" class="aviso" role="status"><q-icon name="warning" size="18px" /> {{ a }}</span>
                 </template>
               </td>
               <td><q-btn v-if="!p.feita" flat round dense icon="close" :aria-label="`Tirar ${p.nome} da lista`" @click="tirar(p)" /></td>
@@ -129,6 +130,7 @@ const motivoDe = p => {
     ? `Escolha uma data entre ${dataBR(de.value)} e ${dataBR(ate.value)}.`
     : `A folga precisa ficar no mesmo mês do dia trabalhado (${mes.value}).`
 }
+const avisosDe = p => p.dias[p.feita || datas[p.chapa]]?.[2] || []
 const podem = computed(() => pessoas.value.filter(p => !p.motivo && !p.feita))
 const comData = computed(() => podem.value.filter(p => datas[p.chapa]))
 const prontas = computed(() => comData.value.filter(p => !motivoDe(p)))
@@ -136,7 +138,9 @@ const comErro = computed(() => comData.value.filter(p => motivoDe(p)))
 const resumo = computed(() => {
   const recusadas = comErro.value.length
   const falta = podem.value.length - comData.value.length
+  const avisadas = prontas.value.filter(p => avisosDe(p).length).length
   return [
+    avisadas ? `${avisadas} com aviso (em laranja): dá para marcar assim mesmo.` : '',
     recusadas ? `${recusadas} com data recusada (em vermelho): não entra(m) na marcação até trocar a data.` : '',
     falta ? `${falta} ainda sem data: fica(m) de fora desta marcação.` : ''
   ].filter(Boolean).join(' ')
@@ -274,6 +278,17 @@ small {
   gap: 4px;
   margin-right: 14px;
   font-weight: 600;
+}
+.aviso {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin: 3px 0;
+  font-weight: 600;
+  color: #9a4b00;
+}
+.body--dark .aviso {
+  color: #ffb870;
 }
 .certo {
   color: #1b7a3d;

@@ -7,7 +7,8 @@
 
 A troca muda os dois dias na Escala (jornada_docs, aj/<chapa>): o dia trabalhado vira
 trabalho e o dia escolhido vira folga. A nova folga fica no mesmo mês calendário do dia
-trabalhado: a de 25/12 só pode ir para outro dia de dezembro. Ponto Diário, Horas Extras e a integração leem a
+trabalhado: a de 25/12 só pode ir para outro dia de dezembro, e nunca para um dia que já
+passou. Semana sem repouso e mais de 6 dias seguidos geram aviso, sem impedir. Ponto Diário, Horas Extras e a integração leem a
 Escala, então mudam juntos.
 
 Cada dia trocado guarda 'tf' (igual ao 't' da gravação), 'par' (o outro dia da troca),
@@ -36,6 +37,7 @@ from ponto import ponto_regras as regras
 bp = Blueprint("marcacao_folga", __name__)
 
 MAXIMO = 300  # pessoas de uma vez
+AO_REDOR = timedelta(days=7)  # antes e depois do mês, para contar a semana e os dias seguidos
 
 
 def _br(data):
@@ -66,14 +68,17 @@ def motivo_da_origem(prevista, batidas, data, ajuste=None):
     return ""
 
 
-def motivo_do_destino(prevista, batidas, data, origem):
-    """Por que este dia não pode receber a folga; '' quando pode: tem de ser dia previsto de trabalho."""
+def motivo_do_destino(prevista, batidas, data, origem, hoje=None):
+    """Por que este dia não pode receber a folga; '' quando pode: tem de ser dia previsto de
+    trabalho, de hoje em diante."""
     if data == origem:
         return "É o próprio dia trabalhado."
     if mes_de(data) != mes_de(origem):
         return f"A folga precisa ficar no mesmo mês do dia trabalhado ({origem:%m/%Y})."
     if data < escala.INICIO_PREVISTO_ESCALA:
         return f"Só vale para dias a partir de {_br(escala.INICIO_PREVISTO_ESCALA)}."
+    if hoje and data < hoje:
+        return "Este dia já passou."
     if prevista and prevista["cod"] in regras.FOLGAS:
         return "Folga já prevista para esta data."
     if prevista and prevista["cod"] == "FE":
@@ -83,6 +88,49 @@ def motivo_do_destino(prevista, batidas, data, origem):
     if batidas:
         return "O colaborador trabalhou nesta data."
     return ""
+
+
+def _situacao_do_dia(prevista, batidas):
+    """'T' trabalho, 'F' repouso, 'FE' feriado, '' não se sabe ou não conta (férias, afastamento).
+    Feriado não vale como repouso (Termo Aditivo, cl. 4ª, §5º); o sobreaviso sem acionamento, sim."""
+    if batidas or (prevista and prevista["trabalha"]):
+        return "T"
+    if not prevista:
+        return ""
+    return "F" if prevista["cod"] in regras.FOLGAS or prevista["cod"] == "SA" else "FE" if prevista["cod"] == "FE" else ""
+
+
+def _apurado_ate(session):
+    """O último dia com batidas carregadas: antes dele, dia de trabalho sem batida não foi trabalhado."""
+    return nucleo.consulta(session, "select max(data) as fim from he_batidas where jsonb_array_length(batidas) > 0")[0]["fim"]
+
+
+def avisos_da_troca(previstos, batidas, origem, destino, apurado=None):
+    """O que a troca deixa fora do Termo Aditivo (cl. 5ª, II e III). Só avisa: não impede a marcação.
+    Até 'apurado' vale o que foi batido; dali em diante, o previsto. Dia de trabalho sem batida
+    interrompe os dias seguidos, mas não vira repouso."""
+    def como_fica(d):
+        if d in (origem, destino):
+            return "T" if d == origem else "F"
+        # antes da Escala do mês não há previsto confiável: vale só o que foi batido
+        prevista = previstos.get(d) if d >= escala.INICIO_PREVISTO_ESCALA else None
+        if apurado and d < apurado and prevista and prevista["trabalha"] and not batidas.get(d):
+            return "-"
+        return _situacao_do_dia(prevista, batidas.get(d))
+
+    avisos = []
+    segunda = origem - timedelta(days=origem.weekday())
+    if all(como_fica(segunda + timedelta(days=n)) in ("T", "FE", "-") for n in range(7)):
+        avisos.append(f"A semana de {segunda:%d/%m} a {segunda + timedelta(days=6):%d/%m} fica sem folga.")
+    de = ate = origem
+    while como_fica(de - timedelta(days=1)) == "T":
+        de -= timedelta(days=1)
+    while como_fica(ate + timedelta(days=1)) == "T":
+        ate += timedelta(days=1)
+    seguidos = (ate - de).days + 1
+    if seguidos > regras.LIMITES["dias_seguidos_max"]:
+        avisos.append(f"{seguidos} dias seguidos de trabalho, de {de:%d/%m} a {ate:%d/%m}.")
+    return avisos
 
 
 def _anterior(ajuste):
@@ -181,39 +229,47 @@ def consultar():
         return nucleo.erro(f"Escolha o dia e de 1 a {MAXIMO} colaboradores.", 400)
     session = SessionLocal()
     try:
+        hoje = folgas._hoje()
         de, ate = mes_de(dia)
         de = max(de, escala.INICIO_PREVISTO_ESCALA)
-        pessoas, dados, batidas = _situacao(session, auth.usuario_logado(), dia, chapas, de, ate)
+        acabou = f"O mês {dia:%m/%Y} já acabou: não há mais dia para esta folga." if ate < hoje else ""
+        # os dias de fora do mês entram só para os avisos
+        pessoas, dados, batidas = _situacao(session, auth.usuario_logado(), dia, chapas, de - AO_REDOR, ate + AO_REDOR)
+        apurado = _apurado_ate(session)
         saida = []
         for p in pessoas:
             chave = escopos.chp(p["chapa"])
             previstos, batidas_dele = dados["previstos"].get(chave, {}), batidas.get(chave, {})
             prevista = previstos.get(dia)
+            dias = {}
+            for d, x in sorted(previstos.items()):
+                if de <= d <= ate:
+                    motivo = motivo_do_destino(x, batidas_dele.get(d), d, dia, hoje)
+                    dias[d.isoformat()] = [x["cod"], motivo, [] if motivo else avisos_da_troca(previstos, batidas_dele, dia, d, apurado)]
             saida.append({
                 **{k: p.get(k, "") for k in ("chapa", "nome", "funcao", "base", "equipe", "supervisor")},
                 "cod": prevista["cod"] if prevista else "", "batidas": batidas_dele.get(dia, []),
-                "motivo": motivo_da_origem(prevista, batidas_dele.get(dia), dia, dados["ajustes"].get(chave, {}).get(dia.isoformat())),
-                "dias": {d.isoformat(): [x["cod"], motivo_do_destino(x, batidas_dele.get(d), d, dia)]
-                         for d, x in sorted(previstos.items()) if de <= d <= ate},
+                "motivo": motivo_da_origem(prevista, batidas_dele.get(dia), dia, dados["ajustes"].get(chave, {}).get(dia.isoformat())) or acabou,
+                "dias": dias,
             })
         saida.sort(key=lambda x: x["nome"])
-        return nucleo.responder({"dia": dia.isoformat(), "de": de.isoformat(), "ate": ate.isoformat(), "pessoas": saida})
+        return nucleo.responder({"dia": dia.isoformat(), "de": max(de, min(hoje, ate)).isoformat(), "ate": ate.isoformat(), "pessoas": saida})
     finally:
         session.close()
 
 
 def _marcadas(session, usuario, dia, chapa=None):
-    """[(pessoa, emps, ajustes, dia trabalhado, nova folga)] do mês, de quem a conta pode gravar."""
+    """[(pessoa, emps, ajustes, previstos, dia trabalhado, nova folga)] do mês, de quem a conta pode gravar."""
     escopo = nucleo._escopo(session, usuario, True)
     pessoas = [p for p in roster(session, com_livres=True) if escopos.no_escopo(escopo, p["chapa"])
                and (chapa is None or escopos.chp(p["chapa"]) == chapa)]
     de, ate = mes_de(dia)
-    dados = ponto_diario.ler_escala(session, pessoas, de, ate)
+    dados = ponto_diario.ler_escala(session, pessoas, de - AO_REDOR, ate + AO_REDOR)
     for p in pessoas:
         chave = escopos.chp(p["chapa"])
         ajustes = dados["ajustes"].get(chave, {})
         for origem, destino in trocas_do_mes(ajustes, de, ate):
-            yield p, dados["emps"][chave], ajustes, origem, destino
+            yield p, dados["emps"][chave], ajustes, dados["previstos"].get(chave, {}), origem, destino
 
 
 @bp.route("/api/marcacao-folga", methods=["GET"])
@@ -222,11 +278,19 @@ def marcadas():
     dia = ponto_diario._data(request.args.get("dia")) or folgas._hoje()
     session = SessionLocal()
     try:
+        lista = list(_marcadas(session, auth.usuario_logado(), dia))
+        batidas, apurado = {}, None
+        if lista:
+            apurado = _apurado_ate(session)
+            de, ate = mes_de(dia)
+            formas = sorted({c for x in lista for c in (x[0]["chapa"], escopos.chp(x[0]["chapa"]))})
+            batidas = _batidas(session, formas, de - AO_REDOR, ate + AO_REDOR, {escopos.chp(x[0]["chapa"]): x[3] for x in lista})
         saida = [{**{k: p.get(k, "") for k in ("chapa", "nome", "funcao", "base", "setor", "gerente", "coordenador", "supervisor", "equipe", "tipo_equipe")},
                   "de": origem.isoformat(), "para": destino.isoformat(),
                   "feriado": ajustes[origem.isoformat()].get("c") == "TF",
+                  "avisos": avisos_da_troca(previstos, batidas.get(escopos.chp(p["chapa"]), {}), origem, destino, apurado),
                   "motivo": motivo_da_exclusao(ajustes, origem, destino)}
-                 for p, _emp, ajustes, origem, destino in _marcadas(session, auth.usuario_logado(), dia)]
+                 for p, _emp, ajustes, previstos, origem, destino in lista]
         saida.sort(key=lambda x: (x["de"], x["nome"]))
         return nucleo.responder({"mes": dia.isoformat()[:7], "marcadas": saida})
     finally:
@@ -254,10 +318,10 @@ def excluir():
     usuario = auth.usuario_logado()
     session = SessionLocal()
     try:
-        achada = next((x for x in _marcadas(session, usuario, dia, chapa) if x[3] == dia), None)
+        achada = next((x for x in _marcadas(session, usuario, dia, chapa) if x[4] == dia), None)
         if not achada:
             return nucleo.erro("Esta marcação não existe mais.", 404)
-        _p, emp, ajustes, _origem, para = achada
+        _p, emp, ajustes, _previstos, _origem, para = achada
         if motivo := motivo_da_exclusao(ajustes, dia, para):
             return nucleo.erro(motivo, 409)
         dias = (dia.isoformat(), para.isoformat())
@@ -310,7 +374,7 @@ def marcar():
         for chave in achadas:
             para, previstos, dele = destinos[chave], dados["previstos"].get(chave, {}), batidas.get(chave, {})
             motivo = (motivo_da_origem(previstos.get(dia), dele.get(dia), dia, dados["ajustes"].get(chave, {}).get(dia.isoformat()))
-                      or motivo_do_destino(previstos.get(para), dele.get(para), para, dia))
+                      or motivo_do_destino(previstos.get(para), dele.get(para), para, dia, folgas._hoje()))
             if motivo:
                 erros[chave] = motivo
                 continue

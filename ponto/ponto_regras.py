@@ -7,7 +7,8 @@ mais de 1440.
 
     dia = {"data": date, "p": [batidas], "s": [previsto 4 valores], "hb": base do dia,
            "ht": horas trabalhadas que o relógio apurou (ou None),
-           "folga": True quando a folga estava prevista (folga_prevista)}
+           "folga": True quando a folga estava prevista (folga_prevista),
+           "reg12": True para quem trabalha 12x36}
 
 O relógio desconta o intervalo pré-assinalado: num dia de duas batidas, o
 trabalhado (ht) vem menor que a saída menos a entrada, e a diferença é o
@@ -29,6 +30,8 @@ LIMITES = {
     "almoco_previsto": 120,    # quem tem 2h de almoço previstas na Escala
     "tolerancia_almoco": 10,   # 1h50 não alerta, 1h49 alerta
     "madrugada": 360,          # batida antes das 06:00 sem par vem da jornada da véspera
+    "jornada_12x36": 720,      # Termo Aditivo, cl. 9ª: 12h são a jornada normal, com a tolerância de marcação
+    "pausa_na_virada": 120,    # na folga: volta de madrugada com pausa de 2h ou mais já é trabalho na folga
 }
 
 # batidas do relógio: jornada maior que isto é saída esquecida, não turno que virou a noite
@@ -182,10 +185,32 @@ def _separar_repetida(anterior, atual, seguinte, limites):
     return atual
 
 
+def _continua_da_vespera(anterior, atual, limites):
+    """O turno da véspera seguiu pela madrugada da folga? É o par de batidas que começa antes das
+    06:00 e a menos de 2h da última saída: as horas são do dia em que o turno começou (Termo
+    Aditivo, cl. 4ª, §7º), e a folga não foi trabalhada."""
+    a, b = anterior["p"], atual["p"]
+    return (bool(atual.get("folga")) and bool(a) and len(a) % 2 == 0 and len(b) >= 2 and b[0] < limites["madrugada"]
+            and 0 <= b[0] + 1440 - a[-1] < limites["pausa_na_virada"])
+
+
+def _passar_para_a_vespera(anterior, atual):
+    entrada, saida = atual["p"][:2]
+    anterior["p"] = [*anterior["p"], entrada + 1440, saida + 1440]
+    atual["p"] = atual["p"][2:]
+    if anterior.get("ht"):
+        anterior["ht"] += saida - entrada
+    if atual.get("bruto"):  # refeitas com as batidas que ficaram
+        atual["ht"] = None
+    elif atual.get("ht"):
+        atual["ht"] = max(atual["ht"] - (saida - entrada), 0)
+
+
 def ajustar_viradas(dias, limites=LIMITES):
     """Jornada que vira a noite: a batida que fecha a véspera (_saida_da_vespera) passa para ela
     (soma 1440) e sai do dia seguinte. Vale também para o acionamento depois da jornada; o de antes
-    dela, com entrada e saída na madrugada, fica no próprio dia. O ponto tratado corta as horas à
+    dela, com entrada e saída na madrugada, fica no próprio dia, a não ser na folga, quando ele
+    emenda na véspera (_continua_da_vespera). O ponto tratado corta as horas à
     meia-noite: o pedaço depois dela muda de dia junto com a batida."""
     ajustados = [{**d, "p": sorted(d["p"])} for d in dias]
     mudaram = {}
@@ -194,19 +219,20 @@ def ajustar_viradas(dias, limites=LIMITES):
             continue
         if mudou := _separar_repetida(anterior, atual, seguinte, limites):
             mudaram[id(mudou)] = mudou
-            continue
-        if not _saida_da_vespera(anterior, atual, limites):
-            continue
-        saida = atual["p"][0]
-        anterior["p"] = anterior["p"] + [saida + 1440]
-        atual["p"] = atual["p"][1:]
-        if anterior.get("ht") and not anterior.get("bruto") and anterior["ht"] + saida <= trabalhado(anterior["p"]):
-            anterior["ht"] += saida  # passando disso, o tratado já tinha contado a saída
-        if atual.get("bruto"):  # as horas contavam a batida que saiu daqui
-            atual["ht"] = None
-        elif atual.get("ht"):
-            atual["ht"] = max(atual["ht"] - saida, 0)
-        mudaram.update({id(anterior): anterior, id(atual): atual})
+        elif _saida_da_vespera(anterior, atual, limites):
+            saida = atual["p"][0]
+            anterior["p"] = anterior["p"] + [saida + 1440]
+            atual["p"] = atual["p"][1:]
+            if anterior.get("ht") and not anterior.get("bruto") and anterior["ht"] + saida <= trabalhado(anterior["p"]):
+                anterior["ht"] += saida  # passando disso, o tratado já tinha contado a saída
+            if atual.get("bruto"):  # as horas contavam a batida que saiu daqui
+                atual["ht"] = None
+            elif atual.get("ht"):
+                atual["ht"] = max(atual["ht"] - saida, 0)
+            mudaram.update({id(anterior): anterior, id(atual): atual})
+        while _continua_da_vespera(anterior, atual, limites):
+            _passar_para_a_vespera(anterior, atual)
+            mudaram.update({id(anterior): anterior, id(atual): atual})
     for d in mudaram.values():
         if d.get("bruto") or not d["p"] or len(d["p"]) % 2:
             continue
@@ -224,6 +250,12 @@ def _alerta(codigo, detalhe):
         "texto": ARTIGOS[codigo],
         "detalhe": detalhe,
     }
+
+
+def _jornada_maxima(d, limites):
+    if d.get("reg12"):
+        return limites["jornada_12x36"] + limites["tolerancia_marcacao"]
+    return limites["jornada_max"]
 
 
 def analisar(dias, limites=LIMITES):
@@ -251,13 +283,15 @@ def analisar(dias, limites=LIMITES):
             ht = horas(d)
             # os dois limites do art. 59 viram um alerta só: num dia de base 8h são o mesmo excesso
             passou = []
-            if ht > limites["jornada_max"]:
-                passou.append(f"{duracao(ht)} trabalhadas (limite {duracao(limites['jornada_max'])})")
+            if ht > _jornada_maxima(d, limites):
+                passou.append(f"{duracao(ht)} trabalhadas (limite {'12h00 no 12x36' if d.get('reg12') else duracao(limites['jornada_max'])})")
             if base and ht - base > limites["extra_max_dia"]:
                 passou.append(f"{duracao(ht - base)} além da jornada base de {duracao(base)} (limite {duracao(limites['extra_max_dia'])})")
             if passou:
                 lista.append(_alerta("jornada_longa", "; ".join(passou) + "."))
-            if len(p) >= 4:
+            if d.get("reg12"):
+                pass  # 12x36: o intervalo pode ser concedido ou indenizado (cl. 9ª, §4º)
+            elif len(p) >= 4:
                 folga = p[2] - p[1]
                 if ht > 360 and folga < limites["intervalo_min"]:
                     lista.append(_alerta("intervalo_curto", f"Intervalo de {duracao(folga)}; o mínimo é {duracao(limites['intervalo_min'])}."))
@@ -344,12 +378,12 @@ def sugestoes(dias, limites=LIMITES, proximo=None):
                 "motivo": f"Art. 66: a jornada terminou às {hora(fim)}; são 11h de descanso até a próxima.",
             })
 
-    longas = sum(1 for d in dias[-5:] if horas(d) > limites["jornada_max"])
+    longas = sum(1 for d in dias[-5:] if horas(d) > _jornada_maxima(d, limites))
     if longas >= 3:
         lista.append({
             "data": seguinte.isoformat(), "tipo": "jornada",
             "texto": "Reduzir a jornada dos próximos dias",
-            "motivo": f"Art. 59: {longas} dos últimos 5 dias passaram de 10h.",
+            "motivo": f"Art. 59: {longas} dos últimos 5 dias passaram de {'12h' if ultimo.get('reg12') else '10h'}.",
         })
     return lista
 
@@ -371,6 +405,7 @@ def analisar_escala(dias, limites=LIMITES):
             p = [s[0], s[1], s[2], s[3]] if s[1] and s[2] else [s[0], s[3]]
         else:
             p = []
-        simulados.append({"data": d["data"], "p": p, "s": s, "hb": d["hb"], "ht": d["hb"] or None})
+        simulados.append({"data": d["data"], "p": p, "s": s, "hb": d["hb"], "ht": d["hb"] or None,
+                          "reg12": d.get("reg12")})
     achados = analisar(simulados, limites)
     return {data: [a for a in lista if a["codigo"] in ALERTAS_DA_ESCALA] for data, lista in achados.items()}
