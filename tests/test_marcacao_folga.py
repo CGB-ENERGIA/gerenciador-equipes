@@ -203,7 +203,7 @@ def test_excluir_devolve_o_ajuste_que_havia(tela, monkeypatch):
 
 def test_consultar_devolve_o_motivo_de_cada_dia(tela):
     r = cliente(ADMIN).post("/api/marcacao-folga/consultar", json={"dia": "2026-12-25", "chapas": ["10"]})
-    assert (r.get_json()["de"], r.get_json()["ate"]) == ("2026-12-25", "2026-12-31")  # de hoje em diante
+    assert (r.get_json()["de"], r.get_json()["ate"]) == ("2026-12-16", "2026-12-31")  # desde o início da Escala, antes de hoje também
     [p] = r.get_json()["pessoas"]
     assert p["chapa"] == "10" and p["motivo"] == "" and p["batidas"] == [420, 960]
     assert p["dias"]["2026-12-28"] == ["T", "", []]
@@ -225,17 +225,20 @@ def test_folgas_previstas_vao_ate_o_ultimo_ponto_e_ferias_nao_e_folga():
     assert calendario([previsto("FER"), T], [(1, [420, 960])], 2)["folgas_previstas"] == []
 
 
-def test_a_nova_folga_nao_pode_ser_em_dia_que_ja_passou(tela, monkeypatch):
-    assert mf.motivo_do_destino(T, [], SEGUNDA, NATAL, SEGUNDA) == ""  # hoje ainda pode
-    assert mf.motivo_do_destino(T, [], SEGUNDA, NATAL, SEGUNDA + timedelta(days=1)) == "Este dia já passou."
+def test_a_nova_folga_pode_ser_em_dia_que_ja_passou_se_ele_nao_bateu_ponto(tela, monkeypatch):
     gravados, _ = tela
-    monkeypatch.setattr(mf.folgas, "_hoje", lambda: SEGUNDA + timedelta(days=1))
-    r = marcar(ADMIN, ("10", "2026-12-28"))
-    assert r.status_code == 422 and r.get_json()["erros"] == {"10": "Este dia já passou."} and gravados == []
-    consulta = lambda: cliente(ADMIN).post("/api/marcacao-folga/consultar", json={"dia": "2026-12-25", "chapas": ["10"]}).get_json()  # noqa: E731
-    assert consulta()["de"] == "2026-12-29" and consulta()["pessoas"][0]["motivo"] == ""
-    monkeypatch.setattr(mf.folgas, "_hoje", lambda: date(2027, 1, 2))
-    assert "já acabou" in consulta()["pessoas"][0]["motivo"]
+    ontem = NATAL - timedelta(days=1)
+    dias = {ontem - timedelta(days=1): T, ontem: T, NATAL: F}
+    monkeypatch.setattr(ponto_diario, "ler_escala", lambda *_a: {
+        "previstos": {"10": dias, "20": dias}, "emps": {"10": {"_id": "10"}, "20": {"_id": "20"}}, "ciclos": {}, "ajustes": {}})
+    monkeypatch.setattr(mf, "_batidas", lambda *_a: {"10": {NATAL: [420, 960]}, "20": {NATAL: [420, 960], ontem: [420, 960]}})
+    monkeypatch.setattr(mf.folgas, "_hoje", lambda: date(2027, 1, 2))  # nem o mês encerrado impede
+    r = cliente(ADMIN).post("/api/marcacao-folga/consultar", json={"dia": "2026-12-25", "chapas": ["10"]}).get_json()
+    assert r["de"] == "2026-12-16" and r["pessoas"][0]["motivo"] == "" and r["pessoas"][0]["dias"]["2026-12-24"][1] == ""
+    r = marcar(ADMIN, ("10", "2026-12-24"), ("20", "2026-12-24")).get_json()
+    assert r["marcadas"] == ["10"] and r["erros"] == {"20": "O colaborador trabalhou nesta data."}
+    [doc] = json.loads(gravados[-1]["docs"])
+    assert {d: a["c"] for d, a in doc["m"].items()} == {"2026-12-25": "T", "2026-12-24": "F"}
 
 
 def test_avisa_semana_sem_folga_e_mais_de_seis_dias_seguidos_sem_impedir(tela):

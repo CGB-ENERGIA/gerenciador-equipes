@@ -5,7 +5,7 @@
         <q-btn flat round dense icon="close" aria-label="Fechar a marcação" title="Fechar a marcação" @click="$emit('fechar')" />
         <div>
           <div class="cartao-painel__titulo">Folga trabalhada em {{ dataBR(dia) }} ({{ semana(dia) }})</div>
-          <div class="text-caption">Escolha o dia em que cada um vai folgar no lugar. Precisa ser um dia previsto de trabalho, de hoje em diante, em {{ mes }}.</div>
+          <div class="text-caption">Escolha o dia em que cada um vai folgar no lugar. Precisa ser um dia previsto de trabalho e sem batida, em {{ mes }}. Pode ser um dia que já passou.</div>
         </div>
         <q-space />
         <div v-if="pessoas.length > 1 && podem.length" class="row items-center q-gutter-sm">
