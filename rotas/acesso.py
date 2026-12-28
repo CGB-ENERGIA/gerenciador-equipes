@@ -33,6 +33,7 @@ ROTAS_LIVRES = {
     # idem, pela chave propria do Pegasus (ver integracoes/integracao_ponto.py)
     "integracao_ponto.ponto_equipe",
     "integracao_ponto.ponto_pessoas",
+    "integracao_ponto.equipe_dias",
 }
 
 
