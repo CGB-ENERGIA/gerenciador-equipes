@@ -59,11 +59,13 @@ def _chave_da_requisicao():
 
 
 def da_equipe(pessoas, prefixo):
-    """As pessoas cuja equipe tem este prefixo (sem diferenciar maiúsculas nem espaços)."""
+    """As pessoas cuja equipe tem este prefixo (sem diferenciar maiúsculas nem espaços). Sem nome exato,
+    vale o que vem antes de " - ": a equipe "MA-BCB-O007M - PLA" é a MA-BCB-O007M do Pegasus."""
     alvo = str(prefixo or "").strip().upper()
     if not alvo:
         return []
-    return [p for p in pessoas if str(p.get("equipe") or "").strip().upper() == alvo]
+    com_nome = [(str(p.get("equipe") or "").strip().upper(), p) for p in pessoas]
+    return [p for nome, p in com_nome if nome == alvo] or [p for nome, p in com_nome if nome.split(" - ")[0].strip() == alvo]
 
 
 def _extra(p, limites):
