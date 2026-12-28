@@ -201,10 +201,10 @@ def test_por_pessoa_diz_quanto_cada_um_gerou_em_cada_dia():
     assert saida == [
         {"nome": "ANA SILVA", "funcao": "ELETRICISTA", "dias": [
             {"data": "2026-12-14", "entrada": "07:00", "saida": "19:00", "vira_a_noite": False, "completo": True,
-             "trabalhado_min": 600, "extra_min": 90, "intervalo_min": 120, "almoco_batido": True, "base_min": 510}]},
+             "trabalhado_min": 600, "extra_min": 90, "intervalo_min": 120, "almoco_batido": True, "base_min": 510, "alertas": []}]},
         {"nome": "BIA SOUZA", "funcao": "ELETRICISTA", "dias": [
             {"data": "2026-12-14", "entrada": "07:00", "saida": "17:40", "vira_a_noite": False, "completo": True,
-             "trabalhado_min": 520, "extra_min": 0, "intervalo_min": 120, "almoco_batido": True, "base_min": 510}]},
+             "trabalhado_min": 520, "extra_min": 0, "intervalo_min": 120, "almoco_batido": True, "base_min": 510, "alertas": []}]},
     ]
 
 
@@ -213,7 +213,7 @@ def test_por_pessoa_a_saida_da_madrugada_fica_no_dia_em_que_a_jornada_comecou():
     linhas = [linha("1", SEG, [H(8), H(12), H(14)]), linha("1", terca, [H(2, 9)])]
     [ana] = ip.por_pessoa([pessoa("1")], linhas, {}, {}, SEG, terca)
     assert ana["dias"] == [{"data": "2026-12-14", "entrada": "08:00", "saida": "02:09", "vira_a_noite": True, "completo": True,
-                            "trabalhado_min": 969, "extra_min": 459, "intervalo_min": 120, "almoco_batido": True, "base_min": 510}]
+                            "trabalhado_min": 969, "extra_min": 459, "intervalo_min": 120, "almoco_batido": True, "base_min": 510, "alertas": []}]
 
 
 def test_por_pessoa_batida_sem_par_sai_como_incompleta():
@@ -304,6 +304,7 @@ def test_a_rota_por_pessoa_exige_a_mesma_chave(monkeypatch):
 def test_a_rota_por_pessoa_nao_leva_chapa_nem_motivo_de_ausencia(monkeypatch):
     material = ([pessoa("0123456")], [linha("0123456", SEG, [H(7), H(12), H(14), H(19)])], {}, {"123456": "AFASTADO"}, date(2026, 12, 14), None)
     monkeypatch.setattr(ip, "_material", lambda session, prefixo, de, ate: material)
+    monkeypatch.setattr(ip, "_registros", lambda session, pessoas: ({}, {}, date(2026, 12, 14)))
     r = chamar_pessoas(monkeypatch)
     corpo = r.get_data(as_text=True)
     assert r.status_code == 200 and r.headers["Cache-Control"] == "no-store"

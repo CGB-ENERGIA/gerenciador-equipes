@@ -2,6 +2,7 @@
 
     GET /api/integracao/ponto-equipe?prefixo=MA-BCB-O006M&de=AAAA-MM-DD&ate=AAAA-MM-DD
     GET /api/integracao/ponto-pessoas?(os mesmos parâmetros)
+    GET /api/integracao/equipe-dias?(os mesmos parâmetros, até 7 dias)
 
 Só leitura. Quem chama manda a chave do Pegasus (variável INTEGRACAO_TOKEN_PEGASUS)
 em "Authorization: Bearer <chave>"; é uma chave própria, separada da INTEGRACAO_TOKEN
@@ -10,8 +11,9 @@ configurada, a rota fica desligada.
 
 A ponto-equipe tem SÓ totais da equipe por dia (quantas pessoas bateram, média trabalhada
 e horas extras), sem nome. A ponto-pessoas abre o mesmo total por pessoa: nome, função,
-entrada, saída, trabalhado, intervalo e hora extra de cada dia. Chapa, alertas e motivo de ausência
-não saem daqui.
+entrada, saída, trabalhado, intervalo, hora extra e alertas de descanso de cada dia, e por que não bateu nos
+outros (folga, falta ou ausente). A equipe-dias diz quem trabalha hoje e amanhã, e a partir de que horas.
+Chapa e motivo da ausência não saem daqui.
 
 A hora extra de cada pessoa é o saldo do Ponto Diário (trabalhado menos o previsto do
 dia) acima da tolerância de 10 minutos; até a tolerância conta zero, acima dela conta tudo.
@@ -26,6 +28,7 @@ from flask import Blueprint, jsonify, request
 
 from jornada import jornada_escopo as escopos
 from jornada import jornada_he as nucleo
+from integracoes import situacao_equipe
 from ponto import ponto_diario
 from ponto import ponto_regras as regras
 from database.database import SessionLocal
@@ -37,6 +40,9 @@ VARIAVEL_DA_CHAVE = "INTEGRACAO_TOKEN_PEGASUS"
 MAX_DIAS = 45
 # diferença menor que esta entre as batidas e o trabalhado é acerto do relógio, não almoço
 DESCONTO_DE_ALMOCO = 30
+# os que não dependem do almoço: intervalo e excesso de horas quem decide é o Pegasus, que conhece a SI
+ALERTAS_DO_PEGASUS = {"interjornada", "dias_seguidos", "folga_trabalhada"}
+MAX_DIAS_DA_ESCALA = 7
 
 
 def _chave_confere(enviada):
@@ -130,6 +136,7 @@ def por_pessoa(pessoas, linhas, previstos, ausentes, de, ate, limites=regras.LIM
                 "intervalo_min": almoco,  # zero é jornada sem almoço
                 "almoco_batido": batido,
                 "base_min": p["base_do_dia"],
+                "alertas": [{"codigo": a["codigo"], "detalhe": a["detalhe"]} for a in p["alertas"] if a["codigo"] in ALERTAS_DO_PEGASUS],
             })
     return [
         {"nome": p["nome"], "funcao": p["funcao"], "dias": dias[escopos.chp(p["chapa"])]}
@@ -137,8 +144,8 @@ def por_pessoa(pessoas, linhas, previstos, ausentes, de, ate, limites=regras.LIM
     ]
 
 
-def validar_pedido(prefixo, de, ate):
-    """(prefixo, de, ate) ou ValueError. Até MAX_DIAS dias, para a consulta não pesar."""
+def validar_pedido(prefixo, de, ate, maximo=MAX_DIAS):
+    """(prefixo, de, ate) ou ValueError. Até 'maximo' dias, para a consulta não pesar."""
     prefixo = str(prefixo or "").strip()
     if not prefixo:
         raise ValueError("Informe o prefixo da equipe.")
@@ -146,8 +153,8 @@ def validar_pedido(prefixo, de, ate):
         inicio, fim = date.fromisoformat(str(de)), date.fromisoformat(str(ate))
     except ValueError:
         raise ValueError("Informe de e ate no formato AAAA-MM-DD.") from None
-    if fim < inicio or (fim - inicio).days + 1 > MAX_DIAS:
-        raise ValueError(f"O período vai de 1 a {MAX_DIAS} dias.")
+    if fim < inicio or (fim - inicio).days + 1 > maximo:
+        raise ValueError(f"O período vai de 1 a {maximo} dias.")
     return prefixo, inicio, fim
 
 
@@ -181,20 +188,30 @@ def _material(session, prefixo, de, ate):
     return pessoas, linhas, previstos, ausentes, ponto_ate, ultima_carga
 
 
+def _registros(session, pessoas):
+    """({chapa: [(início, fim) de cada ausência]}, {chapa: (primeiro, último registro)}, último dia com batidas)."""
+    ausencias = {}
+    for a in ler_colecao(session, "ausencia").values():
+        ausencias.setdefault(escopos.chp(a["chapa"]), []).append((_dia(a["inicio"]), _dia(a["fim"])))
+    chapas = sorted({c for p in pessoas for c in (p["chapa"], escopos.chp(p["chapa"]))})
+    faixas, fim = ponto_diario._faixas(session, chapas) if chapas else ({}, None)
+    return ausencias, faixas, fim
+
+
 def _ler_do_banco(session, prefixo, de, ate):
     """(pessoas da equipe, dias calculados, último dia com batida, quando foi a última carga)."""
     pessoas, linhas, previstos, ausentes, ponto_ate, ultima_carga = _material(session, prefixo, de, ate)
     return pessoas, calcular(pessoas, linhas, previstos, ausentes, de, ate), ponto_ate, ultima_carga
 
 
-def _responder(montar):
+def _responder(montar, maximo=MAX_DIAS):
     """Confere a chave e o pedido, abre o banco e devolve o que 'montar(session, prefixo, de, ate)' fizer."""
     if not os.getenv(VARIAVEL_DA_CHAVE):
         return jsonify({"erro": "Integração não configurada."}), 503
     if not _chave_confere(_chave_da_requisicao()):
         return jsonify({"erro": "Chave da integração inválida."}), 401
     try:
-        prefixo, de, ate = validar_pedido(request.args.get("prefixo"), request.args.get("de"), request.args.get("ate"))
+        prefixo, de, ate = validar_pedido(request.args.get("prefixo"), request.args.get("de"), request.args.get("ate"), maximo)
     except ValueError as motivo:
         return jsonify({"erro": str(motivo)}), 400
 
@@ -217,9 +234,26 @@ def _totais(session, prefixo, de, ate):
 
 def _pessoas(session, prefixo, de, ate):
     pessoas, linhas, previstos, ausentes, ponto_ate, _ = _material(session, prefixo, de, ate)
+    saida = por_pessoa(pessoas, linhas, previstos, ausentes, de, ate)
+    ausencias, faixas, fim = _registros(session, pessoas)
+    por_chapa = {}
+    for r in linhas:
+        por_chapa.setdefault(escopos.chp(r["chapa"]), {})[r["data"]] = r
+    # por_pessoa devolve na ordem de nome, sem a chapa
+    for p, dela in zip(sorted(pessoas, key=lambda p: p["nome"] or ""), saida):
+        chave = escopos.chp(p["chapa"])
+        dela["sem_ponto"] = situacao_equipe.sem_ponto(
+            por_chapa.get(chave, {}), previstos.get(chave, {}), ausencias.get(chave, []), faixas.get(chave), fim,
+            {date.fromisoformat(d["data"]) for d in dela["dias"]}, de, ate)
+    return {"ponto_ate": ponto_ate.isoformat() if ponto_ate else None, "pessoas": saida}
+
+
+def _equipe_dias(session, prefixo, de, ate):
+    pessoas, linhas, previstos, _, ponto_ate, _ = _material(session, prefixo, de, ate)
+    ausencias, _, _ = _registros(session, pessoas)
     return {
         "ponto_ate": ponto_ate.isoformat() if ponto_ate else None,
-        "pessoas": por_pessoa(pessoas, linhas, previstos, ausentes, de, ate),
+        "pessoas": situacao_equipe.proximos_dias(pessoas, linhas, previstos, ausencias, de, ate),
     }
 
 
@@ -231,3 +265,8 @@ def ponto_equipe():
 @bp.route("/api/integracao/ponto-pessoas", methods=["GET"])
 def ponto_pessoas():
     return _responder(_pessoas)
+
+
+@bp.route("/api/integracao/equipe-dias", methods=["GET"])
+def equipe_dias():
+    return _responder(_equipe_dias, MAX_DIAS_DA_ESCALA)
