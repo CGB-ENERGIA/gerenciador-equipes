@@ -239,6 +239,39 @@ def test_por_pessoa_diz_se_o_almoco_foi_batido_e_a_jornada_do_dia():
     assert ana["dias"][0]["base_min"] is None
 
 
+def almoco_de(batidas, htrab=None, previsto=None):
+    ponto = {**linha("1", SEG, batidas, htrab=htrab), **({"previsto": previsto} if previsto else {})}
+    [ana] = ip.por_pessoa([pessoa("1")], [ponto], {}, {}, SEG, SEG)
+    [dia] = ana["dias"]
+    return dia["intervalo_min"], dia["almoco_batido"]
+
+
+def test_acionamento_depois_da_jornada_nao_e_almoco():
+    """Quatro batidas, mas a pausa e entre o fim da jornada (17:30) e o acionamento das 21:00."""
+    acionado = [H(7), H(17, 30), H(21), H(23)]
+    assert almoco_de(acionado, htrab=H(10, 30)) == (120, False)   # as 2h previstas foram so descontadas
+    assert almoco_de(acionado, htrab=H(12, 30)) == (0, False)     # nada descontado: trabalhou direto
+    assert almoco_de([H(7), H(17, 30), H(19), H(21)], htrab=H(12, 30)) == (0, False)
+    # almoco batido de 1h, saida dez minutos antes, e o acionamento
+    assert almoco_de([H(7), H(12), H(13), H(17, 20), H(21), H(23)]) == (60, True)
+
+
+def test_acionamento_antes_da_jornada_nao_e_almoco():
+    assert almoco_de([H(2), H(4), H(7), H(12), H(14), H(17, 30)]) == (120, True)
+    assert almoco_de([H(2), H(4), H(7), H(17, 30)], htrab=H(10, 30)) == (120, False)
+
+
+def test_almoco_batido_continua_valendo_em_outro_horario_ou_sem_previsto():
+    assert almoco_de([H(7), H(12), H(16), H(18)]) == (240, True)
+    assert almoco_de([H(14), H(18), H(19), H(23)]) == (60, True)   # entrou depois do almoco previsto: a pausa e a refeicao dele
+    assert almoco_de([H(7), H(12), H(13), H(23)], previsto=[0, 0, 0, 0]) == (60, True)
+    assert almoco_de([H(19), H(24), H(25), H(31)], previsto=[H(19), H(0), H(1), H(7)]) == (60, True)
+
+
+def test_diferenca_de_minutos_do_relogio_nao_vira_almoco_descontado():
+    assert almoco_de([H(7), H(12), H(14), H(19)], htrab=H(9, 57)) == (123, True)
+
+
 def test_por_pessoa_quem_nao_bateu_aparece_sem_dias():
     saida = ip.por_pessoa([pessoa("1"), pessoa("2", nome="BIA SOUZA")], [linha("1", SEG, [H(7), H(12), H(14), H(19)])], {}, {}, SEG, SEG)
     assert [(p["nome"], len(p["dias"])) for p in saida] == [("ANA SILVA", 1), ("BIA SOUZA", 0)]
