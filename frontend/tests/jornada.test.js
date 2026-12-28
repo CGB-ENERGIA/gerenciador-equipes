@@ -468,7 +468,7 @@ test('folguista: marcar T sem exibir horário', () => {
   assert.deepEqual([sem.c, sem.hq, sem.h, sem.tu], ['T', undefined, undefined, undefined])
   G.S.aj = { 100: { '2026-12-27': sem } }
   // a gravação de um dia junta com o que havia no banco: o horário antigo vai como null para sair de lá
-  assert.deepEqual(M.ajEnvia(sem), { tu: null, hq: null, hn: null, h: null, sx: null, sh: null, ...sem })
+  assert.deepEqual(M.ajEnvia(sem), { c: null, t: null, st: null, tf: null, par: null, ant: null, antes: null, tu: null, hq: null, hn: null, h: null, sx: null, sh: null, ...sem })
   assert.equal(M.ajEnvia(com).hq, com.hq)
   assert.equal(M.ajEnvia(null), null)
   assert.equal(M.turDia(e, dom, 'T'), null)
@@ -483,6 +483,41 @@ test('folguista: marcar T sem exibir horário', () => {
   G.S.aj = { 100: { '2026-12-16': v } }
   assert.equal(M.turDia(p, tarde, 'T'), null)
   assert.equal(M.horDia(p, tarde).ent, 15 * 60)
+})
+
+test('sobreaviso trabalhado: sinaliza o dia sem mudar nenhuma conta', () => {
+  const { G, M } = novo()
+  const e = emp({ equipe: 'Folguista' })
+  G.S.emps = [e]
+  const seg = M.dn('2026-12-21')
+  const dom = M.dn('2026-12-27')
+  M.gsigNovo()
+  const antes = M.evalEmp(e, '2026-12')
+  const sig = M.cfSig(M.gk(e))
+  const v = M.ajVal(e, seg, 'ST', null)
+  assert.deepEqual(v, { st: true }) // já trabalha: só o sinal
+  assert.equal(M.perguntaT(e, seg, 'ST'), false)
+  assert.equal(M.perguntaT(e, dom, 'ST'), true)
+  G.S.aj = { 100: { '2026-12-21': v } }
+  M.gsigNovo()
+  M.resetCFS()
+  const depois = M.evalEmp(e, '2026-12')
+  assert.deepEqual(depois.codes, antes.codes)
+  assert.deepEqual([depois.trab, depois.rep, depois.al.length], [antes.trab, antes.rep, antes.al.length])
+  assert.equal(M.cfSig(M.gk(e)), sig) // não pede para confirmar a escala de novo
+  assert.equal(M.codVis(e, seg, 'T'), 'ST')
+  assert.equal(M.codVis(e, seg, 'FER'), 'FER')
+  assert.equal(M.tiraST(v), null)
+  // dia com horário escolhido: o horário fica, e sai só o sinal
+  const h = M.ajVal(e, seg, 'T#' + M.HQL().find(q => !q.tu).id, null)
+  const hs = M.ajVal(e, seg, 'ST', h)
+  assert.deepEqual(hs, { ...h, st: true })
+  assert.deepEqual(M.tiraST(hs), h)
+  // em dia de folga vira trabalho com o sinal
+  const f = M.ajVal(e, dom, 'ST#-', { c: 'F' })
+  assert.deepEqual([f.c, f.st], ['T', true])
+  assert.equal(M.ajEnvia(v).c, null) // a gravação de um dia apaga o código antigo
+  assert.equal(M.ajVal(e, seg, 'T', v), null) // voltar para T tira o sinal
 })
 
 test('turno fixo do 12x36: dia ou noite na pessoa, com o dia marcado vencendo', () => {
@@ -533,4 +568,26 @@ test('plantão: 9 folgas no mês inteiro de 30/31 dias, 8 em fevereiro, e propor
   G.S.emps = [p]
   M.gsigNovo()
   assert.equal(M.evalEmp(p, '2026-12').minP, 4) // 16 a 31/12: 4,57 arredonda para baixo no plantão
+})
+
+test('plantões: nomes novos, tarde das 13h às 23h e quadro salvo antes da mudança', () => {
+  const { M, G } = novo()
+  const ant = G.S.tp.hq
+  const nomes = () => M.HQL().filter(q => /^gstc_(8|16)h/.test(q.id)).map(q => q.nome)
+  delete G.S.tp.hq
+  assert.deepEqual(nomes(), ['PLANTÃO 8H (MANHÃ)', 'PLANTÃO 8H (TARDE)', 'PLANTÃO 16H'])
+  const velho = [
+    { id: 'gstc_16h', nome: 'GSTC 16 HORAS (PLANTÃO)', k: 'c', tu: true, h: ['07:00', '15:00', '15:00', '23:00'] },
+    { id: 'gstc_8h', nome: 'MEU NOME', k: 'c', h: ['08:00', '12:00', '14:00', '18:00'] },
+    { id: 'x', nome: 'OUTRO', k: 's', h: ['08:00', '12:00', '14:00', '18:00'] }
+  ]
+  G.S.tp.hq = { L: velho }
+  assert.deepEqual(M.HQL().map(q => q.nome), ['PLANTÃO 16H', 'MEU NOME', 'PLANTÃO 8H (TARDE)', 'OUTRO'])
+  assert.deepEqual(M.HQL()[2].h, ['13:00', '17:00', '19:00', '23:00'])
+  assert.equal(M.hqNome(M.HQL()[0], 'B'), 'PLANTÃO 16H (TARDE)')
+  // quem salvou depois da mudança manda: nada volta
+  G.S.tp.hq = { L: velho, v: M.HQV }
+  assert.equal(M.HQL().length, 3)
+  if (ant) G.S.tp.hq = ant
+  else delete G.S.tp.hq
 })

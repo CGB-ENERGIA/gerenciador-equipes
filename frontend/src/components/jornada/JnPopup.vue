@@ -32,7 +32,7 @@
     <!-- um dia de uma pessoa -->
     <template v-if="p.tipo === 'dia' && dia">
       <div class="pcab"><div><b>{{ dia.e.nome }}</b><br><span class="note">{{ M.WDN[M.wd(p.n)] }} {{ M.br(dia.s) }} · escala prevista: {{ M.COD[dia.b] || dia.b }}</span></div><button class="lnk" @click="fechar">Fechar</button></div>
-      <p style="margin:8px 0 0">Situação: <b>{{ M.COD[dia.c] || dia.c }}</b>{{ dia.aj && dia.aj.c ? (M.ehTroca(dia.aj) ? ` (troca de folga com ${M.br(dia.aj.par)})` : ' (ajuste manual)') : '' }}{{ dia.d && dia.d.de != null ? ' · compensa o repouso trabalhado em ' + M.brs(dia.d.de) : '' }}{{ dia.d && dia.d.folga != null ? ' · folga obrigatória em ' + M.brs(dia.d.folga) : '' }}</p>
+      <p style="margin:8px 0 0">Situação: <b>{{ M.COD[M.codVis(dia.e, p.n, dia.c)] || dia.c }}</b>{{ dia.aj && dia.aj.c ? (M.ehTroca(dia.aj) ? ` (troca de folga com ${M.br(dia.aj.par)})` : ' (ajuste manual)') : '' }}{{ dia.d && dia.d.de != null ? ' · compensa o repouso trabalhado em ' + M.brs(dia.d.de) : '' }}{{ dia.d && dia.d.folga != null ? ' · folga obrigatória em ' + M.brs(dia.d.folga) : '' }}</p>
       <p class="note" style="margin:12px 0 0">Mudar o dia desta pessoa:</p>
       <div class="codes">
         <button v-for="k in CODS" :key="k" :data-k="k" :title="M.COD[k]" :class="'c-' + k" @click="mudaDia(k)">{{ k }}</button>
@@ -40,6 +40,7 @@
           <button v-for="t in turnosDe(dia.e)" :key="t.k" type="button" :data-k="'T@' + t.k" class="c-T" :title="t.titulo" style="width:auto;padding:0 10px" @click="mudaDia('T@' + t.k)">{{ t.rotulo }}</button>
         </template>
       </div>
+      <div v-if="M.temST(dia.e, p.n, dia.c)"><button id="pSt" type="button" title="O dia continua de trabalho, com o mesmo horário" @click="J.saveAj(dia.e.mat, dia.s, M.tiraST(dia.aj)); fechar()">Tirar o sobreaviso</button></div>
       <div v-if="dia.aj && dia.aj.c"><button id="pRm" @click="J.saveAj(dia.e.mat, dia.s, dia.aj.em ? { em: true } : null); fechar()">Voltar à escala</button></div>
       <div><button id="pLimpa" type="button" title="Deixa este dia em branco, sem escala lançada" @click="limparDia">{{ confLimpa ? 'Confirmar: deixar o dia em branco' : 'Limpar escala' }}</button></div>
       <p v-if="dia.alertas.length" class="note" style="margin:12px 0 0"><b>Alertas deste dia</b><br><template v-for="(a, i) in dia.alertas" :key="i">{{ a.txt }} ({{ a.cl }})<br></template></p>
@@ -55,6 +56,7 @@
           <button v-for="t in turnosDe(grupo.M.find(M.turCic))" :key="t.k" type="button" :data-k="'T@' + t.k" class="c-T" :title="t.titulo" style="width:auto;padding:0 10px" @click="mudaGrupo('T@' + t.k)">{{ t.rotulo }}</button>
         </template>
       </div>
+      <p class="note" style="margin:8px 0 0"><b>ST</b> (sobreaviso trabalhado) marca só quem já trabalha no dia; folgas e férias ficam como estão.</p>
       <div><button id="pRm" @click="voltaGrupo">Voltar à escala (toda a equipe)</button></div>
       <div><button id="pLimpa" type="button" title="Deixa este dia em branco para toda a equipe" @click="limparGrupo">{{ confLimpa ? 'Confirmar: deixar o dia em branco (' + grupo.M.length + ' pessoa(s))' : 'Limpar escala' }}</button></div>
     </template>
@@ -68,6 +70,7 @@
       </div>
       <p class="note" style="margin:12px 0 0">Mudar os dias de todas as pessoas selecionadas para:</p>
       <div class="codes"><button v-for="c in CODS" :key="c" :data-k="c" :title="M.COD[c]" :class="'c-' + c" @click="aplicaBlocos(c)">{{ c }}</button></div>
+      <p class="note" style="margin:8px 0 0"><b>ST</b> (sobreaviso trabalhado) marca só quem já trabalha no dia; folgas e férias ficam como estão.</p>
       <div><button id="pRm" @click="aplicaBlocos(null)">Voltar à escala (todos)</button> <span id="gdM" class="note">{{ bl.msg }}</span></div>
       <div><button id="pLimpa" type="button" title="Deixa em branco os dias do período para todas as pessoas selecionadas" @click="limparBlocos">{{ confLimpa ? 'Confirmar: deixar o período em branco (' + blocos.M.length + ' pessoa(s))' : 'Limpar escala do período' }}</button></div>
     </template>
@@ -173,7 +176,7 @@ import { computed, inject, nextTick, reactive, ref, watch } from 'vue'
 
 const J = inject('jornada')
 const { M, X } = J
-const CODS = ['T', 'F', 'SA', 'FC', 'FB', 'FE', 'FER', 'AF', 'FJ', 'FI']
+const CODS = ['T', 'ST', 'F', 'SA', 'FC', 'FB', 'FE', 'FER', 'AF', 'FJ', 'FI']
 
 const p = computed(() => J.popup.value)
 const fechar = () => J.fecharPop()
@@ -214,12 +217,13 @@ function mudaDia(k) {
   const n = p.value.n
   const volta = () => J.abrirPop({ tipo: 'dia', mat: e.mat, n })
   const nome = e.nome + ' · ' + M.WDN[M.wd(n)] + ' ' + M.br(s)
-  if (k === 'T' && M.horAsk(e)) {
-    J.abrirPop({ tipo: 'horario', titulo: nome, volta, ok: hq => { J.saveAj(e.mat, s, M.ajVal(e, n, 'T#' + hq, aj)); fechar() } })
+  const pede = M.perguntaT(e, n, k)
+  if (pede && M.horAsk(e)) {
+    J.abrirPop({ tipo: 'horario', titulo: nome, volta, ok: hq => { J.saveAj(e.mat, s, M.ajVal(e, n, k + '#' + hq, aj)); fechar() } })
     return
   }
-  if (k === 'T' && M.turAsk(e)) {
-    J.abrirPop({ tipo: 'turno', titulo: nome, lista: [e], volta, ok: tu => { J.saveAj(e.mat, s, M.ajVal(e, n, 'T@' + tu, aj)); fechar() } })
+  if (pede && M.turAsk(e)) {
+    J.abrirPop({ tipo: 'turno', titulo: nome, lista: [e], volta, ok: tu => { J.saveAj(e.mat, s, M.ajVal(e, n, k + '@' + tu, aj)); fechar() } })
     return
   }
   J.saveAj(e.mat, s, M.ajVal(e, n, k, aj))
@@ -242,7 +246,7 @@ const grupo = computed(() => {
   const s = M.ds(p.value.n)
   const cnt = new Map()
   for (const e of Mem) {
-    const c = X.S.aj[e.mat]?.[s]?.c || M.base(e, p.value.n)
+    const c = M.codVis(e, p.value.n, M.previsto(e, p.value.n))
     cnt.set(c, (cnt.get(c) || 0) + 1)
   }
   return { M: Mem, s, resumo: [...cnt].map(([c, q]) => q + ' ' + (M.COD[c] || c)).join(', ') }
@@ -252,6 +256,11 @@ function mudaGrupo(c) {
   const { k, n } = p.value
   const volta = () => J.abrirPop({ tipo: 'grupo', k, n })
   const rotulo = k + ' · ' + M.WDN[M.wd(n)] + ' ' + M.br(s) + ' · ' + Mem.length + ' pessoa(s)'
+  if (c === 'ST') {
+    J.ajLote(Mem.filter(e => !M.perguntaT(e, n, c)).map(e => e.mat), s, m => M.ajVal(M.empOf(m), n, c, X.S.aj[m]?.[s]))
+    fechar()
+    return
+  }
   if (c === 'T' && Mem.some(M.horAsk)) {
     J.abrirPop({
       tipo: 'horario',
@@ -424,12 +433,12 @@ const opcoesHorario = computed(() => {
   if (!p.value || p.value.tipo !== 'horario') return []
   const f = (a, b) => a + ' – ' + b
   const B = []
-  const pri = ['gstc_16h', 'gstc_8h', 'campo']
+  const pri = ['gstc_16h', 'gstc_8h', 'gstc_8h_t', 'campo']
   const ord = q => (i => (i < 0 ? 9 : i))(pri.indexOf(q.id))
   for (const q of [...M.HQL()].sort((a, b) => ord(a) - ord(b))) {
     if (q.tu) {
-      B.push([q.id + '@A', q.nome, 'manhã ' + f(q.h[0], q.h[1])])
-      B.push([q.id + '@B', q.nome, 'tarde ' + f(q.h[2], q.h[3])])
+      B.push([q.id + '@A', M.hqNome(q, 'A'), f(q.h[0], q.h[1])])
+      B.push([q.id + '@B', M.hqNome(q, 'B'), f(q.h[2], q.h[3])])
     } else B.push([q.id, q.nome, f(q.h[0], q.h[3])])
   }
   return B

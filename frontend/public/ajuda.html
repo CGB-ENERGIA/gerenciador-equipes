@@ -108,6 +108,7 @@
   .codigos{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;margin:12px 0;}
   .codigos div{display:flex;gap:10px;align-items:center;font-size:.88rem;background:var(--superficie);border:1px solid var(--linha);border-radius:10px;padding:7px 10px;}
   .codigos b{display:inline-flex;min-width:34px;height:26px;align-items:center;justify-content:center;border-radius:7px;font-size:.78rem;color:#1d1d1d;background:#e6e2e3;}
+  .c-ST{background:#cfeedb!important;color:#0f5132!important;box-shadow:inset 0 0 0 2px #0f5132;}
   .c-T{background:#cfeedb!important;color:#0f5132!important;} .c-F{background:#ffd84d!important;color:#4a3a00!important;}
   .c-SA{background:#ffe98a!important;color:#4a3a00!important;} .c-AR{background:#d6246e!important;color:#fff!important;}
   .c-FO{background:#fff0e0!important;color:#b45309!important;} .c-FC{background:#1e6fd9!important;color:#fff!important;}
@@ -339,6 +340,7 @@
             <li>Clique no nome da pessoa para ajustar o horário e a escala dela; a aba <b>Regras aplicadas</b> explica as regras que geram os alertas.</li>
             <li><b>Quem trabalha 12x36 (vigias)</b>: clique no nome e, em <b>Turno do 12x36</b>, escolha <b>Dia</b> ou <b>Noite</b>. Vale para todos os dias de trabalho da pessoa e muda o horário previsto no Ponto Diário e nas Horas Extras. Para várias pessoas, marque as caixas ao lado dos nomes. Para trocar um dia só, clique no dia, em <b>T</b> e no turno.</li>
             <li><b>Folguistas</b>: ao marcar <b>T</b>, o sistema pergunta o horário do dia, e a escolha é opcional. Em <b>Não exibir horário</b>, o dia fica só com <b>T</b> e vale o horário do cadastro da pessoa. Para tirar um horário já marcado, clique no dia, em <b>T</b> e em <b>Não exibir horário</b>.</li>
+            <li><b>ST — Sobreaviso trabalhado</b>: a pessoa cumpre a jornada normal e fica de sobreaviso, podendo ser acionada. É só uma sinalização: o dia conta como trabalho (T), com o mesmo horário e os mesmos alertas, e aparece também no Ponto Diário. Na equipe inteira ou num período, marca só quem já trabalha no dia. Para desfazer, clique no dia e em <b>Tirar o sobreaviso</b>.</li>
           </ol></div>
       </div>
       <div class="nota"><b>Folga baixada (FB)</b> vale como folga: o dia fica sem jornada prevista e conta como repouso. Os demais códigos estão em <a href="#legenda">Códigos e cores</a>.</div>
@@ -569,6 +571,7 @@
       <p class="lede">Os códigos de cada dia na Escala e no Ponto Diário.</p>
       <div class="codigos">
         <div><b class="c-T">T</b>Trabalho</div>
+        <div><b class="c-ST">ST</b>Sobreaviso trabalhado</div>
         <div><b class="c-F">F</b>Repouso (folga)</div>
         <div><b class="c-SA">SA</b>Sobreaviso no repouso</div>
         <div><b class="c-AR">AR</b>Trabalho em repouso</div>

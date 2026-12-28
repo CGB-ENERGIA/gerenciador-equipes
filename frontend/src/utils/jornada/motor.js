@@ -5,7 +5,7 @@
 export function criarMotor(X) {
 const S = X.S
 const VIG='2026-12-16',FIM='2028-01-15',ANC='2026-12-14',TOL=0;
-const COD={BR:'Em branco (sem escala lançada)',T:'Trabalho',F:'Repouso',SA:'Sobreaviso no repouso',AR:'Trabalho em repouso',FO:'Folga obrigatória agendada',FC:'Folga compensatória',FB:'Folga baixada',FE:'Feriado',TF:'Trabalho em feriado',SB:'Sem batida',FER:'Férias',AF:'Afastamento / atestado',FJ:'Falta justificada',FI:'Falta injustificada',DES:'Desligado (após a saída)'};
+const COD={BR:'Em branco (sem escala lançada)',T:'Trabalho',ST:'Sobreaviso trabalhado (jornada normal e de sobreaviso)',F:'Repouso',SA:'Sobreaviso no repouso',AR:'Trabalho em repouso',FO:'Folga obrigatória agendada',FC:'Folga compensatória',FB:'Folga baixada',FE:'Feriado',TF:'Trabalho em feriado',SB:'Sem batida',FER:'Férias',AF:'Afastamento / atestado',FJ:'Falta justificada',FI:'Falta injustificada',DES:'Desligado (após a saída)'};
 const WORK=new Set(['T','AR','TF']),REST=new Set(['F','SA','FC','FB','FO']),AUS=new Set(['FER','AF','FJ','FI','SB']);
 const DEFC=[{id:'12x36',nome:'12x36: 12h de trabalho e 36h de descanso (Cl. 9ª)',p:'TF',reg12:true},{id:'5x2-SD',nome:'Seg a sex, repouso sáb e dom',p:'TTTTTFF'.repeat(4)},{id:'DS-SEG',nome:'Ter a sáb, repouso dom e seg',p:'FTTTTTF'.repeat(4)},{id:'SS-ROD',nome:'Cobre domingo, domingo livre 1 vez a cada 4 semanas',p:'TTTTFFT'.repeat(3)+'TTTTTFF'},{id:'SS-QZ',nome:'Cobre domingo, domingo livre quinzenal',p:'TTTTFFTTTTTTFF'.repeat(2)},{id:'PL16-4x2',nome:'Plantão 16h: 2 manhãs (07–15), 2 tardes (15–23), 2 folgas',p:'AABBFF',tA:['07:00','15:00'],tB:['15:00','23:00'],ferT:true},{id:'PL16-6S',nome:'Plantão 16h, 6 semanas: domingo livre a cada 3 semanas, sem passar da tarde para a manhã',p:'BBBFAAFFFFBBBBBFAAAFFFBBBFAAAAAAFFAAAFFBBB',tA:['07:00','15:00'],tB:['15:00','23:00'],ferT:true},{id:'PL8-2x1',nome:'Plantão 8h: 2 dias de trabalho, 1 folga (horário do cadastro)',p:'TTF',ferT:true},{id:'PL8-4x2',nome:'Plantão 8h: 4 dias de trabalho, 2 folgas (horário do cadastro)',p:'TTTTFF',ferT:true}];
 const p2=n=>String(n).padStart(2,'0');
@@ -40,8 +40,9 @@ const HQ0=[
  {id:'adm',nome:'ADMINISTRATIVO / SESMT / GERE / GOMAN / GSTC',k:'s',pad:true,h:['07:30','12:00','13:30','17:30'],sx:'17:00'},
  {id:'gere',nome:'GERE',k:'s',set:'GERE',h:['08:00','12:00','13:30','18:00'],sx:'17:30'},
  {id:'gstc_com',nome:'GSTC COMERCIAL',k:'s',set:'GSTC',h:['08:00','12:00','14:00','18:30'],sx:'18:00'},
- {id:'gstc_8h',nome:'GSTC 8 HORAS (PLANTÃO)',k:'c',h:['08:00','12:00','14:00','18:00']},
- {id:'gstc_16h',nome:'GSTC 16 HORAS (PLANTÃO)',k:'c',tu:true,h:['07:00','15:00','15:00','23:00']},
+ {id:'gstc_8h',nome:'PLANTÃO 8H (MANHÃ)',k:'c',h:['08:00','12:00','14:00','18:00']},
+ {id:'gstc_8h_t',nome:'PLANTÃO 8H (TARDE)',k:'c',h:['13:00','17:00','19:00','23:00']},
+ {id:'gstc_16h',nome:'PLANTÃO 16H',k:'c',tu:true,h:['07:00','15:00','15:00','23:00']},
  {id:'goman',nome:'GOMAN',k:'s',set:'GOMAN',h:['07:00','12:00','14:00','17:30'],sx:'17:00'},
  {id:'asg1',nome:'AUXILIAR DE SERVIÇOS GERAIS 1',k:'s',fun:'SERVICOS GERAIS',h:['07:00','12:00','14:00','17:00']},
  {id:'asg2',nome:'AUXILIAR DE SERVIÇOS GERAIS 2',k:'s',h:['07:00','11:00','12:00','16:00']},
@@ -50,7 +51,15 @@ const HQ0=[
  {id:'vigia',nome:'VIGIA 12x36',k:'r',tu:true,fun:'VIGIA',h:['07:00','19:00','19:00','07:00']},
  {id:'campo',nome:'EQUIPES DE CAMPO (SEG A SEX)',k:'s',h:['08:00','12:00','14:00','18:00']}];
 const semAc=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toUpperCase().trim();
-const HQL=()=>{const L=S.tp.hq&&Array.isArray(S.tp.hq.L)?S.tp.hq.L.filter(q=>q&&q.id&&(Array.isArray(q.h)&&q.h.length===4)):null;return L&&L.length?L:HQ0},lstAc=t=>String(t||'').split(',').map(semAc).filter(Boolean);
+/* Quadro salvo antes dos nomes novos dos plantões (sem v): troca só o nome que ninguém mudou e põe o PLANTÃO 8H (TARDE). hqSalva grava com v. */
+const HQV=2,HQNOME={gstc_8h:'GSTC 8 HORAS (PLANTÃO)',gstc_16h:'GSTC 16 HORAS (PLANTÃO)'};
+function hqNovo(L){const p=id=>HQ0.find(q=>q.id===id),N=L.map(q=>HQNOME[q.id]===q.nome?{...q,nome:p(q.id).nome}:q);
+  if(!N.some(q=>q.id==='gstc_8h_t'))N.splice(N.findIndex(q=>q.id==='gstc_8h')+1||N.length,0,p('gstc_8h_t'));return N}
+/* Nome do horário com o turno, para a escolha: PLANTÃO 16H (MANHÃ) */
+const hqNome=(q,tu)=>q.tu&&tu?q.nome+(tu==='B'?' (TARDE)':' (MANHÃ)'):q.nome;
+/* O dia lançado guarda o nome da época: o dos plantões aparece com o nome novo */
+const hqAntigo=a=>HQNOME[a.hq]===a.hn?hqNome(HQL().find(q=>q.id===a.hq)||HQ0.find(q=>q.id===a.hq),a.tu):a.hn;
+const HQL=()=>{const L=S.tp.hq&&Array.isArray(S.tp.hq.L)?S.tp.hq.L.filter(q=>q&&q.id&&(Array.isArray(q.h)&&q.h.length===4)):null;return L&&L.length?((S.tp.hq.v||0)<HQV?hqNovo(L):L):HQ0},lstAc=t=>String(t||'').split(',').map(semAc).filter(Boolean);
 /* Sugestão para administrativos: a regra mais específica vence (setor + função > função > setor); sem regra, o horário marcado como padrão */
 function hqSug(c){if(semAc(c.tipo)!=='ADMINISTRATIVO')return null;const f=semAc(c.funcao),st=semAc(c.setor),L=HQL();let best=null,sc=0;
   for(const q of L){const a=lstAc(q.set),b=lstAc(q.fun);if(!a.length&&!b.length)continue;if(a.length&&!a.includes(st))continue;if(b.length&&!b.some(t=>f.includes(t)))continue;
@@ -79,19 +88,26 @@ const turCic=e=>{const cy=cicOf(e);return!!(e.tA||e.tB||(cy&&(cy.tA||cy.tB)))};
 const turHs=e=>{const cy=cicOf(e)||S.cic.find(x=>x.tA)||{};return{A:e.tA||cy.tA,B:e.tB||cy.tB}};
 /* botões de turno (Manhã/Tarde) ao lado dos códigos; o código vira 'T@A' ou 'T@B' */
 function turBtns(e,attr){const h=turHs(e);if(!h.A&&!h.B)return'';return['A','B'].filter(k=>h[k]).map(k=>`<button type="button" ${attr}="T@${k}" class="c-T" title="Trabalho no turno da ${k==='A'?'manhã':'tarde'} (${h[k][0]}–${h[k][h[k].length-1]})" style="width:auto;padding:0 10px">${k==='A'?'Manhã':'Tarde'} ${h[k][0].slice(0,2)}–${h[k][h[k].length-1].slice(0,2)}</button>`).join('')}
-function ajVal(e,n,k,a){const em=!!(a&&a.em);if(String(k).includes('#')){const[c,r]=String(k).split('#');
+/* Sobreaviso trabalhado (ST): só uma sinalização ('st') no dia de trabalho, que continua T em todas as contas.
+   Em dia que já é de trabalho nada mais muda, nem o horário; nos outros, o dia vira trabalho com o sinal */
+const temST=(e,n,c)=>WORK.has(c)&&!!S.aj[e.mat]?.[ds(n)]?.st,codVis=(e,n,c)=>temST(e,n,c)?'ST':c;
+const perguntaT=(e,n,k)=>k==='T'||(k==='ST'&&!WORK.has(previsto(e,n)));   // códigos que pedem o turno ou o horário do dia
+function tiraST(a){const v={...a};delete v.st;return v.c?v:v.em?{em:true}:null}
+function ajVal(e,n,k,a){const em=!!(a&&a.em);
+  if(/^ST(?=$|[#@])/.test(k)){if(k==='ST'&&WORK.has(a&&a.c?a.c:base(e,n)))return{...a,st:true};return{...ajVal(e,n,'T'+k.slice(2),a),st:true}}
+  if(String(k).includes('#')){const[c,r]=String(k).split('#');
   if(r==='-'){const v=ajVal(e,n,c,a);return turObrig(e)||turFixo(e)?{t:Date.now(),em,...v,c,sh:true}:v}   // sem horário no dia: fica só o código e vale o horário da pessoa; em quem tem turno, 'sh' esconde a hora
-  const[hq,tu]=r.split('@'),q=HQL().find(x=>x.id===hq);if(!q)return null;const v={c,hq,hn:q.nome,h:q.tu?(tu==='B'?[q.h[2],q.h[3]]:[q.h[0],q.h[1]]):q.h.slice(),t:Date.now(),em};if(tu)v.tu=tu;if(!q.tu&&q.sx)v.sx=q.sx;return v}   // as horas ficam no próprio dia: o Ponto Diário lê o mesmo   // folguista: horário do quadro escolhido no dia
+  const[hq,tu]=r.split('@'),q=HQL().find(x=>x.id===hq);if(!q)return null;const v={c,hq,hn:hqNome(q,tu),h:q.tu?(tu==='B'?[q.h[2],q.h[3]]:[q.h[0],q.h[1]]):q.h.slice(),t:Date.now(),em};if(tu)v.tu=tu;if(!q.tu&&q.sx)v.sx=q.sx;return v}   // as horas ficam no próprio dia: o Ponto Diário lê o mesmo   // folguista: horário do quadro escolhido no dia
   const[c,tu]=String(k).split('@');if(c==='BR')return{c:'BR',em};const t=tu&&turCic(e)?tu:(c==='T'&&turObrig(e)?(['A','B'].includes(slot(e,n))?slot(e,n):'A'):null);
   if(c===base(e,n)&&(!t||(turFixo(e)||slot(e,n))===t))return em?{em:true}:null;return t?{c,tu:t,t:Date.now(),em}:{c,t:Date.now(),em}}
-/* O dia como vai para o banco na gravação de um dia só: ela junta com o que havia (jornada_merge), e o null apaga o horário e o turno que o dia não tem mais */
-const ajEnvia=v=>v&&{tu:null,hq:null,hn:null,h:null,sx:null,sh:null,...v};
+/* O dia como vai para o banco na gravação de um dia só: ela junta com o que havia (jornada_merge), e o null apaga o que o dia não tem mais (código, horário, turno, sinal, troca) */
+const ajEnvia=v=>v&&{c:null,t:null,st:null,tf:null,par:null,ant:null,antes:null,tu:null,hq:null,hn:null,h:null,sx:null,sh:null,...v};
 function slot(e,n){const c=cicOf(e);if(!c)return null;const L=c.p.length;return c.p[(((n-dn(ANC))+offOf(e))%L+L)%L]}
 const ausDe=(e,n)=>{const L=S.aus[chp(e.mat)];if(!L)return null;const d=ds(n),a=L.find(a=>d>=a.inicio&&d<=a.fim);return a?a.tipo:null};
 function base(e,n){if(e.saida&&n>dn(e.saida))return'DES';const au=ausDe(e,n);if(au)return au;const c=cicOf(e),k=slot(e,n);if(k==null)return'?';if(k==='F')return'F';if(c.reg12)return'T';   // 12x36: o feriado já está compensado na remuneração (Cl. 9ª §3)
   if(isFer(n,e.base))return c.ferT?'TF':'FE';return'T'}
 const turnoH=a=>{const h=a.map(mins);return h.length>=4?{ent:h[0],sai:h[3],pm:(h[1]-h[0])+(h[3]-h[2]),int:h[2]-h[1]}:{ent:h[0],sai:h[1],pm:((h[1]-h[0])+1440)%1440||1440,int:0}};
-function hqDia(a0,n){if(!(a0&&a0.hq&&Array.isArray(a0.h)&&a0.h.length>=2))return null;const h=a0.h;return{q:{nome:a0.hn||'Horário escolhido'},arr:h.length>=4&&wd(n)===4&&a0.sx?[h[0],h[1],h[2],a0.sx]:h}}   // horário do quadro escolhido para este dia
+function hqDia(a0,n){if(!(a0&&a0.hq&&Array.isArray(a0.h)&&a0.h.length>=2))return null;const h=a0.h;return{q:{nome:hqAntigo(a0)||'Horário escolhido'},arr:h.length>=4&&wd(n)===4&&a0.sx?[h[0],h[1],h[2],a0.sx]:h}}   // horário do quadro escolhido para este dia
 function horDia(e,n){const a0=S.aj[e.mat]?.[ds(n)],hd=hqDia(a0,n);if(hd)return turnoH(hd.arr);const k=(a0&&a0.c&&a0.tu)||turFixo(e)||slot(e,n),c=cicOf(e);if(c&&(k==='A'||k==='B')&&(e['t'+k]||c['t'+k]))return turnoH(e['t'+k]||c['t'+k]);if(wd(n)===4&&e.hsx)return hor({...e,h4:e.hsx});return hor(e)}   // sexta com saída mais cedo (quadro de horários)
 function cicCheck(c){const p=c.p,L=p.length,isF=i=>p[((i%L)+L)%L]==='F';let mx=0,run=0;for(let i=0;i<2*L;i++){run=isF(i)?0:run+1;mx=Math.max(mx,Math.min(run,L))}
   let minw=7;for(let i=0;i<L;i++){let f=0;for(let j=0;j<7;j++)if(isF(i+j))f++;minw=Math.min(minw,f)}const med=[...p].filter(x=>x==='F').length/L*7;
@@ -274,7 +290,7 @@ let CFS=null;
 const cfKey=k=>'cf|'+X.mes+(X.PER?'@'+X.PER.ini+'..'+X.PER.fim:'')+'|'+k;
 /* Troca de folga marcada na tela Marcação de folga (ponto/marcacao_folga.py): na assinatura vale o ajuste que havia antes dela,
    para a equipe continuar confirmada. Mudou o dia à mão depois ('t' novo), volta a contar como qualquer alteração. */
-const ehTroca=a=>!!(a&&a.tf&&a.tf===a.t),ajSig=(d,a)=>{const x=ehTroca(a)?a.ant:a;return x?[d+x.c+(x.tu||'')+(x.hq||'')]:[]};
+const ehTroca=a=>!!(a&&a.tf&&a.tf===a.t),ajSig=(d,a)=>{const x=ehTroca(a)?a.ant:a;return x&&(x.c||x.em||!x.st)?[d+x.c+(x.tu||'')+(x.hq||'')]:[]};
 /* Assinatura da escala da equipe no mês (mesma conta de antes). ch = chapas que estavam na equipe quando ela foi confirmada:
    nos meses já encerrados, quem entrou depois não "desconfirma" a escala. */
 function cfGrupos(){if(!CFS){CFS=new Map();for(const e of S.emps){const g=gk(e);(CFS.get(g)||CFS.set(g,{L:[],s:new Map()}).get(g)).L.push(e)}}return CFS}
@@ -386,5 +402,5 @@ const dhTit=n=>{const f=dhFer(n);return f?'Feriado'+(f.desc?': '+f.desc:''):wd(n
 const dhLbl=n=>+ds(n).slice(8)+'/'+ds(n).slice(5,7);
 const chp=m=>String(m||'').replace(/\D/g,'').replace(/^0+/,'');
 const setSOB=v=>{SOB=v},resetCFS=()=>{CFS=null}
-return { VIG, FIM, ANC, TOL, COD, WORK, REST, AUS, DEFC, p2, dn, ds, wd, br, brs, mins, tt, hm, fx, eom, addM, ymAdd, WDN, MN, MESES, cicOf, empOf, isFer, HQ0, semAc, HQL, lstAc, hqSug, tipoHq, hqAplica, hqDe, hor, offOf, turDia, turFixo, turFixa, turObrig, turAsk, horAsk, turCic, turHs, turBtns, ajVal, ajEnvia, slot, ausDe, base, turnoH, ehTroca, hqDia, horDia, cicCheck, cicStats, rawP, punches, work, timeline, evalEmp0, evalEmp, gsigNovo, rng, banco, chp, ehFolg, BASES, HOJE, nrm, sid, TIPOS, OFFS, PRES, PADRAO, tkey, tipoDe, cfgTipo, baseDe, grupoDe, tiposCad, iniKey, iniEq, offIni, posDe, ehFora, gIdx, comAjuste, sigHor, gravaFaltantes, syncCad, montaEmp, grupoEmp, DADOS_ESCALA, FV, fOk, setorOf, ehAdm, respOf, filtered, sobBuild, sobHas, cfKey, cfGrupos, cfMembros, cfSig, cfSnap, cfNovo, cfDiff, cfEstado, nomeDe, ehT16, eqJunta, gk, nomeCurto, feriasRuns, tamEsp, incompletas, vazio, FUNC_COORD, fgIs, fgStat, sbFaixas, previsto, cpDia, REGRAS, colRows, colVal, dMin, hDia, hqCarga, hPer, hTur, hqDias, horPdf, horTxt, dhFer, dhCls, dhTit, dhLbl, empC, TOLC, setSOB, resetCFS }
+return { VIG, FIM, ANC, TOL, COD, WORK, REST, AUS, DEFC, p2, dn, ds, wd, br, brs, mins, tt, hm, fx, eom, addM, ymAdd, WDN, MN, MESES, cicOf, empOf, isFer, HQ0, HQV, hqNome, semAc, HQL, lstAc, hqSug, tipoHq, hqAplica, hqDe, hor, offOf, turDia, turFixo, turFixa, turObrig, turAsk, horAsk, turCic, turHs, turBtns, temST, codVis, perguntaT, tiraST, ajVal, ajEnvia, slot, ausDe, base, turnoH, ehTroca, hqDia, horDia, cicCheck, cicStats, rawP, punches, work, timeline, evalEmp0, evalEmp, gsigNovo, rng, banco, chp, ehFolg, BASES, HOJE, nrm, sid, TIPOS, OFFS, PRES, PADRAO, tkey, tipoDe, cfgTipo, baseDe, grupoDe, tiposCad, iniKey, iniEq, offIni, posDe, ehFora, gIdx, comAjuste, sigHor, gravaFaltantes, syncCad, montaEmp, grupoEmp, DADOS_ESCALA, FV, fOk, setorOf, ehAdm, respOf, filtered, sobBuild, sobHas, cfKey, cfGrupos, cfMembros, cfSig, cfSnap, cfNovo, cfDiff, cfEstado, nomeDe, ehT16, eqJunta, gk, nomeCurto, feriasRuns, tamEsp, incompletas, vazio, FUNC_COORD, fgIs, fgStat, sbFaixas, previsto, cpDia, REGRAS, colRows, colVal, dMin, hDia, hqCarga, hPer, hTur, hqDias, horPdf, horTxt, dhFer, dhCls, dhTit, dhLbl, empC, TOLC, setSOB, resetCFS }
 }

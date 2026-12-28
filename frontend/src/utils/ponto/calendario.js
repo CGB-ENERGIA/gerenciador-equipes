@@ -1,5 +1,5 @@
 // O calendário do Ponto Diário chega enxuto (ponto/ponto_diario.py, enxugar): o que se repete vem uma vez só.
-//   planejados: [[cod, turno, s, hb], …]    alertas: [[codigo, nivel, detalhe], …]
+//   planejados: [[cod, turno, s, hb, sobreaviso], …]    alertas: [[codigo, nivel, detalhe], …]
 //   dias de cada pessoa, a partir de 'inicio': n, ou [n, batidas, ht, [alertas]] quando há ponto ou alerta
 // Aqui ele volta ao formato que a tela usa. As partes repetidas são o mesmo objeto: só leitura.
 const VAZIO = Object.freeze([])
@@ -16,8 +16,8 @@ export function abrirCalendario({ planejados, alertas, pessoas }, inicio, quanto
     ...p,
     dias: p.dias.map((d, i) => {
       const [n, batidas = VAZIO, ht = null, quais = VAZIO] = Array.isArray(d) ? d : [d]
-      const [cod, turno, s, hb] = planejados[n]
-      return { data: datas[i], cod, turno, s, hb, batidas, ht, alertas: quais.length ? quais.map(a => avisos[a]) : VAZIO }
+      const [cod, turno, s, hb, sobreaviso = false] = planejados[n]
+      return { data: datas[i], cod, turno, s, hb, sobreaviso, batidas, ht, alertas: quais.length ? quais.map(a => avisos[a]) : VAZIO }
     })
   }))
 }

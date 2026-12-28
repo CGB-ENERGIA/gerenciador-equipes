@@ -432,8 +432,8 @@ export function criarJornada(opcoes = {}) {
     render()
   }
   function hqSalva(L) {
-    X.S.tp.hq = { L }
-    gravaTp('tp/hq', { hq: { L } })
+    X.S.tp.hq = { L, v: M.HQV }
+    gravaTp('tp/hq', { hq: { L, v: M.HQV } })
     render()
   }
   function limpaAj(Mem) {
@@ -459,7 +459,8 @@ export function criarJornada(opcoes = {}) {
       for (let n = M.dn(ini); n <= M.dn(fim); n++) {
         const s = M.ds(n)
         const a = X.S.aj[e.mat]?.[s]
-        const v = c == null || c === M.base(e, n) ? (a && a.em ? { em: true } : null) : { c, t: Date.now(), em: !!(a && a.em) }
+        if (c === 'ST' && M.perguntaT(e, n, c)) continue // o sinal vai só nos dias de trabalho
+        const v = c === 'ST' ? M.ajVal(e, n, c, a) : c == null || c === M.base(e, n) ? (a && a.em ? { em: true } : null) : { c, t: Date.now(), em: !!(a && a.em) }
         ;(X.S.aj[e.mat] = X.S.aj[e.mat] || {})[s] = v
       }
       ajFila(e.mat)

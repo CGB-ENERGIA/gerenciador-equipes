@@ -8,7 +8,7 @@ ponto/ponto_diario.py. Se a regra mudar na Escala, muda aqui também; os testes
 
     emp   documento emps/<chapa>: ciclo, off, h1..h4, tA, tB, tu, hsx, saida, base
     ciclos  {id: {"p": "TTTTTFF", "tA": [...], "tB": [...], "reg12": bool, "ferT": bool}}
-    ajustes {"AAAA-MM-DD": {"c": código, "tu": "A"|"B", "hq": id, "h": [horas], "sx": sexta}}   aj/<chapa>.m
+    ajustes {"AAAA-MM-DD": {"c": código, "tu": "A"|"B", "hq": id, "h": [horas], "sx": sexta, "st": sobreaviso trabalhado}}   aj/<chapa>.m
     ausencias [{"inicio", "fim", "tipo"}]
     feriados  {(AAAA-MM-DD, base)}  com a base "Todas" valendo para todas
 
@@ -176,7 +176,7 @@ def dia_previsto(emp, ciclo, dia, ajustes=None, ausencias=(), feriados=frozenset
     base = codigo_base(emp, ciclo, dia, ausencias, feriados)
     cod = ajuste["c"] if ajuste and ajuste.get("c") else base
     trabalha = cod in TRABALHO and ciclo is not None
-    saida = {"data": dia, "cod": cod, "trabalha": trabalha, "turno": None, "s": [0, 0, 0, 0], "hb": 0,
+    saida = {"data": dia, "cod": cod, "trabalha": trabalha, "sobreaviso": bool(trabalha and ajuste and ajuste.get("st")), "turno": None, "s": [0, 0, 0, 0], "hb": 0,
              "reg12": bool(ciclo and ciclo.get("reg12"))}
     if trabalha:
         e, si, vo, sa, turno = horas_do_dia(emp, ciclo, dia, ajuste)

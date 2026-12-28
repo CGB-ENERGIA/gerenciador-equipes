@@ -137,6 +137,8 @@ def _anterior(ajuste):
         return None
     if _e_troca(ajuste):
         return ajuste.get("ant")  # já era uma troca: vale o de antes dela
+    if ajuste.get("st") and not ajuste.get("c") and not ajuste.get("em"):
+        return None  # só o sinal de sobreaviso trabalhado: a confirmação não o compara
     return {k: ajuste[k] for k in ("c", "tu", "hq") if ajuste.get(k)}
 
 
@@ -193,7 +195,7 @@ def motivo_da_exclusao(ajustes, origem, destino):
 def _batidas(session, chapas, de, ate, previstos):
     """{chapa: {data: batidas}}, com a saída da madrugada no dia em que a jornada começou."""
     por_chapa = {}
-    for r in ponto_diario._ler(session, de - timedelta(days=1), ate + timedelta(days=ponto_diario.ADIANTE), chapas):
+    for r in ponto_diario._ler(session, de - timedelta(days=ponto_diario.JANELA), ate + timedelta(days=ponto_diario.ADIANTE), chapas):
         chave = escopos.chp(r["chapa"])
         prevista = ponto_diario._da_escala(previstos.get(chave, {}), r["data"])
         por_chapa.setdefault(chave, []).append(ponto_diario._dia_do_ponto(r, prevista))

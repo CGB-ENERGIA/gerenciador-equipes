@@ -198,6 +198,7 @@
                       <span class="turno__nome">{{ turno(row.previsto).nome }}</span>
                     </span>
                     <span v-else class="text-caption">{{ semTurno(row.base_do_dia, row.origem_previsto === 'escala' && row.codigo_escala) }}</span>
+                    <span v-if="row.sobreaviso && !row.ausencia" class="sobreaviso" title="Trabalha a jornada normal e fica de sobreaviso: pode ser acionado">Sobreaviso</span>
                   </q-td>
                 </template>
                 <template #body-cell-batidas="{ row }">
@@ -372,7 +373,7 @@
                             <b>{{ hm(d.s[0]) }}</b>
                             <i>{{ hm(d.s[3] || d.s[1]) }}</i>
                           </template>
-                          <template v-else>{{ d.cod }}</template>
+                          <template v-else>{{ d.sobreaviso ? 'ST' : d.cod }}</template>
                         </button>
                       </td>
                       <td class="grade__num">{{ l.periodo.trabalhados }}</td>
@@ -948,7 +949,7 @@ const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
 const semana = iso => SEMANA[new Date(`${iso}T12:00:00Z`).getUTCDay()]
 const diaSemana = iso => new Date(`${iso}T12:00:00Z`).getUTCDay()
 const CODIGOS = { T: 'Trabalho', F: 'Folga', FER: 'Férias', FE: 'Feriado', AF: 'Afast.', FJ: 'Falta just.', FI: 'Falta', FC: 'Comp.', FB: 'Folga baixada', FO: 'Folga', SA: 'Sobreaviso', DES: 'Deslig.', BR: '—', '?': '—' }
-const LEGENDA = { T: 'Trabalho', F: 'Folga', FE: 'Feriado', FER: 'Férias', AF: 'Afastado', FC: 'Compensação' }
+const LEGENDA = { T: 'Trabalho', ST: 'Sobreaviso trabalhado', F: 'Folga', FE: 'Feriado', FER: 'Férias', AF: 'Afastado', FC: 'Compensação' }
 const hora = m => {
   const v = m % 1440
   return v % 60 ? hm(m) : String(Math.floor(v / 60)).padStart(2, '0')
@@ -964,6 +965,7 @@ const tituloDaCelula = d =>
   [
     `${dataBR(d.data)} (${semana(d.data)})`,
     d.hb && d.s?.[0] ? `Previsto ${previsto(d.s)}` : CODIGOS[d.cod] || d.cod,
+    d.sobreaviso ? 'Sobreaviso trabalhado: pode ser acionado' : '',
     d.batidas.length ? `Batidas ${batidas(d.batidas)}` : '',
     ...d.alertas.map(a => `${dados.value.artigos?.[a.codigo] || a.codigo}: ${a.detalhe}`)
   ]
@@ -974,7 +976,7 @@ const temOFiltrado = (d, l) => (codigoCal.value === 'menos_folga' ? l.folgasTrab
 const classeCelula = (d, l) => [
   d.batidas.length ? 'cel--batida' : `c-${d.cod}`,
   codigoCal.value && (temOFiltrado(d, l) ? 'destacado' : 'apagado'),
-  { 'cel--alerta': d.alertas.length, 'cel--grave': d.alertas.some(a => a.nivel === 'grave') }
+  { 'cel--st': d.sobreaviso, 'cel--alerta': d.alertas.length, 'cel--grave': d.alertas.some(a => a.nivel === 'grave') }
 ]
 
 const ultimoPonto = computed(() => {
@@ -1614,6 +1616,25 @@ function limparFiltros() {
   background: #d7eefe;
   border-color: transparent;
 }
+.cel.c-ST {
+  color: #0a2540;
+  background: #d7eefe;
+  border-color: transparent;
+}
+.cel.c-ST,
+.cel.cel--st {
+  box-shadow: inset 0 -4px 0 #6b2fa0;
+}
+.sobreaviso {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 8px;
+  border-radius: 999px;
+  color: #fff;
+  background: #6b2fa0;
+  font-size: 11.5px;
+  font-weight: 700;
+}
 .cel.c-F,
 .cel.c-FO {
   color: #6b5200;
@@ -1652,6 +1673,9 @@ function limparFiltros() {
 .cel.cel--grave {
   border: 2px solid #b3261e;
   box-shadow: 0 0 0 2px rgba(179, 38, 30, 0.18);
+}
+.cel.cel--grave.cel--st {
+  box-shadow: inset 0 -4px 0 #6b2fa0, 0 0 0 2px rgba(179, 38, 30, 0.18);
 }
 .legenda__item {
   display: inline-flex;

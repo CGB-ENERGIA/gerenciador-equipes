@@ -39,6 +39,7 @@ TURNO_MAXIMO = 1200
 # turno da noite que sai de manhã: entrada a partir das 17:00 e até 16h de duração
 ENTRADA_DA_NOITE = 1020
 TURNO_DA_NOITE = 960
+NOITES_EMENDADAS = 4  # dias seguidos de _noites_emendadas; o SQL de he/horas_extras.py busca os mesmos
 ALMOCO_MAXIMO = 120
 
 ARTIGOS = {
@@ -161,6 +162,33 @@ def _saida_da_vespera(anterior, atual, limites):
     return len(a) == 1 and a[0] >= ENTRADA_DA_NOITE and len(b) % 2 == 1 and b[0] < 720 and b[0] + 1440 - a[0] <= TURNO_DA_NOITE
 
 
+def _noites_emendadas(dias, i):
+    """Quantos dias depois de dias[i] têm a primeira batida como saída da véspera, e não como entrada?
+    É quem entrou à tarde, saiu na manhã seguinte e voltou à noite: 12:53 | 08:59 19:50 | 07:50 18:27 | 01:47.
+    Os dias do meio parecem jornadas fechadas, com número par de batidas, e só o último mostra que não são:
+    ou começa com uma saída de madrugada sem entrada, ou o tratado contou a noite até ele, das 24:00 em
+    diante. Sem uma das duas provas, o que houve foi batida esquecida, e nada muda: devolve 0."""
+    n = 0
+    while n < NOITES_EMENDADAS and i + n + 2 < len(dias):
+        vespera, dia, seguinte = dias[i + n:i + n + 3]
+        p, q = dia["p"], seguinte["p"]
+        if any(d.get("bruto") for d in (vespera, dia, seguinte)) or seguinte["data"] - vespera["data"] != timedelta(days=2):
+            return 0
+        if len(p) != 2 or not 360 <= p[0] < min(720, vespera["p"][-1]) or p[1] < ENTRADA_DA_NOITE or not q:
+            return 0
+        if n and p[0] + 1440 - vespera["p"][-1] > TURNO_DA_NOITE:
+            return 0
+        n += 1
+        if q[0] + 1440 - p[1] > TURNO_DA_NOITE:
+            return 0
+        depois = dias[i + n + 2]["p"] if i + n + 2 < len(dias) else []
+        if q[0] < 360 and (len(q) % 2 or (q[1] >= 360 and depois and depois[0] < 360)):
+            return n
+        if len(q) % 2 and q[0] < 720 and abs((dia.get("ht") or 0) - (1440 - p[1])) <= 1 and (seguinte.get("ht") or 0) >= q[0] - 1:
+            return n
+    return 0
+
+
 def _separar_repetida(anterior, atual, seguinte, limites):
     """A véspera do relógio guarda a saída depois da meia-noite, e o tratado repete essa mesma
     batida como a primeira do dia seguinte: ela só conta num dos dois. É a saída da véspera, a não
@@ -216,10 +244,20 @@ def ajustar_viradas(dias, limites=LIMITES):
     meia-noite: o pedaço depois dela muda de dia junto com a batida."""
     ajustados = [{**d, "p": sorted(d["p"])} for d in dias]
     mudaram = {}
-    for anterior, atual, seguinte in zip(ajustados, ajustados[1:], [*ajustados[2:], None]):
+    emendas = 0  # quantos dias seguintes ainda começam com a saída da véspera (_noites_emendadas)
+    for i, (anterior, atual, seguinte) in enumerate(zip(ajustados, ajustados[1:], [*ajustados[2:], None])):
         if atual["data"] - anterior["data"] != timedelta(days=1):
             continue
-        if mudou := _separar_repetida(anterior, atual, seguinte, limites):
+        if not emendas and len(anterior["p"]) == 1:
+            emendas = _noites_emendadas(ajustados, i)
+        if emendas:
+            # o tratado leu estes dias como fechados: as horas dele não servem, e valem as das batidas
+            emendas -= 1
+            anterior["p"] = [*anterior["p"], atual["p"][0] + 1440]
+            atual["p"] = atual["p"][1:]
+            anterior["ht"] = atual["ht"] = None
+            mudaram.update({id(anterior): anterior, id(atual): atual})
+        elif mudou := _separar_repetida(anterior, atual, seguinte, limites):
             mudaram[id(mudou)] = mudou
         elif _saida_da_vespera(anterior, atual, limites):
             saida = atual["p"][0]
@@ -260,9 +298,9 @@ def _jornada_maxima(d, limites):
     return limites["jornada_max"]
 
 
-def analisar(dias, limites=LIMITES):
-    """{data: [alertas]} de uma pessoa, com 'dias' em ordem de data."""
-    dias = ajustar_viradas(dias, limites)
+def analisar(dias, limites=LIMITES, ajustados=False):
+    """{data: [alertas]} de uma pessoa, com 'dias' em ordem de data ('ajustados' quando já passaram por ajustar_viradas)."""
+    dias = dias if ajustados else ajustar_viradas(dias, limites)
     achados = {d["data"]: [] for d in dias}
     seguidos, anterior = 0, None
 

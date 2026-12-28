@@ -271,3 +271,9 @@ def test_avisa_semana_sem_folga_e_mais_de_seis_dias_seguidos_sem_impedir(tela):
     # o aviso vem na consulta e na lista, e a marcação grava
     gravados, _ = tela
     assert marcar(ADMIN, ("10", "2026-12-28")).status_code == 200 and gravados
+
+
+def test_o_sinal_de_sobreaviso_trabalhado_nao_conta_na_confirmacao_e_volta_na_exclusao():
+    novos = mf.ajustes_da_troca({"ciclo": "5x2-SD"}, None, {SEGUNDA.isoformat(): {"st": True}}, NATAL, SEGUNDA, "F", 420, 1)
+    nova_folga = novos[SEGUNDA.isoformat()]
+    assert "ant" not in nova_folga and nova_folga["antes"] == {"st": True} and nova_folga["c"] == "F"

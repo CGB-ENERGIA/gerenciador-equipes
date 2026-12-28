@@ -125,7 +125,7 @@
                     @click.stop="clicaCelula(l.o.e.mat, n)"
                   >
                     <i v-if="turno(l.o, n)" class="hh">{{ turno(l.o, n).txt.split('–')[0] }}<b>{{ turno(l.o, n).txt.split('–')[1] }}</b></i>
-                    <template v-else>{{ l.o.codes[n] }}</template>
+                    <template v-else>{{ M.codVis(l.o.e, n, l.o.codes[n]) }}</template>
                   </button>
                 </td>
                 <td class="sum n">{{ l.o.trab }}</td>
@@ -226,7 +226,7 @@ import { computed, inject, onBeforeUnmount, onMounted, reactive, ref } from 'vue
 
 const J = inject('jornada')
 const { M, X } = J
-const CODS = ['T', 'F', 'SA', 'FC', 'FB', 'FE', 'FER', 'AF', 'FJ', 'FI']
+const CODS = ['T', 'ST', 'F', 'SA', 'FC', 'FB', 'FE', 'FER', 'AF', 'FJ', 'FI']
 
 const tabela = ref(null)
 const gOpen = ref(new Set())
@@ -337,8 +337,9 @@ function celulaClasse(o, n) {
   const d = o.D[n]
   const tu = turno(o, n)
   return [
-    'c-' + c,
+    'c-' + M.codVis(e, n, c),
     {
+      sth: !!tu && M.temST(e, n, c),
       aj: !!(d && d.aj && d.aj.c),
       pt: !!(d && d.wk),
       bad: o.bad.has(n),
@@ -356,7 +357,7 @@ function celulaTitulo(o, n) {
   const sb = M.sobHas(e.mat, M.ds(n))
   const tu = turno(o, n)
   return (
-    M.brs(n) + ' · ' + (M.COD[c] || c) +
+    M.brs(n) + ' · ' + (M.COD[M.codVis(e, n, c)] || c) +
     (tu ? (tu.nome ? ' · ' + tu.nome + ' ' + tu.txt : (tu.m === 'dia' ? ' · turno do ' : ' · turno da ') + tu.m + ' ' + tu.txt) : d?.aj?.sh ? ' · horário não exibido' : M.WORK.has(c) && M.turObrig(e) ? ' · sem turno: clique e escolha Manhã ou Tarde' : '') +
     (sb ? ' · Sobreaviso previsto' : '') +
     (d && d.P.length ? ' · batidas ' + d.P.map(M.tt).join(' ') : '') +
@@ -595,16 +596,17 @@ function aoClicarSelecao(ev) {
 }
 function aplicaSel(k) {
   if (!cSel.value.size) return
-  if (k === 'T') {
-    const mem = [...new Set([...cSel.value].map(x => x.split('|')[0]))].map(M.empOf).filter(Boolean)
+  if (k === 'T' || k === 'ST') {
+    // no ST, quem já trabalha no dia só recebe o sinal: não precisa escolher horário nem turno
+    const mem = [...new Set([...cSel.value].map(x => x.split('|')).filter(([m, n]) => (e => e && M.perguntaT(e, +n, k))(M.empOf(m))).map(x => x[0]))].map(M.empOf)
     const L = mem.filter(M.turAsk)
     const F = mem.filter(M.horAsk)
     if (F.length) {
-      J.abrirPop({ tipo: 'horario', titulo: cSel.value.size + ' dia(s) · ' + mem.length + ' pessoa(s)' + (F.length < mem.length ? ' · só os folguistas recebem o horário escolhido' : ''), ok: hq => { J.fecharPop(); dAplica('T', 'H:' + hq) } })
+      J.abrirPop({ tipo: 'horario', titulo: cSel.value.size + ' dia(s) · ' + mem.length + ' pessoa(s)' + (F.length < mem.length ? ' · só os folguistas recebem o horário escolhido' : ''), ok: hq => { J.fecharPop(); dAplica(k, 'H:' + hq) } })
       return
     }
     if (L.length) {
-      J.abrirPop({ tipo: 'turno', titulo: cSel.value.size + ' dia(s) · ' + mem.length + ' pessoa(s)' + (L.length < mem.length ? ' · quem não é de turno recebe T comum' : ''), lista: L, ok: tu => { J.fecharPop(); dAplica('T', tu) } })
+      J.abrirPop({ tipo: 'turno', titulo: cSel.value.size + ' dia(s) · ' + mem.length + ' pessoa(s)' + (L.length < mem.length ? ' · quem não é de turno recebe T comum' : ''), lista: L, ok: tu => { J.fecharPop(); dAplica(k, tu) } })
       return
     }
   }
@@ -624,7 +626,10 @@ function dAplica(c, tu) {
       const a = X.S.aj[mat]?.[s]
       let v
       if (c === '_ciclo') v = a && a.em ? { em: true } : null
-      else v = M.ajVal(e, n, c === 'T' && String(tu || '').startsWith('H:') ? (M.horAsk(e) ? 'T#' + tu.slice(2) : 'T') : c === 'T' && tu && M.turAsk(e) ? 'T@' + tu : c, a)
+      else {
+        const pede = tu && M.perguntaT(e, n, c)
+        v = M.ajVal(e, n, pede && tu.startsWith('H:') ? (M.horAsk(e) ? c + '#' + tu.slice(2) : c) : pede && M.turAsk(e) ? c + '@' + tu : c, a)
+      }
       ;(X.S.aj[mat] = X.S.aj[mat] || {})[s] = v
     }
     J.ajFila(mat)

@@ -152,8 +152,11 @@ def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previsto
         dias = por_chapa.get(escopos.chp(pessoa["chapa"]))
         if not dias:
             continue
-        achados = regras.analisar(dias, limites)
-        lista = regras.ajustar_viradas(dias, limites)
+        # as viradas saem dos dias todos: cortado antes, o primeiro dia da janela perderia a véspera
+        lista = [d for d in regras.ajustar_viradas(dias, limites) if d["data"] >= dia - timedelta(days=JANELA)]
+        if not lista:
+            continue
+        achados = regras.analisar(lista, limites, ajustados=True)
         ajustados = {d["data"]: d for d in lista}
         d = ajustados.get(dia)
         chave = escopos.chp(pessoa["chapa"])
@@ -195,6 +198,7 @@ def montar(pessoas, linhas, dia, limites=regras.LIMITES, ausentes=None, previsto
             "origem_previsto": "escala" if _da_escala(escala_da_pessoa, dia) else "ponto",
             "turno": (_da_escala(escala_da_pessoa, dia) or {}).get("turno"),
             "codigo_escala": (escala_da_pessoa.get(dia) or {}).get("cod"),
+            "sobreaviso": bool((escala_da_pessoa.get(dia) or {}).get("sobreaviso")),
         })
     return saida, resumo
 
@@ -297,6 +301,7 @@ def montar_calendario(pessoas, previstos, linhas, inicio, quantos, limites=regra
                     folgas_previstas.append(n)
             dias.append({
                 "data": data.isoformat(), "cod": e["cod"] if e else "", "turno": e["turno"] if e else None,
+                "sobreaviso": bool(e and e.get("sobreaviso")),
                 "s": e["s"] if e else (x["s"] if x else [0, 0, 0, 0]),
                 "hb": e["hb"] if e else (x.get("hb") if x else None),
                 "batidas": x["p"] if bateu else [], "ht": regras.horas(x) if bateu else None,
@@ -355,7 +360,7 @@ def enxugar(calendario):
     for pessoa in calendario:
         dias = []
         for d in pessoa["dias"]:
-            n = planejados.setdefault((d["cod"], d["turno"], tuple(d["s"]), d["hb"]), len(planejados))
+            n = planejados.setdefault((d["cod"], d["turno"], tuple(d["s"]), d["hb"], d["sobreaviso"]), len(planejados))
             quais = [alertas.setdefault((a["codigo"], a["nivel"], a["detalhe"]), len(alertas)) for a in d["alertas"]]
             if quais:
                 dias.append([n, d["batidas"], d["ht"], quais])
@@ -467,7 +472,7 @@ def dados():
         desde = periodo_do_ranking(_data(request.args.get("inicio")), dia, periodo["de"])  # de quando contar as folgas do dia
         primeiro = min(([dia, desde] if com_dia else []) + ([inicio] if com_calendario else []))
         ultimo = max(([dia + timedelta(days=1)] if com_dia else []) + ([fim] if com_calendario else []))
-        previstos = carregar_escala(session, pessoas, primeiro - timedelta(days=JANELA), ultimo)
+        previstos = carregar_escala(session, pessoas, primeiro - timedelta(days=(2 if com_dia else 1) * JANELA), ultimo)
         if com_calendario:
             corpo["calendario"] = montar_calendario(
                 pessoas, previstos, ler_completo(inicio - timedelta(days=JANELA), fim + timedelta(days=ADIANTE), previstos),
@@ -476,16 +481,15 @@ def dados():
                 corpo["calendario"] = enxugar(corpo["calendario"])
         if com_dia:
             # os dias seguintes só servem para a saída da madrugada; não viram linha da tela
-            janela = dia - timedelta(days=JANELA)
-            do_periodo = ler_completo(min(janela, desde - timedelta(days=JANELA)), dia + timedelta(days=ADIANTE), previstos)
-            linhas = [r for r in do_periodo if r["data"] >= janela]
+            # e os de antes da janela, para saber de que dia é a primeira batida dela (montar corta)
+            do_periodo = ler_completo(min(dia - timedelta(days=JANELA), desde) - timedelta(days=JANELA), dia + timedelta(days=ADIANTE), previstos)
             ausentes = {
                 escopos.chp(a["chapa"]): a["tipo"]
                 for a in ler_colecao(session, "ausencia").values()
                 if _dia(a["inicio"]) <= dia <= _dia(a["fim"])
             }
             sem_linha = []
-            saida, resumo = montar(pessoas, linhas, dia, ausentes=ausentes, previstos=previstos, sem_linha=sem_linha)
+            saida, resumo = montar(pessoas, do_periodo, dia, ausentes=ausentes, previstos=previstos, sem_linha=sem_linha)
             faltou = menos_folga(do_periodo, previstos, desde, dia)
             for x in saida + sem_linha:  # quem está de folga no dia também entra: a tela lista pelo alerta
                 if alerta := faltou.get(escopos.chp(x["chapa"])):

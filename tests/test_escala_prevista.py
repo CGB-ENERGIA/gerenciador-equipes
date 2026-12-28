@@ -53,6 +53,15 @@ def test_ajuste_de_dia_troca_o_codigo_e_o_turno():
     assert tarde["turno"] == "B" and tarde["s"][0] == 900
 
 
+def test_sobreaviso_trabalhado_so_sinaliza_o_dia():
+    dia, e = date(2026, 12, 21), emp()
+    normal = prever(e, dia)
+    marcado = prever(e, dia, ajustes={"2026-12-21": {"st": True}})
+    assert normal["trabalha"] and not normal["sobreaviso"] and marcado["sobreaviso"]
+    assert {**marcado, "sobreaviso": False} == normal  # conta como um dia normal de trabalho
+    assert not prever(e, dia, ajustes={"2026-12-21": {"c": "F", "st": True}})["sobreaviso"]
+
+
 def test_ferias_feriado_e_desligamento():
     e = emp()
     assert prever(e, SEG, ausencias=[{"inicio": "2026-12-10", "fim": "2026-12-20", "tipo": "FER"}])["cod"] == "FER"

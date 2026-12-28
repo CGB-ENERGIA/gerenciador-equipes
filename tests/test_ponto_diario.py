@@ -198,7 +198,7 @@ def test_previsto_e_turno_vem_da_escala_quando_ha_escala():
     curto = ponto_diario.enxugar(calendario)
     for inteiro, magro in zip(calendario[0]["dias"], curto["pessoas"][0]["dias"], strict=True):
         n, batidas, ht, quais = [*magro, []][:4] if isinstance(magro, list) else (magro, [], None, [])
-        assert curto["planejados"][n] == (inteiro["cod"], inteiro["turno"], tuple(inteiro["s"]), inteiro["hb"])
+        assert curto["planejados"][n] == (inteiro["cod"], inteiro["turno"], tuple(inteiro["s"]), inteiro["hb"], inteiro["sobreaviso"])
         assert (batidas, ht) == (inteiro["batidas"], inteiro["ht"])
         assert [curto["alertas"][a] for a in quais] == [(a["codigo"], a["nivel"], a["detalhe"]) for a in inteiro["alertas"]]
     anterior = ponto_diario.montar(pessoas, antes, date(2026, 12, 15), previstos=previa)[0][0]
@@ -384,3 +384,16 @@ def test_madrugada_da_vespera_nao_esconde_quem_voltou_a_trabalhar_na_folga():
         assert antes["p"][-2:] == [H(24, 30), H(26)] and folga["p"] == [H(8), H(12)]
         assert (regras.horas(antes), regras.horas(folga)) == (H(10, 50), H(4))
         assert "folga_trabalhada" in codigos(dias, 1)
+
+
+def test_primeiro_dia_do_historico_nao_perde_a_jornada_que_comecou_na_vespera():
+    # entra às 13:00 e sai às 02:00, todo dia: a janela começa no meio da sequência
+    pessoa = {"chapa": "0010", "nome": "ANA", "funcao": "ELETRICISTA", "base": "BACABAL", "setor": "",
+              "coordenador": "", "supervisor": "SUP", "equipe": "E1"}
+    linhas = [{"chapa": "10", "data": INICIO + timedelta(days=n), "batidas": [H(13)] if n == 0 else [H(2), H(13)],
+               "previsto": [H(13), H(17), H(19), H(23)], "hbase": 480, "htrab": 0} for n in range(13)]
+    linhas.append({**linhas[0], "data": INICIO + timedelta(days=13), "batidas": [H(2)]})
+    dia_aberto = INICIO + timedelta(days=12)
+    ana = ponto_diario.montar([pessoa], linhas, dia_aberto)[0][0]
+    assert ana["historico"][0]["data"] == (dia_aberto - timedelta(days=ponto_diario.JANELA)).isoformat()
+    assert all(h["batidas"] == [H(13), H(26)] for h in ana["historico"]) and len(ana["historico"]) == 9

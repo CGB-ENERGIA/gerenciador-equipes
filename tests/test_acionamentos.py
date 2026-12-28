@@ -112,3 +112,28 @@ def test_ponto_diario_soma_o_pedaco_depois_da_meia_noite():
     # quando o tratado já contou a saída, não soma de novo
     a, _ = regras.ajustar_viradas([dia(1, [H(7, 16), H(12, 32), H(13, 4)], 1212), dia(2, [H(4)], 240)])
     assert a["ht"] == 1212
+
+
+def test_noites_emendadas_valem_pela_prova_do_ultimo_dia():
+    tarde, livre = [H(13), H(17), H(19), H(23)], [0, 0, 0, 0]
+    # prova pelas horas: o tratado conta o dia 2 das 19:39 às 24:00, e o dia 3 desde as 00:00
+    horas = [linha(1, [H(12, 46)], 0, s=tarde), linha(2, [H(9, 2), H(19, 39)], 261, s=tarde), linha(3, [H(7, 57)], 477, s=livre, hb=0)]
+    r = refeitos(*horas)
+    assert (r["01"]["p"], r["01"]["ht"]) == ([H(12, 46), H(9, 2)], H(18, 16))
+    assert (r["02"]["p"], r["02"]["ht"]) == ([H(19, 39), H(7, 57)], H(10, 18))
+    assert r["03"]["p"] == [] and not r["03"]["ht"]
+    # prova pela batida: 01:47 é uma saída, e a entrada dela só pode ser a das 18:27
+    batida = [linha(1, [H(12, 53)], 0, s=tarde), linha(2, [H(8, 59), H(19, 50)], 0, s=tarde),
+              linha(3, [H(7, 50), H(18, 27)], 637, s=tarde), linha(4, [H(1, 47), H(12, 50), H(23)], 490, s=tarde)]
+    r = refeitos(*batida)
+    assert [r[f"0{n}"]["p"] for n in (1, 2, 3, 4)] == [
+        [H(12, 53), H(8, 59)], [H(19, 50), H(7, 50)], [H(18, 27), H(1, 47)], [H(12, 50), H(23)]]
+    assert [r[f"0{n}"]["ht"] for n in (2, 4)] == [H(10), 490]
+
+
+def test_batida_esquecida_nao_vira_noite_emendada():
+    # sem saída no dia 1 e com uma batida só no dia 3, mas nada prova que virou a noite
+    dias = [linha(1, [H(12, 46)], 0), linha(2, [H(9, 2), H(19, 39)], 517), linha(3, [H(7, 57)], 0)]
+    assert refeitos(*dias) == {}
+    # dias normais, com a saída esquecida em um deles
+    assert refeitos(linha(1, [H(8)], 0), linha(2, [H(8), H(18)], 480), linha(3, [H(8), H(18)], 480)) == {}
