@@ -32,6 +32,15 @@ def test_so_as_pessoas_da_equipe_pedida_entram():
     assert ip.da_equipe(todas, "") == []
 
 
+def test_equipe_cadastrada_com_sufixo_e_achada_pelo_prefixo():
+    """Na Escala há "MA-BCB-O007M - PLA"; o Pegasus e o SGPO chamam a mesma equipe de MA-BCB-O007M."""
+    com_sufixo = [pessoa("1", equipe="MA-BCB-O007M - PLA"), pessoa("2", equipe="MA-BCB-O007"), pessoa("3", equipe="MA-BCB-O0071 - PLA")]
+    assert [p["chapa"] for p in ip.da_equipe(com_sufixo, "MA-BCB-O007M")] == ["1"]
+    assert [p["chapa"] for p in ip.da_equipe(com_sufixo, "ma-bcb-o007m - pla")] == ["1"]
+    # existindo as duas, o nome exato é a equipe pedida
+    assert [p["chapa"] for p in ip.da_equipe([*com_sufixo, pessoa("4", equipe="MA-BCB-O007M")], "MA-BCB-O007M")] == ["4"]
+
+
 # ------------------------------------------------------------ conta do dia
 
 def test_extra_e_o_saldo_acima_da_tolerancia_por_pessoa():
