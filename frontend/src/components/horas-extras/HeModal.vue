@@ -48,6 +48,13 @@
                 </td>
               </tr>
             </tbody>
+            <tfoot v-if="modal.dias.length">
+              <tr class="total">
+                <td colspan="10" class="num"><b>Total de HE considerada</b></td>
+                <td class="num"><b><HeHora :m="totalConsiderada" /></b></td>
+                <td></td>
+              </tr>
+            </tfoot>
           </template>
 
           <template v-else>
@@ -87,6 +94,8 @@ const fechar = modalCtl.fechar
 const he = inject('he')
 const emit = defineEmits(['detalhe', 'banco'])
 const botaoFechar = ref(null)
+// soma da coluna HE considerada (dia negativo abate), igual à HE do título
+const totalConsiderada = computed(() => modal.dias.reduce((t, r) => t + (r.tot || 0), 0))
 const metaPessoa = computed(() => {
   const c = modal.colab
   if (!c || he.periodo || !he.partesMeta.has(c.chapa)) return null
@@ -119,3 +128,14 @@ const previstas = s => {
   return a.length ? a.map(fmt).join(' · ') : '—'
 }
 </script>
+
+<style scoped>
+/* o total fica sempre à vista, mesmo com a lista de dias rolando */
+.total td {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+  background: var(--card);
+  box-shadow: inset 0 2px 0 var(--accent);
+}
+</style>
