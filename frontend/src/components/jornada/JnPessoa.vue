@@ -74,7 +74,7 @@
     </div>
 
     <label v-if="mudou">A mudança vale a partir de
-      <input id="pDesde" v-model="desde" type="date" :min="M.MUDA_MIN">
+      <input id="pDesde" v-model="desde" type="date" :min="M.VIG" :max="M.FIM">
       <span class="note">Antes disso nada muda, só os dias em branco que você preencher.</span>
     </label>
     <label v-if="nBrancos" class="marca">
@@ -289,7 +289,7 @@ const porMes = computed(() => {
 })
 
 const falta = computed(() => {
-  if (mudou.value && !(desde.value >= M.MUDA_MIN && desde.value <= M.FIM)) return 'A mudança só pode valer a partir de ' + M.br(M.MUDA_MIN) + '.'
+  if (mudou.value && !(desde.value >= M.VIG && desde.value <= M.FIM)) return 'Escolha uma data de ' + M.br(M.VIG) + ' a ' + M.br(M.FIM) + '.'
   if (inicio.value && inicio.value !== 'folga' && !f.ini && !(orig.dias === f.dias && orig.ini === MISTO)) return inicio.value === 'dia' ? 'Escolha o primeiro dia de trabalho.' : 'Escolha a semana em que o rodízio começa.'
   if (!outro.value) return ''
   if (f.h.some(x => !x)) return 'Preencha os quatro horários.'
@@ -310,9 +310,9 @@ const confirmada = computed(() => {
 const semanas = computed(() => {
   const muda = mudou.value && !falta.value
   const nova = muda ? sim.value : M.semHist(um.value)
-  const hj = M.dn(M.HOJE)
+  // a mudança pode começar num dia que já passou: a prévia abre nele
   const de = muda ? M.dn(desde.value) : 0
-  const ini = Math.max(hj, M.dn(M.VIG), de)
+  const ini = muda ? de : Math.max(M.dn(M.HOJE), M.dn(M.VIG))
   const seg = ini - M.wd(ini)
   const c = M.cicOf(nova)
   const n = M.semanal(c) ? 2 : Math.min(4, Math.max(2, Math.ceil((c?.p.length || 0) / 7)))
@@ -322,7 +322,7 @@ const semanas = computed(() => {
       const a = X.S.aj[um.value.mat]?.[M.ds(d)]
       const br = a && a.c === 'BR'
       const seguinte = br || (muda && d >= de) ? nova : um.value
-      return { n: d, dia: +M.ds(d).slice(8), c: a && a.c && !(br && preenche.value) ? a.c : M.base(seguinte, d), mao: !!(a && a.c && !br), passou: d < Math.max(hj, de) }
+      return { n: d, dia: +M.ds(d).slice(8), c: a && a.c && !(br && preenche.value) ? a.c : M.base(seguinte, d), mao: !!(a && a.c && !br), passou: d < ini }
     })
   )
 })

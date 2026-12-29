@@ -740,6 +740,19 @@ test('caixa do nome: mudança de fevereiro não pede nova confirmação de janei
   assert.equal(sig(muda('2027-02-01'), '2027-01'), sig(e, '2027-01'))
   assert.notEqual(sig(muda('2027-02-01'), '2027-02'), sig(e, '2027-02'))
   assert.notEqual(sig(muda('2027-02-15'), '2027-02'), sig(e, '2027-02'))
-  assert.equal(M.MUDA_MIN, '2027-02-01')
-  assert.ok(M.pesDesde() >= M.MUDA_MIN)
+  assert.equal(M.pesDesde(), M.addM(M.HOJE.slice(0, 7) + '-01', 1)) // sugere o mês seguinte
+})
+
+test('caixa do nome: a mudança também pode começar em dezembro ou janeiro', () => {
+  const { M, e } = caixa()
+  const h1 = (x, d) => M.noDia(x, M.dn(d)).h1
+  const jan = M.pesHist(e, { ...e, h1: '09:00' }, '2027-01-10', [])
+  assert.deepEqual(['2027-01-09', '2027-01-10', '2027-02-01'].map(d => h1(jan, d)), [e.h1, '09:00', '09:00'])
+  // desde o primeiro dia da escala, vale para tudo
+  const tudo = M.pesHist(e, { ...e, h1: '09:00' }, M.VIG, [])
+  assert.deepEqual([M.VIG, '2027-01-01', '2027-06-01'].map(d => h1(tudo, d)), ['09:00', '09:00', '09:00'])
+  // começando antes de uma mudança já marcada para fevereiro, a de fevereiro sai e vale a nova
+  const fev = M.pesHist(e, { ...e, h1: '08:00' }, '2027-02-01', [])
+  const antes = M.pesHist(fev, { ...fev, h1: '09:00' }, '2027-01-10', [])
+  assert.deepEqual(['2027-01-09', '2027-01-10', '2027-02-01'].map(d => h1(antes, d)), [e.h1, '09:00', '09:00'])
 })
