@@ -376,7 +376,7 @@ def marcar():
             if motivo:
                 erros[chave] = motivo
                 continue
-            emp = dados["emps"][chave]
+            emp = escala.emp_no_dia(dados["emps"][chave], dia)
             novos = ajustes_da_troca(emp, dados["ciclos"].get(emp.get("ciclo")), dados["ajustes"].get(chave, {}),
                                      dia, para, previstos[dia]["cod"], dele[dia][0], agora)
             docs.append({"id": str(emp["_id"]), "m": novos})

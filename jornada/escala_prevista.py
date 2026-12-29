@@ -6,7 +6,7 @@ Escala, e não do arquivo de ponto. Só funções puras: quem lê o banco é
 ponto/ponto_diario.py. Se a regra mudar na Escala, muda aqui também; os testes
 (tests/test_escala_prevista.py) trazem os mesmos casos da tela.
 
-    emp   documento emps/<chapa>: ciclo, off, h1..h4, tA, tB, tu, hsx, saida, base
+    emp   documento emps/<chapa>: ciclo, off, h1..h4, tA, tB, tu, hsx, saida, base, hist
     ciclos  {id: {"p": "TTTTTFF", "tA": [...], "tB": [...], "reg12": bool, "ferT": bool}}
     ajustes {"AAAA-MM-DD": {"c": código, "tu": "A"|"B", "hq": id, "h": [horas], "sx": sexta, "st": sobreaviso trabalhado}}   aj/<chapa>.m
     ausencias [{"inicio", "fim", "tipo"}]
@@ -72,6 +72,24 @@ def _desloc(emp):
     if off is not None and off != "":
         return int(off)
     return 7 * int(emp.get("desloc") or 0)
+
+
+CAMPOS_HIST = ("ciclo", "off", "h1", "h2", "h3", "h4", "hsx", "hq", "tA", "tB", "tu")
+
+
+def emp_no_dia(emp, dia):
+    """A pessoa com a escala que valia neste dia (noDia da tela).
+
+    'hist' = [{"ate", "st", "exc"}], em ordem, guarda como a escala era até cada
+    data; os campos da pessoa são os atuais. 'exc' são dias que estavam em
+    branco e já seguem a escala seguinte.
+    """
+    marca = dia.isoformat()
+    for versao in emp.get("hist") or ():
+        if marca <= versao["ate"] and marca not in (versao.get("exc") or ()):
+            st = versao.get("st") or {}
+            return {**emp, **{k: st.get(k) for k in CAMPOS_HIST}, "hist": None}
+    return emp
 
 
 def posicao(emp, ciclo, dia):
@@ -187,9 +205,9 @@ def dia_previsto(emp, ciclo, dia, ajustes=None, ausencias=(), feriados=frozenset
 
 def periodo(emp, ciclos, de, ate, ajustes=None, ausencias=(), feriados=frozenset()):
     """Os dias previstos de 'de' a 'ate', já com ajustes de dia, ausências e feriados."""
-    ciclo = ciclos.get(emp.get("ciclo"))
     dias, d = [], de
     while d <= ate:
-        dias.append(dia_previsto(emp, ciclo, d, ajustes, ausencias, feriados))
+        e = emp_no_dia(emp, d)
+        dias.append(dia_previsto(e, ciclos.get(e.get("ciclo")), d, ajustes, ausencias, feriados))
         d += timedelta(days=1)
     return dias

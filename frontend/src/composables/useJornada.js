@@ -26,6 +26,7 @@ export function criarJornada(opcoes = {}) {
   // ---- o que a tela observa ----
   const tick = ref(0)
   const EV = shallowRef([])
+  const VIS = shallowRef([]) // quem aparece na grade: as mudanças de grupo valem só para estes
   const E = shallowRef([])
   const aviso = ref('')
   const cadErro = ref('')
@@ -104,6 +105,7 @@ export function criarJornada(opcoes = {}) {
     M.gsigNovo()
     E.value = M.filtered()
     EV.value = E.value.map(e => M.evalEmp(e, X.mes))
+    VIS.value = M.naTela(EV.value)
     tick.value++
   }
 
@@ -323,71 +325,50 @@ export function criarJornada(opcoes = {}) {
     render()
     return L.length
   }
-  async function hqGravaV(L, v) {
+  // dias de trabalho e horário das pessoas, de uma vez só. itens: [{ e, s, dias }]: s = estado de M.pesEstado (null = não mudou),
+  // que passa a valer em 'desde'; dias = datas em branco que passam a seguir a escala. O que valia antes fica em hist
+  async function pesGrava(itens, desde) {
     const o = {}
     const nb = []
-    for (const e of L) {
-      const k = 'hq|' + M.chp(e.mat)
-      const c = X.CAD && X.CAD.get(M.chp(e.mat))
-      if (v) X.S.tp[k] = { q: v }
-      else delete X.S.tp[k]
-      o[k] = v ? { q: v } : null
-      if (e.man || !c) {
-        const q = M.HQL().find(x => x.id === v)
-        if (q) {
-          const n = { ...e }
-          M.hqAplica(n, q)
-          saveEmp(n)
+    for (const { e, s: novo, dias = [] } of itens) {
+      const s = novo || M.pesEstado(e)
+      const ch = M.pesChaves(s)
+      const muda = !!novo && JSON.stringify(ch) !== JSON.stringify(M.pesChaves(M.pesEstado(e)))
+      for (const d of dias) {
+        const a = X.S.aj[e.mat]
+        a[d] = a[d] && a[d].em ? { em: true } : null
+      }
+      if (dias.length) ajFila(e.mat)
+      if (!muda) {
+        if (e.hist && dias.length) {
+          const n = M.pesHist(e, e, null, dias)
+          saveLocal(n)
+          nb.push(n)
         }
-      } else {
-        const n = M.montaEmp(c, e)
-        saveLocal(n)
-        nb.push(n)
+        continue
       }
-    }
-    gravaTp('tp/hq', o)
-    if (nb.length) await gravaLote(nb)
-    render()
-  }
-  async function rgGravaV(L, v) {
-    const o = {}
-    const nb = []
-    for (const e of L) {
-      const k = 'rg|' + M.chp(e.mat)
       const c = X.CAD && X.CAD.get(M.chp(e.mat))
-      if (v) X.S.tp[k] = v
-      else delete X.S.tp[k]
-      o[k] = v || null
+      const q = ch.hq && M.HQL().find(x => x.id === ch.hq.q)
+      for (const x of M.CHAVES_PES) {
+        const k = x + '|' + M.chp(e.mat)
+        if (ch[x]) X.S.tp[k] = Object.fromEntries(Object.entries(ch[x]).filter(([, v]) => v != null))
+        else if (X.S.tp[k]) delete X.S.tp[k]
+        else continue
+        o[k] = ch[x]
+      }
       if (e.man || !c) {
-        if (v) saveEmp({ ...e, ciclo: v.c, off: v.ini ? M.offIni(v.c, v.ini) : 0, h1: v.h1 || e.h1, h2: v.h2 || e.h2, h3: v.h3 || e.h3, h4: v.h4 || e.h4 })
+        const n = { ...e }
+        if (q) M.hqAplica(n, q)
+        if (ch.rg) Object.assign(n, { ciclo: ch.rg.c, off: ch.rg.ini ? M.offIni(ch.rg.c, ch.rg.ini) : 0 })
+        if (ch.hq && ch.hq.h) [n.h1, n.h2, n.h3, n.h4] = ch.hq.h
+        saveEmp(M.pesHist(e, M.turFixa(n, s.tu), desde, dias))
       } else {
-        const n = M.montaEmp(c, e)
+        const n = M.pesHist(e, M.montaEmp(c, e), desde, dias)
         saveLocal(n)
         nb.push(n)
       }
     }
-    gravaTp('tp/rg', o)
-    if (nb.length) await gravaLote(nb)
-    render()
-  }
-  // turno fixo do 12x36: 'A' (dia), 'B' (noite) ou '' (sem turno definido). Só vale para quem está no ciclo 12x36
-  async function turGravaV(L, tu) {
-    const o = {}
-    const nb = []
-    for (const e of L) {
-      const k = 'tv|' + M.chp(e.mat)
-      const c = X.CAD && X.CAD.get(M.chp(e.mat))
-      if (tu) X.S.tp[k] = { tu }
-      else delete X.S.tp[k]
-      o[k] = tu ? { tu } : null
-      if (e.man || !c) saveEmp(M.turFixa({ ...e }, tu))
-      else {
-        const n = M.montaEmp(c, e)
-        saveLocal(n)
-        nb.push(n)
-      }
-    }
-    gravaTp('tp/tv', o)
+    if (Object.keys(o).length) gravaTp('tp/pessoa', o)
     if (nb.length) await gravaLote(nb)
     render()
   }
@@ -623,10 +604,10 @@ export function criarJornada(opcoes = {}) {
   }
 
   const viewModel = {
-    X, M, so, popup, abrirPop, fecharPop, tick, EV, E, aviso, cadErro, pendentes, carregou, mes, per, dataRef,
+    X, M, so, popup, abrirPop, fecharPop, tick, EV, VIS, E, aviso, cadErro, pendentes, carregou, mes, per, dataRef,
     render, periodo, perSet, mesCompleto, trocaMes, dataReferencia,
     ajFila, ajLote, saveAj, saveEmp, delEmp, saveCic, gravaCic, saveLocal, gravaTp, cfSalva,
-    confirmarEquipe, reconfirmar, confirmarVarias, JUS_MIN, eqGrava, hqGravaV, rgGravaV, turGravaV, setFora, fgSet, sobSet, hqSalva,
+    confirmarEquipe, reconfirmar, confirmarVarias, JUS_MIN, eqGrava, pesGrava, setFora, fgSet, sobSet, hqSalva,
     limpaAj, ajBlocos, conectar, carregaCad, pausar, reativar, encerrar, nomeUsuario, banner,
     filtrosAtivos, opcoesFiltro, setFiltro, setSimples, limparFiltros
   }

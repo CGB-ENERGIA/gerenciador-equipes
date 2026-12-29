@@ -75,52 +75,8 @@
       <div><button id="pLimpa" type="button" title="Deixa em branco os dias do período para todas as pessoas selecionadas" @click="limparBlocos">{{ confLimpa ? 'Confirmar: deixar o período em branco (' + blocos.M.length + ' pessoa(s))' : 'Limpar escala do período' }}</button></div>
     </template>
 
-    <!-- pessoa(s): Definir folga, horário e regime -->
-    <template v-else-if="p.tipo === 'emp' && emp">
-      <div class="pcab">
-        <div><b>{{ emp.um ? emp.e.nome : emp.L.length + ' pessoas selecionadas' }}</b><br><span class="note">{{ emp.um ? emp.e.mat + ' · ' + (emp.e.ciclo || '') : emp.L.slice(0, 4).map(x => x.nome.split(' ')[0]).join(', ') + (emp.L.length > 4 ? '…' : '') }}</span></div>
-        <button id="pX" class="lnk" @click="fechar">Fechar</button>
-      </div>
-      <p class="note" style="margin:10px 0">Quem não bate ponto sai da grade e vai para a tabela Definir folga, com no mínimo 2 folgas por semana.</p>
-      <div><button id="pFora" class="pri" @click="foraEmp">Definir folga</button> <span id="pFm" class="note" /></div>
-      <hr style="margin:12px 0;border:0;border-top:1px solid var(--line)">
-      <b>Horário (quadro de horários)</b>
-      <p class="note" style="margin:4px 0 8px">{{ emp.nota }}</p>
-      <label>Horário
-        <select id="pHq" v-model="ef.hq">
-          <option value="">sugerido</option>
-          <option v-for="q in M.HQL()" :key="q.id" :value="q.id">{{ q.nome }}</option>
-          <option value="-">do tipo de equipe</option>
-        </select>
-      </label>
-      <div style="margin-top:8px"><button id="pHqOk" class="pri" @click="aplicaHq">Aplicar horário</button> <span id="pHqM" class="note" /></div>
-      <hr style="margin:12px 0;border:0;border-top:1px solid var(--line)">
-      <template v-if="emp.V.length">
-        <b>Turno do 12x36</b>
-        <p class="note" style="margin:4px 0 8px">Vale para todos os dias de trabalho {{ emp.um ? 'desta pessoa' : 'das ' + emp.V.length + ' pessoa(s) em 12x36 desta seleção' }}. Para trocar um dia só, clique no dia e escolha o turno.</p>
-        <div class="codes" role="group" aria-label="Turno do 12x36" style="display:flex;flex-wrap:wrap;gap:8px">
-          <button v-for="t in emp.turnos" :key="t.k" type="button" :data-tv="t.k" class="btn-turno" :class="{ 'turno-atual': emp.tu === t.k }" :aria-pressed="emp.tu === t.k" @click="aplicaTurno(t.k)">{{ t.nome }}<br>{{ t.h }}</button>
-        </div>
-        <p class="note" style="margin:6px 0 0">{{ emp.tu === undefined ? 'As pessoas selecionadas estão em turnos diferentes.' : emp.tu ? 'Turno atual: ' + (emp.tu === 'A' ? 'Dia' : 'Noite') + '.' : 'Turno ainda não definido: o sistema considera ' + emp.turnos[0].h + '.' }} <button v-if="emp.tu !== ''" type="button" class="lnk" @click="aplicaTurno('')">Tirar o turno</button></p>
-        <hr style="margin:12px 0;border:0;border-top:1px solid var(--line)">
-      </template>
-      <b>{{ emp.um ? 'Regime desta pessoa' : 'Regime das selecionadas' }}</b>
-      <p class="note" style="margin:4px 0 8px">Troca o ciclo só dela (ex.: 12x36) e o dia em que ele começa. O dia de início é um dia em que ela trabalha.</p>
-      <label>Ciclo
-        <select id="pRgC" v-model="ef.c" @change="aoCiclo">
-          <option value="">do tipo de equipe</option>
-          <option v-for="c in X.S.cic" :key="c.id" :value="c.id">{{ c.id }} · {{ c.nome || '' }}</option>
-        </select>
-      </label>
-      <label>Começa a trabalhar em<input id="pRgI" v-model="ef.ini" type="date"></label>
-      <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px">
-        <label>Entrada<input id="pRh1" v-model="ef.h1" type="time"></label>
-        <label>Saída int.<input id="pRh2" v-model="ef.h2" type="time"></label>
-        <label>Volta int.<input id="pRh3" v-model="ef.h3" type="time"></label>
-        <label>Saída<input id="pRh4" v-model="ef.h4" type="time"></label>
-      </div>
-      <div style="margin-top:8px"><button id="pRgOk" class="pri" @click="aplicaRg">Aplicar regime</button> <span id="pRgM" class="note">{{ ef.msg }}</span></div>
-    </template>
+    <!-- pessoa(s): dias de trabalho e horário -->
+    <JnPessoa v-else-if="p.tipo === 'emp'" :key="p.mats.join()" :mats="p.mats" />
 
     <!-- inconformidades de uma pessoa ou de uma equipe -->
     <template v-else-if="p.tipo === 'sit' && sit">
@@ -173,6 +129,7 @@
 
 <script setup>
 import { computed, inject, nextTick, reactive, ref, watch } from 'vue'
+import JnPessoa from './JnPessoa.vue'
 
 const J = inject('jornada')
 const { M, X } = J
@@ -203,9 +160,10 @@ const pedeConfirmar = () => {
 const dia = computed(() => {
   J.tick.value // eslint-disable-line no-unused-expressions
   if (!p.value || p.value.tipo !== 'dia') return null
-  const e = M.empOf(p.value.mat)
-  if (!e) return null
+  const e0 = M.empOf(p.value.mat)
+  if (!e0) return null
   const n = p.value.n
+  const e = M.noDia(e0, n)
   const o = J.EV.value.find(x => x.e.mat === p.value.mat)
   const d = o && o.D[n]
   const s = M.ds(n)
@@ -241,7 +199,7 @@ function limparDia() {
 const grupo = computed(() => {
   J.tick.value // eslint-disable-line no-unused-expressions
   if (!p.value || p.value.tipo !== 'grupo') return null
-  const Mem = J.EV.value.filter(o => M.gk(o.e) === p.value.k).map(o => o.e)
+  const Mem = J.VIS.value.filter(o => M.gk(o.e) === p.value.k).map(o => o.e)
   if (!Mem.length) return null
   const s = M.ds(p.value.n)
   const cnt = new Map()
@@ -315,7 +273,7 @@ const bl = reactive({ de: '', ate: '', msg: '' })
 const blocos = computed(() => {
   J.tick.value // eslint-disable-line no-unused-expressions
   if (!p.value || p.value.tipo !== 'blocos') return null
-  const Mem = J.EV.value.filter(o => p.value.chaves.includes(M.gk(o.e))).map(o => o.e)
+  const Mem = J.VIS.value.filter(o => p.value.chaves.includes(M.gk(o.e))).map(o => o.e)
   if (!Mem.length) return null
   const R = M.rng(X.mes)
   return { M: Mem, a: M.ds(R.ma), b: M.ds(R.mb) }
@@ -351,69 +309,6 @@ function aplicaBlocos(c) {
 function limparBlocos() {
   if (!pedeConfirmar()) return
   aplicaBlocos('BR')
-}
-
-// ---- pessoa(s): folga, horário e regime ----
-const ef = reactive({ hq: '', c: '', ini: '', h1: '', h2: '', h3: '', h4: '', msg: '' })
-const emp = computed(() => {
-  J.tick.value // eslint-disable-line no-unused-expressions
-  if (!p.value || p.value.tipo !== 'emp') return null
-  const L = p.value.mats.map(m => X.S.emps.find(x => x.mat === m)).filter(Boolean)
-  if (!L.length) return null
-  const um = L.length === 1
-  let nota = 'Aplica o mesmo horário a todas as selecionadas. "sugerido" volta cada uma ao horário sugerido pelo setor e pela função.'
-  if (um) {
-    const c = X.CAD && X.CAD.get(M.chp(L[0].mat))
-    const g = c && M.HQL().find(x => x.id === M.hqSug(c))
-    nota = g ? 'Sugerido pelo setor e pela função: ' + g.nome + '.' : 'Sem sugestão: vale o horário do tipo de equipe.'
-  }
-  const V = L.filter(e => M.cicOf(e)?.reg12)
-  const tus = [...new Set(V.map(e => e.tu || ''))]
-  const q = M.HQL().find(x => x.k === 'r' && x.tu)
-  const h = q ? q.h : ['07:00', '19:00', '19:00', '07:00']
-  const turnos = [{ k: 'A', nome: 'Dia', h: h[0] + ' – ' + h[1] }, { k: 'B', nome: 'Noite', h: h[2] + ' – ' + h[3] }]
-  return { L, e: L[0], um, nota, V, tu: tus.length === 1 ? tus[0] : undefined, turnos }
-})
-watch(
-  () => (p.value && p.value.tipo === 'emp' ? p.value.mats.join() : null),
-  k => {
-    if (k == null || !emp.value) return
-    const { L, e } = emp.value
-    const mesmo = f => {
-      const v = L.map(f)
-      return v.every(x => x === v[0]) ? v[0] : undefined
-    }
-    const igual = h => L.every(x => x[h] === e[h])
-    const hq0 = mesmo(x => (X.S.tp['hq|' + M.chp(x.mat)] || {}).q)
-    const rg0 = mesmo(x => JSON.stringify(X.S.tp['rg|' + M.chp(x.mat)] || {}))
-    const rgo = rg0 === undefined ? {} : JSON.parse(rg0)
-    Object.assign(ef, { hq: hq0 || '', c: rgo.c || '', ini: rgo.ini || '', h1: igual('h1') ? e.h1 || '' : '', h2: igual('h2') ? e.h2 || '' : '', h3: igual('h3') ? e.h3 || '' : '', h4: igual('h4') ? e.h4 || '' : '', msg: '' })
-  },
-  { immediate: true }
-)
-function aoCiclo() {
-  const c = X.S.cic.find(x => x.id === ef.c)
-  if (c && c.reg12) Object.assign(ef, { h1: '07:00', h2: '12:00', h3: '13:00', h4: '20:00' })
-}
-function foraEmp() {
-  const mats = emp.value.L.map(x => x.mat)
-  fechar()
-  J.setFora(mats, true, 'Definir folga')
-}
-async function aplicaHq() {
-  await J.hqGravaV(emp.value.L, ef.hq)
-  fechar()
-}
-async function aplicaTurno(tu) {
-  await J.turGravaV(emp.value.V, tu)
-}
-async function aplicaRg() {
-  if (ef.c && !ef.ini) {
-    ef.msg = 'Escolha o dia em que começa a trabalhar.'
-    return
-  }
-  await J.rgGravaV(emp.value.L, ef.c ? { c: ef.c, ini: ef.ini, h1: ef.h1, h2: ef.h2, h3: ef.h3, h4: ef.h4 } : null)
-  fechar()
 }
 
 // ---- inconformidades ----
@@ -521,10 +416,5 @@ async function confirmarJus() {
   line-height: 1.35 !important;
   white-space: nowrap;
   overflow: visible;
-}
-.turno-atual {
-  background: var(--q-primary) !important;
-  border-color: var(--q-primary) !important;
-  color: #fff !important;
 }
 </style>

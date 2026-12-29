@@ -27,14 +27,14 @@
 
       <div v-if="pSel.size" id="pBar" class="barra-sel">
         <b>{{ pSel.size }}{{ pSel.size === 1 ? ' pessoa selecionada' : ' pessoas selecionadas' }}</b>
-        <button id="pbHor" type="button" class="pri" @click="J.abrirPop({ tipo: 'emp', mats: [...pSel] })">Horário / turno / regime</button>
+        <button id="pbHor" type="button" class="pri" @click="J.abrirPop({ tipo: 'emp', mats: [...pSel] })">Dias e horário</button>
         <button id="pbLimpa" type="button" class="lnk" @click="pSel.clear()">Limpar seleção</button>
       </div>
 
       <div v-if="gSel.size" id="gBar" class="barra-sel">
         <b>{{ gSel.size }}{{ gSel.size === 1 ? ' equipe selecionada' : ' equipes selecionadas' }}</b>
-        <button type="button" @click="J.abrirPop({ tipo: 'blocos', chaves: [...gSel] })">Editar dias</button>
-        <button type="button" @click="J.abrirPop({ tipo: 'emp', mats: membrosSel().map(e => e.mat) })">Horário / turno / regime</button>
+        <button type="button" :disabled="!membrosSel().length" @click="J.abrirPop({ tipo: 'blocos', chaves: [...gSel] })">Editar dias</button>
+        <button type="button" :disabled="!membrosSel().length" @click="J.abrirPop({ tipo: 'emp', mats: membrosSel().map(e => e.mat) })">Dias e horário</button>
         <label style="display:flex;gap:6px;align-items:center;font-size:13px">Início da contagem <input id="gbIni" v-model="inicioSel" type="date" style="min-height:32px;width:150px"></label>
         <button type="button" @click="aplicarInicio">Aplicar início</button>
         <button type="button" @click="confirmarSel">Confirmar escala</button>
@@ -110,8 +110,8 @@
               </tr>
               <tr v-else>
                 <td class="nm">
-                  <input type="checkbox" class="psk" :data-ps="l.o.e.mat" title="Selecionar para mudar horário/regime de várias pessoas" :checked="pSel.has(l.o.e.mat)" @change="marcaPessoa(l.o.e.mat, $event.target.checked)">
-                  <b :data-nm="l.o.e.mat" :title="l.o.e.nome + ' · Equipe ' + l.o.e.equipe + ' · ' + l.o.e.ciclo + (l.o.e.regime === 'EQ' ? ' · Equatorial' : '') + ' · clique para opções (Definir folga, horário, turno do 12x36, regime)'" style="cursor:pointer" @click.stop="J.abrirPop({ tipo: 'emp', mats: [l.o.e.mat] })"><span class="mt">{{ l.o.e.mat }}</span> {{ l.o.e.nome }}{{ l.o.e.ex ? ' *' : '' }}</b>
+                  <input type="checkbox" class="psk" :data-ps="l.o.e.mat" title="Selecionar para mudar os dias e o horário de várias pessoas" :checked="pSel.has(l.o.e.mat)" @change="marcaPessoa(l.o.e.mat, $event.target.checked)">
+                  <b :data-nm="l.o.e.mat" :title="l.o.e.nome + ' · Equipe ' + l.o.e.equipe + ' · ' + M.noMes(l.o.e).ciclo + (l.o.e.regime === 'EQ' ? ' · Equatorial' : '') + ' · clique para ver e mudar os dias e o horário'" style="cursor:pointer" @click.stop="J.abrirPop({ tipo: 'emp', mats: [l.o.e.mat] })"><span class="mt">{{ l.o.e.mat }}</span> {{ l.o.e.nome }}{{ l.o.e.ex ? ' *' : '' }}</b>
                   <small>{{ l.o.e.funcao || '' }}</small>
                 </td>
                 <td class="hrc" v-html="M.horPdf(l.o.e)" />
@@ -240,7 +240,7 @@ const msgSel = ref('')
 const conf = reactive({}) // botões que pedem um segundo clique para confirmar
 
 const R = computed(() => (J.tick.value, M.rng(X.mes)))
-const show = computed(() => (J.tick.value, X.f.soAl ? J.EV.value.filter(o => o.sev !== 'o') : J.EV.value))
+const show = computed(() => (J.tick.value, J.VIS.value))
 const days = computed(() => {
   const L = []
   for (let n = R.value.ma; n <= R.value.mb; n++) L.push(n)
@@ -282,7 +282,7 @@ const chavesGrupos = computed(() => [...GR.value.keys()])
 function cabGrupo(l) {
   const e0 = l.L[0].e
   const gi = M.grupoEmp(e0)
-  const U = [...new Set(l.L.map(o => o.e.ciclo))]
+  const U = [...new Set(l.L.map(o => M.noMes(o.e).ciclo))]
   const ini = X.S.tp['ini|' + gi]?.ini || ''
   return {
     gi,
@@ -345,7 +345,7 @@ function celulaClasse(o, n) {
       bad: o.bad.has(n),
       sob: M.sobHas(e.mat, M.ds(n)),
       pre: n < R.value.a || n > R.value.b,
-      semtu: !tu && !d?.aj?.sh && M.WORK.has(c) && M.turObrig(e),
+      semtu: !tu && !d?.aj?.sh && M.WORK.has(c) && M.turObrig(M.noDia(e, n)),
       sel: cSel.value.has(e.mat + '|' + n)
     }
   ]
@@ -358,7 +358,7 @@ function celulaTitulo(o, n) {
   const tu = turno(o, n)
   return (
     M.brs(n) + ' · ' + (M.COD[M.codVis(e, n, c)] || c) +
-    (tu ? (tu.nome ? ' · ' + tu.nome + ' ' + tu.txt : (tu.m === 'dia' ? ' · turno do ' : ' · turno da ') + tu.m + ' ' + tu.txt) : d?.aj?.sh ? ' · horário não exibido' : M.WORK.has(c) && M.turObrig(e) ? ' · sem turno: clique e escolha Manhã ou Tarde' : '') +
+    (tu ? (tu.nome ? ' · ' + tu.nome + ' ' + tu.txt : (tu.m === 'dia' ? ' · turno do ' : ' · turno da ') + tu.m + ' ' + tu.txt) : d?.aj?.sh ? ' · horário não exibido' : M.WORK.has(c) && M.turObrig(M.noDia(e, n)) ? ' · sem turno: clique e escolha Manhã ou Tarde' : '') +
     (sb ? ' · Sobreaviso previsto' : '') +
     (d && d.P.length ? ' · batidas ' + d.P.map(M.tt).join(' ') : '') +
     (d && d.de != null ? ' · compensa ' + M.brs(d.de) : '') +
@@ -411,7 +411,7 @@ function limpar(chave, fn) {
 }
 
 // ---- barra das equipes selecionadas ----
-const membrosSel = () => J.EV.value.filter(o => gSel.value.has(M.gk(o.e))).map(o => o.e)
+const membrosSel = () => J.VIS.value.filter(o => gSel.value.has(M.gk(o.e))).map(o => o.e)
 function aplicarInicio() {
   const ch = [...new Set([...gSel.value].map(k => {
     const e = X.S.emps.find(x => M.gk(x) === k)
@@ -493,7 +493,7 @@ function dRect(a, b, on, snap) {
     const p = dPos(c)
     if (c.classList.contains('pre') || !(p.r >= r1 && p.r <= r2 && p.d >= d1 && p.d <= d2)) continue
     // linha da equipe: marca o dia para todos os membros (mesmo com a equipe recolhida)
-    for (const o of J.EV.value)
+    for (const o of J.VIS.value)
       if (M.gk(o.e) === c.dataset.gd) {
         const k = o.e.mat + '|' + c.dataset.d
         if (on) s.add(k)
@@ -519,7 +519,7 @@ function aoPressionar(ev) {
   ev.preventDefault()
   ev.stopPropagation()
   const p = dPos(c)
-  const gm = c.dataset.gd != null ? J.EV.value.filter(o => M.gk(o.e) === c.dataset.gd).map(o => o.e.mat) : null
+  const gm = c.dataset.gd != null ? J.VIS.value.filter(o => M.gk(o.e) === c.dataset.gd).map(o => o.e.mat) : null
   const on = gm ? !gm.every(m => cSel.value.has(m + '|' + c.dataset.d)) : !cSel.value.has(c.dataset.m + '|' + c.dataset.d)
   const snap = new Set(cSel.value)
   dDrag = { on, snap, a: p }

@@ -334,6 +334,14 @@ test('filtros: base, tipo, busca por nome ou matrícula, desligados antes do mê
   assert.deepEqual(M.filtered().map(e => e.mat), ['3'])
 })
 
+test('filtro "só com alertas": quem está sem alerta fica fora da lista da tela', () => {
+  const { G, M } = novo()
+  const EV = [{ mat: '1', sev: 'o' }, { mat: '2', sev: 'a' }, { mat: '3', sev: 'v' }]
+  assert.deepEqual(M.naTela(EV).map(o => o.mat), ['1', '2', '3'])
+  G.f.soAl = true
+  assert.deepEqual(M.naTela(EV).map(o => o.mat), ['2', '3'])
+})
+
 test('grupos: nome da equipe, plantão 16h junto (M/T) e folguista por tipo', () => {
   const { M } = novo()
   assert.equal(M.gk(emp({ equipe: 'BAC-01' })), 'Bacabal · BAC-01')
@@ -590,4 +598,121 @@ test('plantões: nomes novos, tarde das 13h às 23h e quadro salvo antes da muda
   assert.equal(M.HQL().length, 3)
   if (ant) G.S.tp.hq = ant
   else delete G.S.tp.hq
+})
+
+// ---- caixa do nome: dias de trabalho e horário ----
+const caixa = tp => {
+  const { G, M } = novo()
+  const c = { chapa: '0200', nome: 'BELTRANO', base: 'BCB', equipe: 'E1', funcao: 'AUXILIAR', tipo: 'CONSTRUÇÃO', ativo: true }
+  G.CAD = new Map([['200', c]])
+  G.S.tp = tp || {}
+  return { G, M, c, e: M.montaEmp(c) }
+}
+const nada = { dias: '', ini: '', hq: '', h: ['', '', '', ''], sx: '', tu: '' }
+
+test('caixa do nome: outro horário vale sozinho, sem precisar escolher um ciclo', () => {
+  const { G, M, c, e } = caixa()
+  const s = { ...nada, hq: '*', h: ['09:00', '12:00', '13:00', '18:00'], sx: '17:00' }
+  const antes = JSON.stringify(G.S.tp)
+  const n = M.pesSimula(e, s)
+  assert.equal(JSON.stringify(G.S.tp), antes) // a prévia não grava
+  assert.deepEqual([n.ciclo, n.h1, n.h4, n.hsx], ['5x2-SD', '09:00', '18:00', '17:00'])
+  assert.equal(M.pesHoras(n), '09:00 às 18:00, almoço 12:00 às 13:00, sexta até 17:00')
+  const ch = M.pesChaves(s)
+  assert.deepEqual([ch.rg, ch.tv], [null, null])
+  G.S.tp = { 'hq|200': ch.hq }
+  const g = M.montaEmp(c)
+  assert.equal(g.h1, '09:00')
+  assert.deepEqual(M.pesEstado(g), s) // reabre com o que foi gravado
+})
+
+test('caixa do nome: regime antigo com horas próprias abre e volta a gravar igual', () => {
+  const { G, M, c, e } = caixa({ 'rg|200': { c: '5x2-SD', ini: '2026-12-16', h1: '08:00', h2: '12:00', h3: '14:00', h4: '18:30' } })
+  const s = M.pesEstado(e)
+  assert.deepEqual([s.dias, s.ini, s.hq, s.h[3]], ['5x2-SD', '2026-12-16', '*', '18:30'])
+  const ch = M.pesChaves(s)
+  G.S.tp = { 'hq|200': ch.hq, 'rg|200': { c: ch.rg.c, ini: ch.rg.ini } }
+  const n = M.montaEmp(c)
+  assert.deepEqual([n.ciclo, n.off, n.h1, n.h2, n.h3, n.h4, n.hsx], [e.ciclo, e.off, e.h1, e.h2, e.h3, e.h4, e.hsx])
+})
+
+test('caixa do nome: os dias em palavras seguem a folga de verdade', () => {
+  const { M } = novo()
+  const d = ini => M.pesDias({ ciclo: '5x2-SD', off: M.offIni('5x2-SD', ini) })
+  assert.equal(d(''), 'Seg a sex, folga sáb e dom')
+  assert.equal(d('2026-12-16'), 'Qua a dom, folga seg e ter') // equipe que começou numa quarta
+  assert.equal(d('2026-12-19'), 'Sáb a qua, folga qui e sex')
+  assert.equal(M.pesDias({ ciclo: 'DS-SEG', off: 0 }), 'Ter a sáb, folga dom e seg')
+  assert.equal(M.pesDias({ ciclo: '12x36', off: 0 }), '12x36, um dia sim, outro não')
+  assert.deepEqual(['', '5x2-SD', 'SS-ROD', '12x36', 'PL8-2x1'].map(M.pesInicio), ['', 'folga', 'semana', 'dia', 'dia'])
+})
+
+test('caixa do nome: 12x36 com turno e o caminho de volta ao padrão', () => {
+  const { G, M, c, e } = caixa()
+  const s = { ...nada, dias: '12x36', ini: '2026-12-16', tu: 'B' }
+  const n = M.pesSimula(e, s)
+  assert.equal(M.pesHoras(n), '19:00 às 07:00 (noite)')
+  assert.equal(M.base(n, M.dn('2026-12-16')), 'T')
+  assert.equal(M.base(n, M.dn('2026-12-17')), 'F')
+  assert.deepEqual(M.pesChaves({ ...s, dias: '@vigia', ini: '' }), { hq: { q: 'vigia', h: null, sx: null }, rg: null, tv: { tu: 'B' } })
+  assert.deepEqual(M.pesChaves(nada), { hq: null, rg: null, tv: null })
+  assert.deepEqual(M.pesSimula(n, nada), M.montaEmp(c))
+  assert.deepEqual(G.S.tp, {})
+})
+
+test('caixa do nome: a mudança vale da data em diante e os dias em branco já seguem a escala nova', () => {
+  const { G, M, e } = caixa()
+  const dias = (x, de, n) => Array.from({ length: n }, (_, i) => [M.base(x, M.dn(de) + i), M.horDia(x, M.dn(de) + i)])
+  const s = { ...nada, dias: '5x2-SD', ini: '2026-12-16', hq: '*', h: ['09:00', '12:00', '13:00', '18:00'] }
+  const novoJeito = M.pesSimula(e, s)
+  G.S.emps = [e]
+  const n = M.pesHist(e, novoJeito, '2027-02-01', ['2027-01-20', '2027-02-10'])
+  assert.deepEqual(dias(n, '2026-12-16', 35), dias(e, '2026-12-16', 35)) // até 19/01 nada muda
+  assert.deepEqual(dias(n, '2027-01-21', 11), dias(e, '2027-01-21', 11))
+  assert.deepEqual(dias(n, '2027-01-20', 1), dias(novoJeito, '2027-01-20', 1)) // estava em branco
+  assert.deepEqual(dias(n, '2027-02-01', 60), dias(novoJeito, '2027-02-01', 60))
+  assert.deepEqual([M.noMes(n, '2027-01').h1, M.noMes(n, '2027-02').h1], [e.h1, '09:00'])
+  // voltar ao que era apaga a mudança (o dia preenchido fica como foi preenchido); mudar de novo mais à frente guarda as duas
+  assert.equal(M.pesHist(M.pesHist(e, novoJeito, '2027-02-01', []), e, '2027-02-01', []).hist, undefined)
+  assert.equal(M.noDia(M.pesHist(n, e, '2027-02-01', []), M.dn('2027-01-20')).h1, '09:00')
+  const outra = M.pesHist(n, { ...novoJeito, h1: '10:00' }, '2027-04-01', [])
+  assert.deepEqual(outra.hist.map(v => [v.ate, v.st.h1]), [['2027-01-31', e.h1], ['2027-03-31', '09:00']])
+  assert.deepEqual(['2027-01-31', '2027-02-01', '2027-04-01'].map(d => M.noDia(outra, M.dn(d)).h1), [e.h1, '09:00', '10:00'])
+  // mudança antes da última: a de abril deixa de existir
+  assert.deepEqual(M.pesHist(outra, novoJeito, '2027-03-01', []).hist.map(v => v.ate), ['2027-01-31'])
+})
+
+test('caixa do nome: dia em branco já preenchido não muda quando a pessoa troca de escala outra vez', () => {
+  const { G, M, e } = caixa()
+  G.S.emps = [e]
+  const jan = Array.from({ length: 31 }, (_, i) => M.ds(M.dn('2027-01-01') + i))
+  const h1 = (x, d) => M.noDia(x, M.dn(d)).h1
+  const nove = M.pesHist(e, { ...e, h1: '09:00' }, '2027-02-01', jan) // janeiro limpo e redefinido
+  assert.ok(jan.every(d => h1(nove, d) === '09:00'))
+  assert.equal(h1(nove, '2026-12-31'), e.h1)
+  const dez = M.pesHist(nove, { ...nove, h1: '10:00' }, '2027-02-01', [])
+  assert.ok(jan.every(d => h1(dez, d) === '09:00'))
+  assert.deepEqual([h1(dez, '2026-12-31'), h1(dez, '2027-02-01')], [e.h1, '10:00'])
+  // janeiro limpo de novo: recebe a mais nova, e dezembro continua como era
+  const onze = M.pesHist(dez, { ...dez, h1: '11:00' }, '2027-02-01', jan)
+  assert.ok(jan.every(d => h1(onze, d) === '11:00'))
+  assert.equal(h1(onze, '2026-12-31'), e.h1)
+  const doze = M.pesHist(dez, { ...dez, h1: '12:00' }, '2027-04-01', [])
+  assert.deepEqual(['2026-12-31', '2027-01-10', '2027-03-31', '2027-04-01'].map(d => h1(doze, d)), [e.h1, '09:00', '10:00', '12:00'])
+})
+
+test('caixa do nome: mudança de fevereiro não pede nova confirmação de janeiro', () => {
+  const { G, M, e } = caixa()
+  const muda = desde => M.pesHist(e, { ...e, h1: '09:00' }, desde, [])
+  const sig = (x, mes) => {
+    G.mes = mes
+    G.S.emps = [x]
+    M.resetCFS()
+    return M.cfSig(M.gk(x))
+  }
+  assert.equal(sig(muda('2027-02-01'), '2027-01'), sig(e, '2027-01'))
+  assert.notEqual(sig(muda('2027-02-01'), '2027-02'), sig(e, '2027-02'))
+  assert.notEqual(sig(muda('2027-02-15'), '2027-02'), sig(e, '2027-02'))
+  assert.equal(M.MUDA_MIN, '2027-02-01')
+  assert.ok(M.pesDesde() >= M.MUDA_MIN)
 })

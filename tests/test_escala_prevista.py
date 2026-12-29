@@ -119,3 +119,15 @@ def test_turno_fixo_do_12x36():
     assert prever({**vigia, "tu": "A"}, SEG, ajustes={SEG.isoformat(): {"c": "T", "tu": "B"}})["s"][0] == 1140
     assert prever({**vigia, "tu": "B"}, SEG + timedelta(days=1), ajustes={"2026-12-15": {"c": "T"}})["s"][0] == 1140
     assert prever({**vigia, "tu": "B", "ciclo": "5x2-SD"}, SEG)["s"][0] == 420
+
+
+def test_escala_que_muda_a_partir_de_uma_data():
+    """'hist' guarda como era; 'exc' são os dias que estavam em branco e já seguem a nova (noDia da tela)."""
+    velha = {k: emp().get(k) for k in escala.CAMPOS_HIST}
+    e = emp(ciclo="PL16-4x2", h1="09:00", hist=[{"ate": "2027-01-31", "st": velha, "exc": ["2027-01-20"]}])
+    dias = {d["data"]: d for d in escala.periodo(e, CICLOS, date(2026, 12, 14), date(2027, 2, 28))}
+    antes = {d["data"]: d for d in escala.periodo(emp(), CICLOS, date(2026, 12, 14), date(2027, 2, 28))}
+    depois = {d["data"]: d for d in escala.periodo(emp(ciclo="PL16-4x2", h1="09:00"), CICLOS, date(2026, 12, 14), date(2027, 2, 28))}
+    for dia, d in dias.items():
+        esperado = depois if dia >= date(2027, 2, 1) or dia == date(2027, 1, 20) else antes
+        assert d == esperado[dia], dia
