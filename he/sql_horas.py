@@ -1,7 +1,7 @@
-"""Consultas das Horas Extras, copiadas sem alteração da Gestão Administrativa
+"""Consultas das Horas Extras, vindas da Gestão Administrativa
 (api/he-analise.js, he-carga.js, _lib/he-base-lib.js e _lib/jornada-saidas.js).
 Parâmetros no formato do Postgres ($1, $2...), ver jornada_he.consulta_posicional.
-A exceção é SQL_RESUMO: semana e dia da semana saem por pessoa, e o recorte dos
+Mudou em relação a ela a conta do dia (CONTAS, com os abonos) e SQL_RESUMO: semana e dia da semana saem por pessoa, e o recorte dos
 filtros é feito no navegador (recorte(), em frontend/src/utils/he/analise.js).
 """
 
@@ -33,7 +33,7 @@ def _pontos(refeitos):
     return f"""(
     select x.chapa, x.data, coalesce(r.p, x.batidas) as batidas, x.previsto, case when r.c is null then x.htrab else r.ht end as htrab,
       coalesce(r.hb, x.hbase) as hbase, x.x_ent, x.x_alm, x.x_sai, x.x_ent2, x.x_sai2, case when r.c is null then x.origem else 'refeito' end as origem,
-      r.e as rse, r.a as rsa, r.z as rsz, r.l as rsl
+      r.e as rse, r.a as rsa, r.z as rsz, r.l as rsl, x.abono
     from he_batidas x
     left join jsonb_to_recordset(coalesce({refeitos}::jsonb, '[]'::jsonb)) as r(c text, d date, p jsonb, ht int, e int, a int, z int, l int, hb int)
       on r.c = x.chapa and r.d = x.data
@@ -46,12 +46,52 @@ def _sem_registro(escala):
     Só dias já encerrados (há batidas de um dia seguinte) e só para quem tem ponto: depois do
     primeiro registro da pessoa e até 15 dias do último. Mesma regra em ponto_diario.sem_registro."""
     return f"""union all
-  select f.chapa, e.d, '[]'::jsonb, jsonb_build_array(e.s0, e.s1, e.s2, e.s3), null::int, e.hb, 0, 0, 0, 0, 0, null::int, null::int, null::int, null::int
+  select f.chapa, e.d, '[]'::jsonb, jsonb_build_array(e.s0, e.s1, e.s2, e.s3), null::int, e.hb, 0, 0, 0, 0, 0, null::int, null::int, null::int, null::int, 0
   from jsonb_to_recordset(coalesce({escala}::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
   join (select ltrim(chapa, '0') as c, max(chapa) as chapa, min(data) as primeiro, max(data) as ultimo from he_batidas group by 1) f
     on f.c = e.c and e.d between f.primeiro and f.ultimo + 15
   where e.d < (select max(data) from he_batidas where jsonb_array_length(batidas) > 0)
     and not exists (select 1 from he_batidas h where h.chapa = f.chapa and h.data = e.d)"""
+
+# A conta de cada dia (vai no lugar de {contas} nas consultas). Com o horário completo, entrada, almoço e
+# saída são medidas pelas batidas contra o horário previsto, e a soma fecha com as horas da jornada:
+#     só a manhã ou só a tarde   o almoço previsto não é cobrado de quem não passou por ele
+#     horário diferente da base  07:30-12:00 e 14:00-18:00 dá 8h30; se a jornada é 8h, vale a jornada
+#     abono (atestado, gestor)   cobre a falta ou o atraso do dia e nunca vira hora extra
+CONTAS = """c2 as (
+  select c1.*,
+    (par and coalesce(hbase, -1) = 0 and coalesce(htrab, 0) > 0) as semj,
+    (par and coalesce(hbase, 0) > 0 and coalesce(s0, 0) = 0) as semprev,
+    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 = 0 and ultima > s0) as parcial,
+    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 > 0) as completa,
+    least(abono, greatest(coalesce(hbase, 0) - coalesce(htrab, 0), 0)) as ab,
+    -- na mesma linha do tempo: o que passa da meia-noite soma 1440
+    pl + case when pl < p0 then 1440 else 0 end as saiu,
+    s3 + case when s3 < s0 then 1440 else 0 end as fim,
+    s1 + case when s1 < s0 then 1440 else 0 end as alm_de,
+    s2 + case when s2 < s0 then 1440 else 0 end as alm_ate,
+    case when s1 > 0 and s2 > 0 then (s2 - s1 + 1440) % 1440 else 0 end as alm_prev
+  from c1
+), c3 as (
+  select c2.*,
+    case when semj or semprev then 0 when rse is not null then rse when parcial or completa then s0 - p0 else e0 end as se,
+    case when semj or semprev then 0 when rse is not null then rsa when parcial then 0
+         when completa and n = 4 and alm_prev > 0 then alm_prev - (p2 - p1 + 1440) % 1440
+         -- duas batidas sem passar pelo almoço: ele sai da conta, menos o que o ponto já descontou nas horas
+         when completa and n = 2 and htrab > 0 and not (p0 <= alm_de and saiu >= alm_ate) then greatest(alm_prev - greatest(saiu - p0 - htrab, 0), 0)
+         when completa then 0 else a0 end as sa,
+    case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when rse is not null then rsz
+         when parcial then saiu - ultima + (ultima - s0 - hbase)
+         when completa then saiu - fim + (fim - s0 - alm_prev - hbase) else z0 end as sz0
+  from c2
+), c4 as (
+  select c3.*, sz0 + least(ab, greatest(-(se + sa + sz0), 0)) as sz,
+    se + sa + sz0 + least(ab, greatest(-(se + sa + sz0), 0)) as bruto,
+    case when htrab is not null and hbase is not null then htrab - hbase + ab end as net
+  from c3
+), c5 as (
+  select c4.*, (net is not null and abs(net) <= $3::int) as ader from c4
+"""
 
 SQL_RESUMO = r"""
 with 
@@ -66,14 +106,14 @@ he_prev as (
     {xalm} as x_alm,
     case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai end as x_sai,
     case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent2 end as x_ent2,
-    case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai2 end as x_sai2, h.rse, h.rsa, h.rsz, h.rsl
+    case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai2 end as x_sai2, h.rse, h.rsa, h.rsz, h.rsl, h.abono
   from {pontos} h
   left join jsonb_to_recordset(coalesce($5::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
     on e.c = ltrim(h.chapa, '0') and e.d = h.data
   {sem_registro}
 ), 
 b as (
-  select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2, rse, rsa, rsz, rsl,
+  select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2, rse, rsa, rsz, rsl, abono,
     jsonb_array_length(batidas) as n,
     (batidas->>0)::int as p0, (batidas->>1)::int as p1, (batidas->>2)::int as p2,
     (previsto->>0)::int as s0, (previsto->>1)::int as s1, (previsto->>2)::int as s2, (previsto->>3)::int as s3
@@ -87,38 +127,19 @@ b as (
     case n when 4 then x_alm else 0 end as a0,
     case n when 4 then x_sai when 2 then x_sai2 else 0 end as z0
   from b
-), c2 as (
-  select c1.*,
-    (par and coalesce(hbase, -1) = 0 and coalesce(htrab, 0) > 0) as semj,
-    (par and coalesce(hbase, 0) > 0 and coalesce(s0, 0) = 0) as semprev,
-    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 = 0 and ultima > s0) as parcial,
-    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 > 0) as completa
-  from c1
-), c3 as (
-  select c2.*,
-    case when semj or semprev then 0 when rse is not null then rse when parcial then s0 - p0 when completa then e0 - greatest(p0 - s0, 0) else e0 end as se,
-    case when semj or semprev then 0 when rse is not null then rsa when parcial then 0
-         when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1 + 1440) % 1440 - (s2 - s1 + 1440) % 1440, 0) else 0 end
-         else a0 end as sa,
-    case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when rse is not null then rsz when parcial then pl + case when pl < p0 then 1440 else 0 end - ultima when completa then z0 - greatest(s3 + case when s3 < s0 then 1440 else 0 end - pl - case when pl < p0 then 1440 else 0 end, 0) else z0 end as sz
-  from c2
-), c4 as (
-  select c3.*, se + sa + sz as bruto,
-    case when htrab is not null and hbase is not null then htrab - hbase end as net
-  from c3
-), c5 as (
-  select c4.*, (net is not null and abs(net) <= $3::int) as ader from c4
-), d as (
-  select c5.chapa, c5.data, c5.batidas, c5.previsto, c5.htrab, c5.hbase, c5.n, c5.par, c5.semj, c5.net, c5.ader,
+), {contas}), d as (
+  select c5.chapa, c5.data, c5.batidas, c5.previsto, c5.htrab, c5.hbase, c5.n, c5.par, c5.semj, c5.net, c5.ader, c5.abono,
     c5.se, c5.sa, c5.sz, (n > 0 and not par) as fora,
     case when parcial then ultima end as parc,
     case when ader and bruto <> 0 then 0 else se end as ent,
     case when ader and bruto <> 0 then 0 else sa end as alm,
     case when ader and bruto <> 0 then 0 else sz end as sai,
     case when ader and bruto <> 0 then abs(bruto) else 0 end as descartada,
-    -- falta: dia já encerrado, com jornada prevista (horário e base) e nenhuma batida (abono lançado vem como horas trabalhadas e não conta)
-    case when c5.n = 0 and c5.data < current_date and c5.ultima > 0 and coalesce(c5.hbase, 0) - coalesce(c5.htrab, 0) > $3::int
-         then coalesce(c5.htrab, 0) - c5.hbase else 0 end as fal,
+    -- falta: dia já encerrado, com horas de jornada, nenhuma batida e sem abono que cubra. Sem horário previsto também
+    -- conta, menos depois de véspera com batida faltando: pode ser o resto da noite dela
+    case when c5.n = 0 and c5.data < current_date and coalesce(c5.hbase, 0) - coalesce(c5.htrab, 0) - c5.ab > $3::int
+          and (c5.ultima > 0 or not exists (select 1 from he_batidas v where v.chapa = c5.chapa and v.data = c5.data - 1 and jsonb_array_length(v.batidas) % 2 = 1))
+         then coalesce(c5.htrab, 0) + c5.ab - c5.hbase else 0 end as fal,
     jj.j, case when rse is not null then rsl when jj.j > 0 and n >= 4 then (case when p2 - p1 < 0 then p2 - p1 + 1440 else p2 - p1 end) end as alm_dur
   from c5
   left join lateral (
@@ -152,7 +173,7 @@ col as (
 )
 select (select coalesce(json_agg(col), '[]'::json) from col) as colabs,
        (select coalesce(json_agg(json_build_array(chapa, w, ent, alm, sai, tot, pos)), '[]'::json) from wk) as sem,
-       (select coalesce(json_agg(json_build_array(chapa, w, ent, alm, sai, tot, pos)), '[]'::json) from dw) as dow""".replace("{htrab}", HTRAB).replace("{xalm}", XALM).replace("{sem_registro}", _sem_registro("$5")).replace("{pontos}", _pontos("$6"))
+       (select coalesce(json_agg(json_build_array(chapa, w, ent, alm, sai, tot, pos)), '[]'::json) from dw) as dow""".replace("{htrab}", HTRAB).replace("{xalm}", XALM).replace("{sem_registro}", _sem_registro("$5")).replace("{contas}", CONTAS).replace("{pontos}", _pontos("$6"))
 
 SQL_DIAS = r"""
 with 
@@ -167,14 +188,14 @@ he_prev as (
     {xalm} as x_alm,
     case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai end as x_sai,
     case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent2 end as x_ent2,
-    case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai2 end as x_sai2, h.rse, h.rsa, h.rsz, h.rsl
+    case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai2 end as x_sai2, h.rse, h.rsa, h.rsz, h.rsl, h.abono
   from {pontos} h
   left join jsonb_to_recordset(coalesce($5::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
     on e.c = ltrim(h.chapa, '0') and e.d = h.data
   {sem_registro}
 ), 
 b as (
-  select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2, rse, rsa, rsz, rsl,
+  select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2, rse, rsa, rsz, rsl, abono,
     jsonb_array_length(batidas) as n,
     (batidas->>0)::int as p0, (batidas->>1)::int as p1, (batidas->>2)::int as p2,
     (previsto->>0)::int as s0, (previsto->>1)::int as s1, (previsto->>2)::int as s2, (previsto->>3)::int as s3
@@ -188,38 +209,19 @@ b as (
     case n when 4 then x_alm else 0 end as a0,
     case n when 4 then x_sai when 2 then x_sai2 else 0 end as z0
   from b
-), c2 as (
-  select c1.*,
-    (par and coalesce(hbase, -1) = 0 and coalesce(htrab, 0) > 0) as semj,
-    (par and coalesce(hbase, 0) > 0 and coalesce(s0, 0) = 0) as semprev,
-    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 = 0 and ultima > s0) as parcial,
-    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 > 0) as completa
-  from c1
-), c3 as (
-  select c2.*,
-    case when semj or semprev then 0 when rse is not null then rse when parcial then s0 - p0 when completa then e0 - greatest(p0 - s0, 0) else e0 end as se,
-    case when semj or semprev then 0 when rse is not null then rsa when parcial then 0
-         when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1 + 1440) % 1440 - (s2 - s1 + 1440) % 1440, 0) else 0 end
-         else a0 end as sa,
-    case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when rse is not null then rsz when parcial then pl + case when pl < p0 then 1440 else 0 end - ultima when completa then z0 - greatest(s3 + case when s3 < s0 then 1440 else 0 end - pl - case when pl < p0 then 1440 else 0 end, 0) else z0 end as sz
-  from c2
-), c4 as (
-  select c3.*, se + sa + sz as bruto,
-    case when htrab is not null and hbase is not null then htrab - hbase end as net
-  from c3
-), c5 as (
-  select c4.*, (net is not null and abs(net) <= $3::int) as ader from c4
-), d as (
-  select c5.chapa, c5.data, c5.batidas, c5.previsto, c5.htrab, c5.hbase, c5.n, c5.par, c5.semj, c5.net, c5.ader,
+), {contas}), d as (
+  select c5.chapa, c5.data, c5.batidas, c5.previsto, c5.htrab, c5.hbase, c5.n, c5.par, c5.semj, c5.net, c5.ader, c5.abono,
     c5.se, c5.sa, c5.sz, (n > 0 and not par) as fora,
     case when parcial then ultima end as parc,
     case when ader and bruto <> 0 then 0 else se end as ent,
     case when ader and bruto <> 0 then 0 else sa end as alm,
     case when ader and bruto <> 0 then 0 else sz end as sai,
     case when ader and bruto <> 0 then abs(bruto) else 0 end as descartada,
-    -- falta: dia já encerrado, com jornada prevista (horário e base) e nenhuma batida (abono lançado vem como horas trabalhadas e não conta)
-    case when c5.n = 0 and c5.data < current_date and c5.ultima > 0 and coalesce(c5.hbase, 0) - coalesce(c5.htrab, 0) > $3::int
-         then coalesce(c5.htrab, 0) - c5.hbase else 0 end as fal,
+    -- falta: dia já encerrado, com horas de jornada, nenhuma batida e sem abono que cubra. Sem horário previsto também
+    -- conta, menos depois de véspera com batida faltando: pode ser o resto da noite dela
+    case when c5.n = 0 and c5.data < current_date and coalesce(c5.hbase, 0) - coalesce(c5.htrab, 0) - c5.ab > $3::int
+          and (c5.ultima > 0 or not exists (select 1 from he_batidas v where v.chapa = c5.chapa and v.data = c5.data - 1 and jsonb_array_length(v.batidas) % 2 = 1))
+         then coalesce(c5.htrab, 0) + c5.ab - c5.hbase else 0 end as fal,
     jj.j, case when rse is not null then rsl when jj.j > 0 and n >= 4 then (case when p2 - p1 < 0 then p2 - p1 + 1440 else p2 - p1 end) end as alm_dur
   from c5
   left join lateral (
@@ -232,13 +234,13 @@ b as (
 ), dd as (
   select d.*, ent + alm + sai + fal as tot from d
 )
-select data::text as data, batidas as p, previsto as s, htrab as ht, hbase as hb, net, ader, fora, semj as sem_j, parc,
+select data::text as data, batidas as p, previsto as s, htrab as ht, hbase as hb, abono as ab, net, ader, fora, semj as sem_j, parc,
   se as s_ent, sa as s_alm, sz as s_sai, fal, tot, descartada as desc_, greatest(-tot, 0) as neg
-from dd order by data""".replace("{htrab}", HTRAB).replace("{xalm}", XALM).replace("{sem_registro}", _sem_registro("$5")).replace("{pontos}", _pontos("$6"))
+from dd order by data""".replace("{htrab}", HTRAB).replace("{xalm}", XALM).replace("{sem_registro}", _sem_registro("$5")).replace("{contas}", CONTAS).replace("{pontos}", _pontos("$6"))
 
 # exportação da base de batidas: as mesmas contas do detalhe, para várias chapas de uma vez
 SQL_EXPORTAR = SQL_DIAS[:SQL_DIAS.rindex("select data::text")] + """
-select dd.chapa, dd.data::text as data, dd.batidas as p, dd.previsto as s, dd.htrab as ht, dd.hbase as hb, dd.ader, dd.fora,
+select dd.chapa, dd.data::text as data, dd.batidas as p, dd.previsto as s, dd.htrab as ht, dd.hbase as hb, dd.abono as ab, dd.ader, dd.fora,
   dd.semj as sem_j, dd.parc, dd.ent, dd.alm, dd.sai, dd.fal, dd.tot, dd.descartada as desc_, greatest(-dd.tot, 0) as neg, coalesce(h.origem, 'sem registro') as origem
 from dd left join he_batidas h on h.chapa = dd.chapa and h.data = dd.data order by dd.chapa, dd.data"""
 
@@ -255,14 +257,14 @@ he_prev as (
     {xalm} as x_alm,
     case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai end as x_sai,
     case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent2 end as x_ent2,
-    case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai2 end as x_sai2, h.rse, h.rsa, h.rsz, h.rsl
+    case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai2 end as x_sai2, h.rse, h.rsa, h.rsz, h.rsl, h.abono
   from {pontos} h
   left join jsonb_to_recordset(coalesce($7::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
     on e.c = ltrim(h.chapa, '0') and e.d = h.data
   {sem_registro}
 ), 
 b as (
-  select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2, rse, rsa, rsz, rsl,
+  select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2, rse, rsa, rsz, rsl, abono,
     jsonb_array_length(batidas) as n,
     (batidas->>0)::int as p0, (batidas->>1)::int as p1, (batidas->>2)::int as p2,
     (previsto->>0)::int as s0, (previsto->>1)::int as s1, (previsto->>2)::int as s2, (previsto->>3)::int as s3
@@ -276,38 +278,19 @@ b as (
     case n when 4 then x_alm else 0 end as a0,
     case n when 4 then x_sai when 2 then x_sai2 else 0 end as z0
   from b
-), c2 as (
-  select c1.*,
-    (par and coalesce(hbase, -1) = 0 and coalesce(htrab, 0) > 0) as semj,
-    (par and coalesce(hbase, 0) > 0 and coalesce(s0, 0) = 0) as semprev,
-    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 = 0 and ultima > s0) as parcial,
-    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 > 0) as completa
-  from c1
-), c3 as (
-  select c2.*,
-    case when semj or semprev then 0 when rse is not null then rse when parcial then s0 - p0 when completa then e0 - greatest(p0 - s0, 0) else e0 end as se,
-    case when semj or semprev then 0 when rse is not null then rsa when parcial then 0
-         when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1 + 1440) % 1440 - (s2 - s1 + 1440) % 1440, 0) else 0 end
-         else a0 end as sa,
-    case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when rse is not null then rsz when parcial then pl + case when pl < p0 then 1440 else 0 end - ultima when completa then z0 - greatest(s3 + case when s3 < s0 then 1440 else 0 end - pl - case when pl < p0 then 1440 else 0 end, 0) else z0 end as sz
-  from c2
-), c4 as (
-  select c3.*, se + sa + sz as bruto,
-    case when htrab is not null and hbase is not null then htrab - hbase end as net
-  from c3
-), c5 as (
-  select c4.*, (net is not null and abs(net) <= $3::int) as ader from c4
-), d as (
-  select c5.chapa, c5.data, c5.batidas, c5.previsto, c5.htrab, c5.hbase, c5.n, c5.par, c5.semj, c5.net, c5.ader,
+), {contas}), d as (
+  select c5.chapa, c5.data, c5.batidas, c5.previsto, c5.htrab, c5.hbase, c5.n, c5.par, c5.semj, c5.net, c5.ader, c5.abono,
     c5.se, c5.sa, c5.sz, (n > 0 and not par) as fora,
     case when parcial then ultima end as parc,
     case when ader and bruto <> 0 then 0 else se end as ent,
     case when ader and bruto <> 0 then 0 else sa end as alm,
     case when ader and bruto <> 0 then 0 else sz end as sai,
     case when ader and bruto <> 0 then abs(bruto) else 0 end as descartada,
-    -- falta: dia já encerrado, com jornada prevista (horário e base) e nenhuma batida (abono lançado vem como horas trabalhadas e não conta)
-    case when c5.n = 0 and c5.data < current_date and c5.ultima > 0 and coalesce(c5.hbase, 0) - coalesce(c5.htrab, 0) > $3::int
-         then coalesce(c5.htrab, 0) - c5.hbase else 0 end as fal,
+    -- falta: dia já encerrado, com horas de jornada, nenhuma batida e sem abono que cubra. Sem horário previsto também
+    -- conta, menos depois de véspera com batida faltando: pode ser o resto da noite dela
+    case when c5.n = 0 and c5.data < current_date and coalesce(c5.hbase, 0) - coalesce(c5.htrab, 0) - c5.ab > $3::int
+          and (c5.ultima > 0 or not exists (select 1 from he_batidas v where v.chapa = c5.chapa and v.data = c5.data - 1 and jsonb_array_length(v.batidas) % 2 = 1))
+         then coalesce(c5.htrab, 0) + c5.ab - c5.hbase else 0 end as fal,
     jj.j, case when rse is not null then rsl when jj.j > 0 and n >= 4 then (case when p2 - p1 < 0 then p2 - p1 + 1440 else p2 - p1 end) end as alm_dur
   from c5
   left join lateral (
@@ -324,7 +307,7 @@ select chapa, sum(ent)::int as ent, sum(alm)::int as alm, sum(sai)::int as sai, 
   string_agg(to_char(data, 'DD/MM') || ' ' || case when tot < 0 then '-' else '' end || lpad((abs(tot) / 60)::text, 2, '0') || ':' || lpad((abs(tot) % 60)::text, 2, '0'), ', ' order by data) filter (where tot <> 0) as datas
 from dd
 where case when $6::text = 'semana' then date_trunc('week', data)::date::text = $5::text else extract(dow from data)::int = $5::int end
-group by chapa having sum(tot) <> 0 order by sum(tot) desc""".replace("{htrab}", HTRAB).replace("{xalm}", XALM).replace("{sem_registro}", _sem_registro("$7")).replace("{pontos}", _pontos("$8"))
+group by chapa having sum(tot) <> 0 order by sum(tot) desc""".replace("{htrab}", HTRAB).replace("{xalm}", XALM).replace("{sem_registro}", _sem_registro("$7")).replace("{contas}", CONTAS).replace("{pontos}", _pontos("$8"))
 
 SQL_BANCO_DIN = r"""
 with 
@@ -339,14 +322,14 @@ he_prev as (
     {xalm} as x_alm,
     case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai end as x_sai,
     case when e.c is not null then greatest(e.s0 - (h.batidas->>0)::int, 0) else h.x_ent2 end as x_ent2,
-    case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai2 end as x_sai2, h.rse, h.rsa, h.rsz, h.rsl
+    case when e.c is not null then greatest(((h.batidas->>(jsonb_array_length(h.batidas) - 1))::int + case when (h.batidas->>(jsonb_array_length(h.batidas) - 1))::int < (h.batidas->>0)::int then 1440 else 0 end) - (e.s3 + case when e.s3 < e.s0 then 1440 else 0 end), 0) else h.x_sai2 end as x_sai2, h.rse, h.rsa, h.rsz, h.rsl, h.abono
   from {pontos} h
   left join jsonb_to_recordset(coalesce($6::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
     on e.c = ltrim(h.chapa, '0') and e.d = h.data
   {sem_registro}
 ), 
 b as (
-  select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2, rse, rsa, rsz, rsl,
+  select chapa, data, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2, rse, rsa, rsz, rsl, abono,
     jsonb_array_length(batidas) as n,
     (batidas->>0)::int as p0, (batidas->>1)::int as p1, (batidas->>2)::int as p2,
     (previsto->>0)::int as s0, (previsto->>1)::int as s1, (previsto->>2)::int as s2, (previsto->>3)::int as s3
@@ -360,38 +343,19 @@ b as (
     case n when 4 then x_alm else 0 end as a0,
     case n when 4 then x_sai when 2 then x_sai2 else 0 end as z0
   from b
-), c2 as (
-  select c1.*,
-    (par and coalesce(hbase, -1) = 0 and coalesce(htrab, 0) > 0) as semj,
-    (par and coalesce(hbase, 0) > 0 and coalesce(s0, 0) = 0) as semprev,
-    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 = 0 and ultima > s0) as parcial,
-    (par and coalesce(hbase, 0) > 0 and s0 > 0 and s3 > 0) as completa
-  from c1
-), c3 as (
-  select c2.*,
-    case when semj or semprev then 0 when rse is not null then rse when parcial then s0 - p0 when completa then e0 - greatest(p0 - s0, 0) else e0 end as se,
-    case when semj or semprev then 0 when rse is not null then rsa when parcial then 0
-         when completa then a0 - case when n = 4 and s1 > 0 and s2 > 0 then greatest((p2 - p1 + 1440) % 1440 - (s2 - s1 + 1440) % 1440, 0) else 0 end
-         else a0 end as sa,
-    case when semj then htrab when semprev then coalesce(htrab, hbase) - hbase when rse is not null then rsz when parcial then pl + case when pl < p0 then 1440 else 0 end - ultima when completa then z0 - greatest(s3 + case when s3 < s0 then 1440 else 0 end - pl - case when pl < p0 then 1440 else 0 end, 0) else z0 end as sz
-  from c2
-), c4 as (
-  select c3.*, se + sa + sz as bruto,
-    case when htrab is not null and hbase is not null then htrab - hbase end as net
-  from c3
-), c5 as (
-  select c4.*, (net is not null and abs(net) <= $3::int) as ader from c4
-), d as (
-  select c5.chapa, c5.data, c5.batidas, c5.previsto, c5.htrab, c5.hbase, c5.n, c5.par, c5.semj, c5.net, c5.ader,
+), {contas}), d as (
+  select c5.chapa, c5.data, c5.batidas, c5.previsto, c5.htrab, c5.hbase, c5.n, c5.par, c5.semj, c5.net, c5.ader, c5.abono,
     c5.se, c5.sa, c5.sz, (n > 0 and not par) as fora,
     case when parcial then ultima end as parc,
     case when ader and bruto <> 0 then 0 else se end as ent,
     case when ader and bruto <> 0 then 0 else sa end as alm,
     case when ader and bruto <> 0 then 0 else sz end as sai,
     case when ader and bruto <> 0 then abs(bruto) else 0 end as descartada,
-    -- falta: dia já encerrado, com jornada prevista (horário e base) e nenhuma batida (abono lançado vem como horas trabalhadas e não conta)
-    case when c5.n = 0 and c5.data < current_date and c5.ultima > 0 and coalesce(c5.hbase, 0) - coalesce(c5.htrab, 0) > $3::int
-         then coalesce(c5.htrab, 0) - c5.hbase else 0 end as fal,
+    -- falta: dia já encerrado, com horas de jornada, nenhuma batida e sem abono que cubra. Sem horário previsto também
+    -- conta, menos depois de véspera com batida faltando: pode ser o resto da noite dela
+    case when c5.n = 0 and c5.data < current_date and coalesce(c5.hbase, 0) - coalesce(c5.htrab, 0) - c5.ab > $3::int
+          and (c5.ultima > 0 or not exists (select 1 from he_batidas v where v.chapa = c5.chapa and v.data = c5.data - 1 and jsonb_array_length(v.batidas) % 2 = 1))
+         then coalesce(c5.htrab, 0) + c5.ab - c5.hbase else 0 end as fal,
     jj.j, case when rse is not null then rsl when jj.j > 0 and n >= 4 then (case when p2 - p1 < 0 then p2 - p1 + 1440 else p2 - p1 end) end as alm_dur
   from c5
   left join lateral (
@@ -408,7 +372,7 @@ sis as (select chapa, sum(tot) filter (where data <= $5::date)::int as he_ate, s
 bk as (
   select chapa, nome, funcao, ant_real as ea, ant_atr as aa, atu_real as ee, atu_atr as ae from he_banco_din where referencia = $5::date
 )
-select bk.chapa, bk.nome, bk.funcao, bk.ea, bk.aa, bk.ee, bk.ae, sis.he_ate, sis.he_apos from bk left join sis on sis.chapa = bk.chapa order by bk.nome""".replace("{htrab}", HTRAB).replace("{xalm}", XALM).replace("{sem_registro}", _sem_registro("$6")).replace("{pontos}", _pontos("$7"))
+select bk.chapa, bk.nome, bk.funcao, bk.ea, bk.aa, bk.ee, bk.ae, sis.he_ate, sis.he_apos from bk left join sis on sis.chapa = bk.chapa order by bk.nome""".replace("{htrab}", HTRAB).replace("{xalm}", XALM).replace("{sem_registro}", _sem_registro("$6")).replace("{contas}", CONTAS).replace("{pontos}", _pontos("$7"))
 
 # O tratado tem prioridade, menos no dia que ainda não fechou nele: sem nenhuma batida, ou com
 # batidas em número ímpar e nenhuma hora apurada (falta a saída). Ímpar COM horas é dia fechado:
@@ -431,15 +395,15 @@ RELOGIO_FICA = _relogio_fica("he_batidas", "excluded.batidas", "excluded.htrab")
 SQL_BATIDAS = r"""
 with novos as (
   select * from jsonb_to_recordset($1::jsonb) as r(chapa text, data date, nome text, funcao text, p jsonb, s jsonb,
-    ht int, hb int, xe int, xa int, xs int, xe2 int, xs2 int, hash text)
+    ht int, hb int, xe int, xa int, xs int, xe2 int, xs2 int, ab int, hash text)
 ), antigos as (
   select b.* from he_batidas b join novos n on n.chapa = b.chapa and n.data = b.data where b.hash <> n.hash
     and not {antigo_fica}
 ), aj as (
   insert into he_ajustes (carga_id, chapa, data, antes, depois, campos)
   select $2::bigint, a.chapa, a.data,
-    jsonb_build_object('p', a.batidas, 's', a.previsto, 'ht', a.htrab, 'hb', a.hbase, 'xe', a.x_ent, 'xa', a.x_alm, 'xs', a.x_sai, 'xe2', a.x_ent2, 'xs2', a.x_sai2),
-    jsonb_build_object('p', n.p, 's', n.s, 'ht', n.ht, 'hb', n.hb, 'xe', n.xe, 'xa', n.xa, 'xs', n.xs, 'xe2', n.xe2, 'xs2', n.xs2),
+    jsonb_build_object('p', a.batidas, 's', a.previsto, 'ht', a.htrab, 'hb', a.hbase, 'xe', a.x_ent, 'xa', a.x_alm, 'xs', a.x_sai, 'xe2', a.x_ent2, 'xs2', a.x_sai2, 'ab', a.abono),
+    jsonb_build_object('p', n.p, 's', n.s, 'ht', n.ht, 'hb', n.hb, 'xe', n.xe, 'xa', n.xa, 'xs', n.xs, 'xe2', n.xe2, 'xs2', n.xs2, 'ab', coalesce(n.ab, 0)),
     array_remove(array[
       case when a.batidas  is distinct from n.p   then 'batidas' end,
       case when a.previsto is distinct from n.s   then 'previsto' end,
@@ -449,20 +413,21 @@ with novos as (
       case when a.x_alm    is distinct from n.xa  then 'EXTRA ALMOÇO' end,
       case when a.x_sai    is distinct from n.xs  then 'EXTRA SAIDA' end,
       case when a.x_ent2   is distinct from n.xe2 then 'EXTRA ENTRADA2' end,
-      case when a.x_sai2   is distinct from n.xs2 then 'EXTRA SAIDA2' end
+      case when a.x_sai2   is distinct from n.xs2 then 'EXTRA SAIDA2' end,
+      case when a.abono    is distinct from coalesce(n.ab, 0) then 'ABONO' end
     ], null)
   from antigos a join novos n on n.chapa = a.chapa and n.data = a.data
   returning 1
 ), up as (
-  insert into he_batidas (chapa, data, nome, funcao, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2, hash, carga_id)
-  select chapa, data, nome, funcao, p, s, ht, hb, xe, xa, xs, xe2, xs2, hash, $2::bigint from novos
+  insert into he_batidas (chapa, data, nome, funcao, batidas, previsto, htrab, hbase, x_ent, x_alm, x_sai, x_ent2, x_sai2, abono, hash, carga_id)
+  select chapa, data, nome, funcao, p, s, ht, hb, xe, xa, xs, xe2, xs2, coalesce(ab, 0), hash, $2::bigint from novos
   on conflict (chapa, data) do update set nome = excluded.nome, funcao = excluded.funcao,
     batidas = case when {fica} then he_batidas.batidas else excluded.batidas end, previsto = excluded.previsto,
     htrab = case when {fica} then he_batidas.htrab else excluded.htrab end, hbase = excluded.hbase, x_ent = excluded.x_ent, x_alm = excluded.x_alm, x_sai = excluded.x_sai,
-    x_ent2 = excluded.x_ent2, x_sai2 = excluded.x_sai2, hash = case when {fica} then he_batidas.hash else excluded.hash end,
+    x_ent2 = excluded.x_ent2, x_sai2 = excluded.x_sai2, abono = excluded.abono, hash = case when {fica} then he_batidas.hash else excluded.hash end,
     carga_id = excluded.carga_id, atualizado_em = now(), origem = case when {fica} then 'bruto' else 'tratado' end
   where case when {fica}
-    then he_batidas.carga_id is null or (he_batidas.previsto, he_batidas.hbase) is distinct from (excluded.previsto, excluded.hbase)
+    then he_batidas.carga_id is null or (he_batidas.previsto, he_batidas.hbase, he_batidas.abono) is distinct from (excluded.previsto, excluded.hbase, excluded.abono)
     else he_batidas.hash <> excluded.hash or he_batidas.origem <> 'tratado' end
   returning (xmax = 0) as inserido
 )

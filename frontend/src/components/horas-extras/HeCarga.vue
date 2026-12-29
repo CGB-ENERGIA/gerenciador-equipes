@@ -28,7 +28,7 @@
           <div v-for="(m, i) in mensagens" :key="i" style="margin-bottom: 6px">
             <span v-if="m.erro" class="bad-txt">{{ m.nome }}: {{ m.erro }}</span>
             <template v-else-if="m.tipo === 'batidas'">
-              <b>Batidas</b> · {{ m.nome }} · {{ N(m.linhas) }} registros de {{ N(m.colabs) }} colaboradores · {{ dbr(m.de) }} a {{ dbr(m.ate) }}<template v-if="m.ignoradas"> · <span class="bad-txt">{{ N(m.ignoradas) }} linhas sem data foram ignoradas</span></template>
+              <b>Batidas</b> · {{ m.nome }} · {{ N(m.linhas) }} registros de {{ N(m.colabs) }} colaboradores · {{ dbr(m.de) }} a {{ dbr(m.ate) }}<template v-if="m.ignoradas"> · <span class="bad-txt">{{ N(m.ignoradas) }} linhas sem data foram ignoradas</span></template><div v-if="m.semAbono" class="bad-txt">Esta planilha não tem a coluna HABONO1: os dias abonados vão contar como falta ou atraso.</div>
             </template>
             <template v-else>
               <b>Banco de horas / premissas</b> · {{ m.nome }}
@@ -337,7 +337,7 @@ async function lerArquivos(escolhidos) {
         } else {
           UP.batidas = { arquivo: f.name, linhas: r.linhas }
           const ds = r.linhas.map(x => x.data).filter(Boolean).sort()
-          msgs.push({ nome: f.name, tipo: 'batidas', linhas: r.linhas.length, colabs: new Set(r.linhas.map(x => x.chapa)).size, de: ds[0], ate: ds[ds.length - 1], ignoradas: r.ignoradas })
+          msgs.push({ nome: f.name, tipo: 'batidas', linhas: r.linhas.length, colabs: new Set(r.linhas.map(x => x.chapa)).size, de: ds[0], ate: ds[ds.length - 1], ignoradas: r.ignoradas, semAbono: r.semAbono })
         }
       } catch (e) {
         msgs.push({ nome: f.name, erro: e.message })
@@ -477,7 +477,7 @@ const BASES = [
   { id: 'tratado', titulo: 'Banco tratado', registros: 'dias de ponto', coluna: 'Dias de ponto' }
 ]
 
-const CAMPO_AJ = { batidas: 'p', previsto: 's', HTRAB: 'ht', HBASE: 'hb', 'EXTRA ENTRADA': 'xe', 'EXTRA ALMOÇO': 'xa', 'EXTRA SAIDA': 'xs', 'EXTRA ENTRADA2': 'xe2', 'EXTRA SAIDA2': 'xs2' }
+const CAMPO_AJ = { batidas: 'p', previsto: 's', HTRAB: 'ht', HBASE: 'hb', 'EXTRA ENTRADA': 'xe', 'EXTRA ALMOÇO': 'xa', 'EXTRA SAIDA': 'xs', 'EXTRA ENTRADA2': 'xe2', 'EXTRA SAIDA2': 'xs2', ABONO: 'ab' }
 const vAj = (c, o) => {
   const v = o[CAMPO_AJ[c]]
   return Array.isArray(v) ? v.map(fmt).join(' · ') || '—' : v == null ? '—' : fmt(v)

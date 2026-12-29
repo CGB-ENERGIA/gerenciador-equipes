@@ -27,11 +27,14 @@ export function lerBatidas(X, wb) {
   const C = {
     chapa: ix('CHAPA'), nome: ix('NOME'), funcao: ix('FUNCAO'), data: ix('DATABATIDA'), htrab: ix('HTRAB'), hbase: ix('HBASE'),
     ent1: ix('ENT1'), sai1: ix('SAI1'), ent2: ix('ENT2'), sai2: ix('SAI2'),
-    xent: ix('EXTRA ENTRADA'), xalm: ix('EXTRA ALMOCO'), xsai: ix('EXTRA SAIDA'), xent2: ix('EXTRA ENTRADA2'), xsai2: ix('EXTRA SAIDA2')
+    xent: ix('EXTRA ENTRADA'), xalm: ix('EXTRA ALMOCO'), xsai: ix('EXTRA SAIDA'), xent2: ix('EXTRA ENTRADA2'), xsai2: ix('EXTRA SAIDA2'),
+    abono1: ix('HABONO1'), abono2: ix('HABONO2')
   }
   for (const k of ['chapa', 'nome', 'data', 'htrab', 'hbase', 'xent', 'xalm', 'xsai', 'xent2', 'xsai2']) {
     if (C[k] < 0) throw new Error('coluna não encontrada na aba ' + nome + ': ' + k.toUpperCase())
   }
+  // abono (atestado, gestor, meta cumprida...): vem em até duas colunas e não entra no HTRAB
+  const abono = r => [C.abono1, C.abono2].reduce((t, c) => t + (c >= 0 ? toMin(r[c]) || 0 : 0), 0)
   const out = []
   let ignoradas = 0
   for (let i = h + 1; i < rows.length; i++) {
@@ -48,10 +51,11 @@ export function lerBatidas(X, wb) {
       s: [C.ent1, C.sai1, C.ent2, C.sai2].map(c => (c >= 0 ? toMin(r[c]) || 0 : 0)),
       ht: toMin(r[C.htrab]),
       hb: toMin(r[C.hbase]),
+      ab: abono(r),
       x: { ent: toMin(r[C.xent]) || 0, alm: toMin(r[C.xalm]) || 0, sai: toMin(r[C.xsai]) || 0, ent2: toMin(r[C.xent2]) || 0, sai2: toMin(r[C.xsai2]) || 0 }
     })
   }
-  return { linhas: out, ignoradas }
+  return { linhas: out, ignoradas, semAbono: C.abono1 < 0 }
 }
 
 /* ---------- banco de horas (exportação do RM) ---------- */
@@ -121,7 +125,7 @@ export const ehBanco = wb => wb.SheetNames.some(n => /BANCO|PREMISSAS/.test(norm
 
 /**
  * Lê um arquivo já aberto (workbook) e devolve o que ele traz:
- * { tipo: 'cadastro' } | { tipo: 'banco', abas, premissas } | { tipo: 'batidas', linhas, ignoradas }
+ * { tipo: 'cadastro' } | { tipo: 'banco', abas, premissas } | { tipo: 'batidas', linhas, ignoradas, semAbono }
  */
 export function lerWorkbook(X, wb) {
   if (ehCadastro(wb)) return { tipo: 'cadastro' }
@@ -136,8 +140,7 @@ export function lerWorkbook(X, wb) {
     const pr = lerPremissas(X, wb)
     return { tipo: 'banco', abas, premissas: pr && pr.length ? pr : null }
   }
-  const { linhas, ignoradas } = lerBatidas(X, wb)
-  return { tipo: 'batidas', linhas, ignoradas }
+  return { tipo: 'batidas', ...lerBatidas(X, wb) }
 }
 
 /* ---------- planilhas modelo ---------- */
@@ -148,8 +151,9 @@ const EX_DIN = ['12345', 'FULANO DE TAL', 'ELETRICISTA', '00:00', '00:00', '00:0
 const INS_BAT = [
   ['Para que serve', 'Enviar as batidas de ponto para o banco de Horas Extras. Uma linha por colaborador (CHAPA) e dia (DATABATIDA).'],
   ['Linha de exemplo', 'A linha 2 é só um exemplo do formato: APAGUE antes de enviar, ou o FULANO DE TAL será cadastrado.'],
-  ['Colunas', 'A planilha segue a ordem das colunas do banco (as mesmas da exportação do ponto). Só são lidas: CHAPA, NOME, FUNCAO, DATABATIDA, 1º a 10º_BATIDA, HTRAB, HBASE, ENT1, SAI1, ENT2, SAI2 e as colunas EXTRA. As demais podem ficar em branco.'],
+  ['Colunas', 'A planilha segue a ordem das colunas do banco (as mesmas da exportação do ponto). Só são lidas: CHAPA, NOME, FUNCAO, DATABATIDA, 1º a 10º_BATIDA, HTRAB, HBASE, HABONO1, HABONO2, ENT1, SAI1, ENT2, SAI2 e as colunas EXTRA. As demais podem ficar em branco.'],
   ['Obrigatórias', 'CHAPA, NOME, DATABATIDA, HTRAB, HBASE, EXTRA ENTRADA, EXTRA ALMOÇO, EXTRA SAIDA, EXTRA ENTRADA2 e EXTRA SAIDA2.'],
+  ['Abonos', 'HABONO1 e HABONO2 são as horas abonadas do dia. Elas cobrem a falta ou o atraso e não viram hora extra. Sem essas colunas, o dia abonado aparece como falta.'],
   ['Datas e horários', 'DATABATIDA no formato dia/mês/ano (01/09/2026). Batidas e demais horários em hh:mm (07:55), entre 00:00 e 23:59, até 10 batidas por dia.'],
   ['Dia que já existe', 'Se a chapa e a data já estão no banco, o sistema compara: o que mudou é substituído (o antes e o depois ficam registrados) e o que não mudou fica como está.'],
   ['Linha que não vem', 'O que não vier no arquivo é mantido no banco.'],

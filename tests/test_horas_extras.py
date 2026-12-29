@@ -22,7 +22,17 @@ REFERENCIA = json.loads((Path(__file__).parent / "he_referencia.json").read_text
 @pytest.mark.parametrize("tipo", sorted(REFERENCIA))
 def test_normalizacao_igual_a_original(tipo):
     for caso in REFERENCIA[tipo]:
-        assert regras.NORMALIZAR[tipo](caso["entrada"]) == caso["saida"]
+        # o abono é só daqui: sem ele, o hash continua o de lá
+        esperado = {**caso["saida"], "ab": 0} if tipo == "batidas" and caso["saida"] else caso["saida"]
+        assert regras.NORMALIZAR[tipo](caso["entrada"]) == esperado
+
+
+def test_abono_muda_o_hash_e_aparece_na_previa():
+    linha = {"chapa": "1", "data": "2026-11-16", "p": [], "s": [480, 720, 840, 1080], "ht": 0, "hb": 480}
+    sem, com = regras.normalizar_batida(linha), regras.normalizar_batida({**linha, "ab": 480})
+    assert (sem["ab"], com["ab"]) == (0, 480) and sem["hash"] != com["hash"]
+    assert regras.normalizar_batida({**linha, "ab": 0})["hash"] == sem["hash"]
+    assert regras.mudancas_da_carga("batidas", com, sem) == [{"campo": "ABONO", "de": "00:00", "para": "08:00"}]
 
 
 @pytest.mark.parametrize("linha, motivo", [
@@ -175,6 +185,16 @@ def test_almoco_extra_conta_contra_o_previsto_da_escala():
     for nome in ("SQL_RESUMO", "SQL_DIAS", "SQL_EXPORTAR", "SQL_QUANDO", "SQL_BANCO_DIN"):
         sql = getattr(horas_extras.SQL, nome)
         assert horas_extras.SQL.XALM + " as x_alm" in sql, nome
-        assert not any(x in sql for x in ("{xalm}", "{htrab}", "{sem_registro}", "{pontos}")), nome
+        assert not any(x in sql for x in ("{xalm}", "{htrab}", "{sem_registro}", "{pontos}", "{contas}")), nome
         # o dia da Escala sem registro no ponto entra na conta, lido do mesmo parâmetro da Escala
         assert len(set(re.findall(r"jsonb_to_recordset\(coalesce\((\$\d)::jsonb, '\[\]'::jsonb\)\) as e\(", sql))) == 1 and "union all" in sql, nome
+
+
+def test_a_conta_do_dia_e_uma_so_e_le_o_abono():
+    # o mesmo texto nas quatro consultas: o resumo, o detalhe, o "quando" e o banco não podem divergir
+    for nome in ("SQL_RESUMO", "SQL_DIAS", "SQL_EXPORTAR", "SQL_QUANDO", "SQL_BANCO_DIN"):
+        sql = getattr(horas_extras.SQL, nome)
+        assert sql.count(horas_extras.SQL.CONTAS) == 1, nome
+        assert "x.abono" in sql and "- c5.ab > $3::int" in sql, nome
+    assert "abono = excluded.abono" in horas_extras.SQL.SQL_BATIDAS
+    assert "ab" in horas_extras.COLUNAS_EXPORTAR

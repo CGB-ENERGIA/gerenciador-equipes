@@ -130,6 +130,7 @@ export function situacaoDoDia(r) {
   if (r.fora) return { texto: `${n} batidas: fora do indicador`, ruim: true }
   if (r.ader && r.desc_ > 0) return { texto: `jornada normal: ${fmt(r.desc_)} descartadas` }
   if (r.neg > 0) return { texto: `abaixo da base: ${fmt(r.neg)} a compensar`, ruim: true }
+  if (r.ab > 0 && r.tot === 0) return { texto: `abonado: ${fmt(r.ab)}` }
   if (r.sem_j) return { texto: `sem jornada prevista: HE = HTRAB (${fmt(ht)})` }
   if (r.parc) return { texto: `jornada prevista parcial: saída medida contra ${fmt(r.parc)}` }
   return null

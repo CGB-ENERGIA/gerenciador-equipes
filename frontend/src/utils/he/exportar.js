@@ -52,6 +52,7 @@ export function montarBase(dias, colabs, cad) {
     ...Array.from({ length: maxBatidas }, (_, i) => [`Batida ${i + 1}`, 9, r => relogio(r.p[i])]),
     ['Qtd. de batidas', 13, r => numero(r.p.length)],
     ['Horas trabalhadas', 15, r => duracao(r.ht)],
+    ['Abono', 10, r => (r.ab ? duracao(r.ab) : null)],
     ['HE entrada (h)', 13, r => decimal(r.ent)],
     ['HE almoço (h)', 13, r => decimal(r.alm)],
     ['HE saída (h)', 13, r => decimal(r.sai)],

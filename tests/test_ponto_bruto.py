@@ -271,8 +271,8 @@ def test_batida_solta_some_quando_vira_saida_da_vespera(consultas):  # noqa: F81
 def test_previa_nao_acusa_mudanca_em_dia_que_fica_com_o_relogio(consultas):  # noqa: F811
     _, respostas = consultas
     existente = {"chapa": "10", "data": "2026-12-17", "p": [420, 1020], "s": [0, 0, 0, 0], "ht": 600, "hb": None,
-                 "xe": 0, "xa": 0, "xs": 0, "xe2": 0, "xs2": 0, "origem": "bruto"}
-    respostas["x_sai2 as xs2, origem"] = [existente]
+                 "xe": 0, "xa": 0, "xs": 0, "xe2": 0, "xs2": 0, "ab": 0, "origem": "bruto"}
+    respostas["abono as ab, origem"] = [existente]
 
     def previa(p, ht=0):
         linha = {"chapa": "10", "data": "2026-12-17", "p": p, "s": [0, 0, 0, 0], "ht": ht, "hb": 480}

@@ -1,7 +1,8 @@
 """Regras das cargas e do cadastro das Horas Extras, portadas da Gestão
 (api/he-carga.js, _lib/he-base-lib.js, _lib/bases.js, _lib/datas.js). Só
 funções puras. O hash de cada linha precisa sair IGUAL ao de lá: é ele que diz,
-num reenvio, se a linha mudou (ver tests/test_horas_extras.py)."""
+num reenvio, se a linha mudou (ver tests/test_horas_extras.py). O abono, que lá não
+existe, só entra no hash quando há abono."""
 
 import hashlib
 import json
@@ -103,7 +104,8 @@ def normalizar_batida(r):
         "xe": extra("ent"), "xa": extra("alm"), "xs": extra("sai"),
         "xe2": extra("ent2"), "xs2": extra("sai2"),
     }
-    o["hash"] = _sha1([o[k] for k in ("p", "s", "ht", "hb", "xe", "xa", "xs", "xe2", "xs2")])
+    o["ab"] = inteiro(r.get("ab"), 0, 5999) or 0
+    o["hash"] = _sha1([o[k] for k in ("p", "s", "ht", "hb", "xe", "xa", "xs", "xe2", "xs2")] + ([o["ab"]] if o["ab"] else []))
     return o
 
 
@@ -236,7 +238,7 @@ def _txt(v):
 CAMPOS = {
     "batidas": [("p", "batidas", _lista), ("s", "previsto", _lista), ("ht", "HTRAB", _hm), ("hb", "HBASE", _hm),
                 ("xe", "EXTRA ENTRADA", _hm), ("xa", "EXTRA ALMOÇO", _hm), ("xs", "EXTRA SAIDA", _hm),
-                ("xe2", "EXTRA ENTRADA2", _hm), ("xs2", "EXTRA SAIDA2", _hm)],
+                ("xe2", "EXTRA ENTRADA2", _hm), ("xs2", "EXTRA SAIDA2", _hm), ("ab", "ABONO", _hm)],
     "banco": [("ccusto", "CCUSTO", _txt), ("secao", "SECAO", _txt), ("perc", "PERC_RAT", _txt),
               ("ea", "EXTRA_ANT", _hm), ("fa", "FALTA_ANT", _hm), ("aa", "ATRASO_ANT", _hm), ("sa", "SALDOANT", _hm),
               ("ee", "EXTRA_ATU", _hm), ("fe", "FALTA_ATU", _hm), ("ae", "ATRASO_ATU", _hm), ("s", "SALDO", _hm)],

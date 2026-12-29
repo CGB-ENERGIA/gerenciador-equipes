@@ -300,6 +300,22 @@ test('planilha de batidas: leitura das linhas', () => {
   assert.equal(nova.linhas[0].n, 4) // número da linha na planilha (1-based)
 })
 
+test('planilha de batidas: soma os abonos do dia e avisa quando a coluna não vem', () => {
+  const extras = ['EXTRA ENTRADA', 'EXTRA ALMOÇO', 'EXTRA SAIDA', 'EXTRA ENTRADA2', 'EXTRA SAIDA2']
+  const ler = (cab, linha) => {
+    const wb = XLSX.utils.book_new()
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[...cab, ...extras], linha]), 'Batidas')
+    return P.lerWorkbook(XLSX, wb)
+  }
+  const cab = ['CHAPA', 'NOME', 'DATABATIDA', 'HTRAB', 'HBASE']
+  const com = ler([...cab, 'TIPO ABONO1', 'HABONO1', 'TIPO ABONO2', 'HABONO2'], ['1', 'A', '16/11/2026', '00:00', '08:00', 'ATESTADO MÉDICO', '06:00', 'DECLARAÇÃO', '02:00'])
+  assert.equal(com.linhas[0].ab, 480)
+  assert.equal(com.semAbono, false)
+  const sem = ler(cab, ['1', 'A', '16/11/2026', '00:00', '08:00'])
+  assert.equal(sem.linhas[0].ab, 0)
+  assert.equal(sem.semAbono, true)
+})
+
 test('planilha de batidas: coluna que falta dá erro claro', () => {
   const wb = XLSX.utils.book_new()
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['CHAPA', 'NOME', 'DATABATIDA'], ['1', 'A', '01/09/2026']]), 'Batidas')

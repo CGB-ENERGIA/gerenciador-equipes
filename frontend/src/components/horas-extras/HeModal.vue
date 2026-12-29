@@ -26,7 +26,7 @@
             <thead>
               <tr>
                 <th>Data</th><th>Dia</th><th>Previstas</th><th>Batidas</th>
-                <th class="num">HTRAB</th><th class="num">HBASE</th><th class="num">Entrada</th><th class="num">Almoço</th><th class="num">Saída</th><th class="num">Falta</th>
+                <th class="num">HTRAB</th><th class="num">HBASE</th><th class="num">Abono</th><th class="num">Entrada</th><th class="num">Almoço</th><th class="num">Saída</th><th class="num">Falta</th>
                 <th class="num">HE considerada</th><th>Situação</th>
               </tr>
             </thead>
@@ -38,6 +38,7 @@
                 <td>{{ realizadas(r.p) }}</td>
                 <td class="num">{{ r.ht == null ? '—' : fmt(r.ht) }}</td>
                 <td class="num">{{ r.hb == null ? '—' : fmt(r.hb) }}</td>
+                <td class="num" :class="{ zero: !r.ab }">{{ r.ab ? fmt(r.ab) : '—' }}</td>
                 <td class="num" :class="{ zero: !r.s_ent }"><HeHora :m="r.s_ent || 0" /></td>
                 <td class="num" :class="{ zero: !r.s_alm }"><HeHora :m="r.s_alm || 0" /></td>
                 <td class="num" :class="{ zero: !r.s_sai }"><HeHora :m="r.s_sai || 0" /></td>
@@ -50,7 +51,7 @@
             </tbody>
             <tfoot v-if="modal.dias.length">
               <tr class="total">
-                <td colspan="10" class="num"><b>Total de HE considerada</b></td>
+                <td colspan="11" class="num"><b>Total de HE considerada</b></td>
                 <td class="num"><b><HeHora :m="totalConsiderada" /></b></td>
                 <td></td>
               </tr>

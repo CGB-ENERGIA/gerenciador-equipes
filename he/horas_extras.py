@@ -35,7 +35,7 @@ responder = nucleo.responder
 MAX_LOTE_CARGA = 1500
 PAGINA = 6000
 LIMITE_CHAPAS = 5000
-COLUNAS_EXPORTAR = ("chapa", "data", "p", "s", "ht", "hb", "ader", "fora", "sem_j", "parc", "ent", "alm", "sai", "fal", "tot", "desc_", "neg", "origem")
+COLUNAS_EXPORTAR = ("chapa", "data", "p", "s", "ht", "hb", "ab", "ader", "fora", "sem_j", "parc", "ent", "alm", "sai", "fal", "tot", "desc_", "neg", "origem")
 
 
 def consulta(session, sql, parametros=()):
@@ -392,7 +392,7 @@ COM_PERIODO = ("banco", "bancodin")
 def _existentes(session, tipo, linhas, periodo):
     chapas = [o.get("chapa") for o in linhas]
     if tipo == "batidas":
-        return consulta(session, """select chapa, data::text as data, batidas as p, previsto as s, htrab as ht, hbase as hb, x_ent as xe, x_alm as xa, x_sai as xs, x_ent2 as xe2, x_sai2 as xs2, origem
+        return consulta(session, """select chapa, data::text as data, batidas as p, previsto as s, htrab as ht, hbase as hb, x_ent as xe, x_alm as xa, x_sai as xs, x_ent2 as xe2, x_sai2 as xs2, abono as ab, origem
             from he_batidas where (chapa, data) in (select * from unnest($1::text[], $2::date[]))""", [chapas, [o["data"] for o in linhas]])
     if tipo == "banco":
         return consulta(session, """select chapa, codccusto, ccusto, secao, perc_rat as perc, extra_ant as ea, falta_ant as fa, atraso_ant as aa, saldo_ant as sa, extra_atu as ee, falta_atu as fe, atraso_atu as ae, saldo as s
