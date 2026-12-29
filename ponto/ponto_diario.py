@@ -102,6 +102,7 @@ def _dia_do_ponto(r, da_escala):
         "ht": regras.horas_do_ponto(r, previsto), "bruto": r.get("origem") == "bruto",
         "folga": regras.folga_prevista(da_escala, previsto, base),
         "reg12": bool(da_escala and da_escala.get("reg12")),
+        "da_escala": bool(da_escala), "resto": regras.resto_da_noite(r),
         # sem registro e sem jornada (folga, férias): só aparece no histórico da pessoa
         "so_historico": r.get("origem") == "sem registro" and not base,
     }

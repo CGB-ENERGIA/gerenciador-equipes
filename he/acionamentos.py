@@ -41,9 +41,9 @@ def repartir(batidas, previsto, saldo):
 
 
 def _precisa(antes, depois, desconto):
-    """O dia mudou de batidas, ou tem acionamento, ou o relógio não descontou o almoço dele."""
+    """O dia mudou de batidas ou de jornada, ou tem acionamento, ou o relógio não descontou o almoço dele."""
     n = len(depois["p"])
-    if antes["p"] != depois["p"]:
+    if antes["p"] != depois["p"] or antes["hb"] != depois["hb"]:
         return True
     if n < 4 or n % 2:
         return False
@@ -55,10 +55,10 @@ def _precisa(antes, depois, desconto):
 
 
 def refazer(linhas, previstos):
-    """Os dias refeitos: [{c: chapa, d: dia, p: batidas, ht, e, a, z, l}], na forma que o SQL recebe.
+    """Os dias refeitos: [{c: chapa, d: dia, p: batidas, ht, e, a, z, l, hb}], na forma que o SQL recebe.
     'linhas' são as de he_batidas (chapa, data, batidas, previsto, htrab, hbase, origem) e 'previstos'
     é {(chapa sem zeros, 'AAAA-MM-DD'): dia da Escala}, que vale mais que o previsto da planilha.
-    Sem e/a/z, o dia ficou sem batidas ou com número ímpar delas."""
+    Sem e/a/z, o dia ficou sem batidas ou com número ímpar delas. 'hb' só vem quando a jornada mudou."""
     por_chapa = {}
     for r in linhas:
         data = r["data"] if isinstance(r["data"], date) else date.fromisoformat(str(r["data"])[:10])
@@ -67,6 +67,7 @@ def refazer(linhas, previstos):
         por_chapa.setdefault(r["chapa"], []).append({
             "data": data, "p": regras.batidas_do_ponto(r), "s": s, "hb": e["hb"] if e else r["hbase"],
             "ht": regras.horas_do_ponto(r, s), "bruto": r.get("origem") == "bruto",
+            "da_escala": bool(e), "resto": regras.resto_da_noite(r),
         })
     saida = []
     for chapa, dias in por_chapa.items():
@@ -77,6 +78,8 @@ def refazer(linhas, previstos):
                 continue
             n = len(depois["p"])
             dia = {"c": chapa, "d": depois["data"].isoformat(), "p": [x % 1440 for x in depois["p"]], "ht": depois["ht"]}
+            if antes["hb"] != depois["hb"]:
+                dia["hb"] = depois["hb"]
             if n and n % 2 == 0:
                 dia["ht"] = regras.horas(depois)
                 dia.update(repartir(depois["p"], depois["s"], None if depois["hb"] is None else dia["ht"] - depois["hb"]))

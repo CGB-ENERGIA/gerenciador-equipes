@@ -137,3 +137,52 @@ def test_batida_esquecida_nao_vira_noite_emendada():
     assert refeitos(*dias) == {}
     # dias normais, com a saída esquecida em um deles
     assert refeitos(linha(1, [H(8)], 0), linha(2, [H(8), H(18)], 480), linha(3, [H(8), H(18)], 480)) == {}
+
+
+VIGIA = [H(19), H(22), H(23), 0]  # a planilha reparte 19h às 7h: 4h até a meia-noite e 7h no dia seguinte
+RESTO = [0, H(7), 0, 0]
+
+
+@pytest.mark.parametrize("s1, s2", [(VIGIA, RESTO), ([0, 0, 0, 0], [0, 0, 0, 0])])
+def test_noite_do_vigia_e_comparada_com_a_jornada_dos_dois_dias(s1, s2):
+    r = refeitos(linha(1, [H(18, 49)], 251, hb=240, s=s1), linha(2, [H(7, 10)], 430, hb=420, s=s2))
+    assert (r["01"]["ht"], r["01"]["hb"]) == (681, 660)
+    assert r["01"]["e"] + r["01"]["a"] + r["01"]["z"] == 21
+    assert (r["02"]["p"], r["02"]["hb"]) == ([], 0)  # a jornada saiu daqui: não é falta
+
+
+def test_noite_do_vigia_lida_do_relogio_tambem_junta_a_jornada():
+    r = refeitos(linha(1, [H(19), H(7)], 720, "bruto", hb=240, s=VIGIA), linha(2, [], 0, hb=420, s=RESTO))
+    assert (r["01"]["hb"], r["02"]["hb"]) == (660, 0)
+
+
+def test_noite_de_domingo_junta_a_jornada_da_segunda():
+    # a segunda traz o horário da semana (19h), mas as 7h dela são as da madrugada
+    r = refeitos(linha(6, [H(18, 55)], 245, hb=240, s=[0, 0, 0, 0]), linha(7, [H(7, 5)], 425, hb=420, s=VIGIA))
+    assert (r["06"]["ht"], r["06"]["hb"], r["07"]["hb"]) == (670, 660, 0)
+
+
+def test_jornada_de_outro_dia_nao_e_somada():
+    vazio = [0, 0, 0, 0]
+    # dois dias de trabalho sem horário preenchido (7h45 cada): faltou no segundo
+    r = refeitos(linha(1, [H(15)], 540, hb=465, s=vazio), linha(2, [H(1)], 60, hb=465, s=vazio))
+    assert "hb" not in r["01"] and "hb" not in r["02"]
+    # o dia seguinte tem horário próprio
+    r = refeitos(linha(1, [H(19)], 300, hb=240, s=VIGIA), linha(2, [H(7)], 420, hb=420, s=[H(8), H(12), H(13), H(16)]))
+    assert "hb" not in r["01"] and "hb" not in r["02"]
+    # com a Escala, a noite inteira já está no primeiro dia
+    noite = {"s0": H(19), "s1": 0, "s2": 0, "s3": H(31), "hb": 720}
+    linhas = [linha(17, [H(19)], 300, hb=240, s=VIGIA), linha(18, [H(7)], 420, hb=420, s=RESTO)]
+    folga = {"s0": 0, "s1": 0, "s2": 0, "s3": 0, "hb": 0}
+    r = acionamentos.refazer(linhas, {("10", "2026-12-17"): noite, ("10", "2026-12-18"): folga})
+    assert all("hb" not in x for x in r)
+
+
+def test_ponto_diario_nao_acusa_a_noite_do_vigia():
+    from ponto import ponto_diario
+    dias = [ponto_diario._dia_do_ponto(x, None) for x in (
+        linha(1, [H(19)], 300, hb=240, s=VIGIA), linha(2, [H(7)], 420, hb=420, s=RESTO))]
+    achados = regras.analisar(dias)
+    assert "sem_batida" not in {a["codigo"] for a in achados[date(2026, 12, 2)]}
+    assert [d["hb"] for d in regras.ajustar_viradas(dias)] == [660, 0]
+    assert [d["hb"] for d in dias] == [240, 420]  # os dias recebidos não mudam

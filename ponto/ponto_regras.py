@@ -41,6 +41,7 @@ ENTRADA_DA_NOITE = 1020
 TURNO_DA_NOITE = 960
 NOITES_EMENDADAS = 4  # dias seguidos de _noites_emendadas; o SQL de he/horas_extras.py busca os mesmos
 ALMOCO_MAXIMO = 120
+NOITE_MAXIMA = 720  # a jornada de uma noite só, somando os dois dias em que a planilha a reparte
 
 ARTIGOS = {
     "batida_impar": "Batida sem par",
@@ -236,6 +237,28 @@ def _passar_para_a_vespera(anterior, atual):
         atual["ht"] = max(atual["ht"] - (saida - entrada), 0)
 
 
+def resto_da_noite(r):
+    """A jornada do dia que pode ser o pedaço, depois da meia-noite, da noite que começou na véspera
+    (juntar_jornada_da_noite): o dia não tem horário de entrada, ou a jornada não cabe entre a entrada e
+    a meia-noite (na segunda-feira a planilha traz o horário da semana, 19h, com as 7h da madrugada)."""
+    entrada, base = (r["previsto"] or [0])[0] or 0, r["hbase"] or 0
+    return base if not entrada or base > 1440 - entrada else 0
+
+
+def juntar_jornada_da_noite(dias):
+    """A planilha reparte a noite do vigia em dois dias, nas horas e na jornada prevista (19h às 7h:
+    4h até a meia-noite e 7h depois). Se a saída passou para a véspera, a jornada vai junto; senão a
+    noite inteira seria comparada só com o primeiro pedaço. Com mais de 12h somadas são duas jornadas,
+    e a Escala ('da_escala') já traz a noite inteira num dia só. Muda os dias recebidos."""
+    for anterior, atual in zip(dias, dias[1:]):
+        base, resto = anterior.get("hb") or 0, atual.get("resto") or 0
+        if (anterior["p"] and anterior["p"][-1] >= 1440 and not atual["p"] and not anterior.get("da_escala")
+                and base and resto and base + resto <= NOITE_MAXIMA and atual["data"] - anterior["data"] == timedelta(days=1)):
+            anterior["hb"] = base + resto
+            if not atual.get("da_escala"):
+                atual["hb"] = 0
+
+
 def ajustar_viradas(dias, limites=LIMITES):
     """Jornada que vira a noite: a batida que fecha a véspera (_saida_da_vespera) passa para ela
     (soma 1440) e sai do dia seguinte. Vale também para o acionamento depois da jornada; o de antes
@@ -280,6 +303,7 @@ def ajustar_viradas(dias, limites=LIMITES):
         periodos = trabalhado(d["p"])
         if d.get("ht") and not periodos - ALMOCO_MAXIMO <= d["ht"] <= periodos:
             d["ht"] = periodos - almoco_nao_batido(d["p"], d.get("s"))
+    juntar_jornada_da_noite(ajustados)
     return ajustados
 
 

@@ -109,6 +109,9 @@ def _dias_refeitos(session, de, ate, chapas, previsto):
            and ($3::text[] is null or chapa = any($3::text[]))
            and (jsonb_array_length(batidas) % 2 = 1 or jsonb_array_length(batidas) >= 4 or (batidas->>0)::int < 360
              or (origem = 'bruto' and (batidas->>-1)::int < (batidas->>0)::int)
+             or (jsonb_array_length(batidas) = 0 and hbase > 0
+                 and (coalesce((previsto->>0)::int, 0) = 0 or hbase > 1440 - (previsto->>0)::int) and exists (select 1 from he_batidas v
+                   where v.chapa = h.chapa and v.data = h.data - 1 and (v.batidas->>-1)::int < (v.batidas->>0)::int))
              or (origem = 'tratado' and (batidas->>0)::int < 720 and (batidas->>-1)::int >= 1020 and exists (select 1 from he_batidas v
                    where v.chapa = h.chapa and v.data between h.data - 4 and h.data - 1
                    and (jsonb_array_length(v.batidas) % 2 = 1 or (v.batidas->>0)::int < 360)))

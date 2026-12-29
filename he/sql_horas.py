@@ -28,14 +28,14 @@ XALM = """case when e.c is null then h.x_alm
 
 def _pontos(refeitos):
     """he_batidas com os dias refeitos (he/acionamentos.py) no lugar dos gravados: a saída depois da
-    meia-noite na véspera e os acionamentos. rse, rsa e rsz são a extra da entrada, do almoço e da
+    meia-noite na véspera, com a jornada da noite inteira, e os acionamentos. rse, rsa e rsz são a extra da entrada, do almoço e da
     saída já repartidas; rsl, a duração do almoço."""
     return f"""(
     select x.chapa, x.data, coalesce(r.p, x.batidas) as batidas, x.previsto, case when r.c is null then x.htrab else r.ht end as htrab,
-      x.hbase, x.x_ent, x.x_alm, x.x_sai, x.x_ent2, x.x_sai2, case when r.c is null then x.origem else 'refeito' end as origem,
+      coalesce(r.hb, x.hbase) as hbase, x.x_ent, x.x_alm, x.x_sai, x.x_ent2, x.x_sai2, case when r.c is null then x.origem else 'refeito' end as origem,
       r.e as rse, r.a as rsa, r.z as rsz, r.l as rsl
     from he_batidas x
-    left join jsonb_to_recordset(coalesce({refeitos}::jsonb, '[]'::jsonb)) as r(c text, d date, p jsonb, ht int, e int, a int, z int, l int)
+    left join jsonb_to_recordset(coalesce({refeitos}::jsonb, '[]'::jsonb)) as r(c text, d date, p jsonb, ht int, e int, a int, z int, l int, hb int)
       on r.c = x.chapa and r.d = x.data
   )"""
 
