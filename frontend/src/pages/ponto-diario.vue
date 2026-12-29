@@ -23,7 +23,7 @@
             <q-space />
             <template v-if="painel === 'calendario'">
               <q-input
-                :model-value="dados.inicio"
+                :model-value="inicioDoPeriodo"
                 dense
                 outlined
                 type="date"
@@ -33,17 +33,17 @@
                 @update:model-value="v => v && mudarInicio(v)"
               />
               <q-input
-                :model-value="contarAte || ultimoPonto"
+                :model-value="fimDoPeriodo"
                 dense
                 outlined
                 type="date"
                 stack-label
-                label="Contar até"
-                title="Até que dia contar os dias trabalhados e as folgas"
+                label="Até"
+                title="Último dia do calendário. Pode ser um dia sem batidas"
                 style="width: 160px"
-                :min="dados.inicio || undefined"
-                :max="ultimoPonto || undefined"
-                @update:model-value="v => (contarAte = v && v < ultimoPonto ? v : '')"
+                :min="inicioDoPeriodo || undefined"
+                :disable="!inicioDoPeriodo"
+                @update:model-value="v => v && mudarFim(v)"
               />
               <q-btn-toggle
                 v-model="qtdDias"
@@ -134,20 +134,7 @@
           <q-card class="cartao-painel q-pa-md q-mb-md">
             <div class="cartao-painel__titulo">Alertas do dia</div>
             <div class="text-caption q-mb-sm">Clique para filtrar a lista.</div>
-            <div class="row q-gutter-xs">
-              <q-chip
-                v-for="c in codigosDoDia"
-                :key="c.codigo"
-                clickable
-                :class="{ apagado: codigo && !doFiltro(c.codigo) }"
-                :color="codigo === c.codigo ? 'primary' : GRAVES.has(c.codigo) ? 'red-2' : 'orange-2'"
-                :text-color="codigo === c.codigo ? 'white' : GRAVES.has(c.codigo) ? 'red-10' : 'orange-10'"
-                @click="codigo = codigo === c.codigo ? '' : c.codigo"
-              >
-                {{ dados.artigos?.[c.codigo] || c.codigo }}: <b class="q-ml-xs">{{ c.n }}</b>
-              </q-chip>
-              <span v-if="!codigosDoDia.length" class="text-caption">Nenhum alerta neste dia.</span>
-            </div>
+            <ChipsDeAlerta :codigos="codigosDoDia" :escolhido="codigo" :artigos="dados.artigos" :graves="GRAVES" vazio="Nenhum alerta neste dia." @escolher="c => (codigo = c)" />
           </q-card>
 
           <section class="secao q-mb-lg">
@@ -209,7 +196,7 @@
                         v-for="(g, i) in segmentos(row.batidas)"
                         :key="i"
                         class="linha-tempo__trabalho"
-                        :class="{ 'com-alerta': row.alertas.length, 'continua': g.continua }"
+                        :class="{ 'com-alerta': row.alertas.some(ehProblema), 'continua': g.continua }"
                         :style="{ left: g.de + '%', width: g.largura + '%' }"
                       />
                     </div>
@@ -299,7 +286,7 @@
                 <div class="cartao-painel__titulo">Calendário de {{ dataBR(diasCal[0]) }} a {{ dataBR(diasCal[diasCal.length - 1]) }}</div>
                 <div class="text-caption">
                   Dia com ponto carregado mostra a primeira e a última batida; sem ponto, o código da Escala. Clique numa célula
-                  para abrir a pessoa.
+                  para ver as batidas da pessoa em todo o período.
                 </div>
               </div>
               <q-space />
@@ -307,20 +294,7 @@
               <q-btn flat dense no-caps label="Abrir todas" @click="abrirTodas" />
               <q-btn flat dense no-caps label="Recolher" @click="recolherTodas" />
             </div>
-            <div class="row q-gutter-xs q-mt-sm">
-              <q-chip
-                v-for="c in codigosCal"
-                :key="c.codigo"
-                clickable
-                :class="{ apagado: codigoCal && codigoCal !== c.codigo }"
-                :color="codigoCal === c.codigo ? 'primary' : GRAVES.has(c.codigo) ? 'red-2' : 'orange-2'"
-                :text-color="codigoCal === c.codigo ? 'white' : GRAVES.has(c.codigo) ? 'red-10' : 'orange-10'"
-                @click="codigoCal = codigoCal === c.codigo ? '' : c.codigo"
-              >
-                {{ dados.artigos?.[c.codigo] || c.codigo }}: <b class="q-ml-xs">{{ c.n }}</b>
-              </q-chip>
-              <span v-if="!codigosCal.length" class="text-caption">Nenhum alerta neste período.</span>
-            </div>
+            <ChipsDeAlerta class="q-mt-sm" :codigos="codigosCal" :escolhido="codigoCal" :artigos="dados.artigos" :graves="GRAVES" vazio="Nenhum alerta neste período." @escolher="c => (codigoCal = c)" />
           </q-card>
 
           <div v-if="!calFiltrado.length && !carregando" class="text-caption q-pa-md">
@@ -337,8 +311,8 @@
                       <span class="grade__sem">{{ semana(d) }}</span>
                       <span class="grade__dia">{{ d.slice(8) }}/{{ d.slice(5, 7) }}</span>
                     </th>
-                    <th title="Dias com batida, até a data em Contar até">Dias trab.</th>
-                    <th title="Folgas que teve / folgas previstas, até a data em Contar até">Folga</th>
+                    <th title="Dias com batida no período">Dias trab.</th>
+                    <th title="De cada mês: folgas programadas na Escala / mínimo do mês, e quantas já tirou das que passaram">Folgas do mês</th>
                     <th>Situação</th>
                   </tr>
                 </thead>
@@ -376,10 +350,16 @@
                           <template v-else>{{ d.sobreaviso ? 'ST' : d.cod }}</template>
                         </button>
                       </td>
-                      <td class="grade__num">{{ l.periodo.trabalhados }}</td>
-                      <td class="grade__num" :class="{ 'saldo--menos': l.periodo.alertas.length, 'apagado': codigoCal && codigoCal !== 'menos_folga' }" :title="l.periodo.alertas[0]?.detalhe">{{ l.periodo.previstas ? `${l.periodo.teve}/${l.periodo.previstas}` : '—' }}</td>
+                      <td class="grade__num">{{ l.trabalhados }}</td>
+                      <td class="grade__folgas">
+                        <div v-for="m in l.meses" :key="m.mes" :title="m.titulo">
+                          {{ m.mes }} <b :class="`folgas--${m.situacao}`">{{ m.programadas }}/{{ m.minimo }}</b>
+                          <small v-if="m.ateAData" :class="{ 'saldo--menos': m.semReposicao }">tirou {{ m.tiradas }} de {{ m.ateAData }}</small>
+                        </div>
+                        <template v-if="!l.meses.length">—</template>
+                      </td>
                       <td class="grade__situacao">
-                        <span v-if="l.nAlertas" class="selo" :class="l.grave ? 'grave' : 'atencao'" :title="l.motivos">{{ codigoCal ? `${l.nFiltrados} de ${l.nAlertas}` : l.nAlertas }} alerta(s)</span>
+                        <span v-if="l.nAlertas" class="selo" :class="l.grave ? 'grave' : 'atencao'" :title="l.motivos">{{ l.nFiltrados ? `${l.nFiltrados} de ${l.nAlertas}` : l.nAlertas }} alerta(s)</span>
                         <span v-else class="grade__ok">Conforme</span>
                       </td>
                     </tr>
@@ -388,7 +368,7 @@
               </table>
             </div>
             <div v-if="ocultas" class="text-center q-mt-sm">
-              <q-btn flat no-caps :label="`Mostrar mais (${ocultas} pessoa(s))`" @click="limite += PASSO" />
+              <q-btn flat no-caps :label="`Mostrar mais (${ocultas} pessoa(s))`" @click="vezesMais++" />
             </div>
             <div class="legenda text-caption q-mt-sm">
               <span v-for="(nome, cod) in LEGENDA" :key="cod" class="legenda__item"><i class="cel" :class="`c-${cod}`">{{ cod }}</i>{{ nome }}</span>
@@ -431,7 +411,7 @@
       </q-page>
     </q-page-container>
 
-    <q-dialog :model-value="aberta !== null" @update:model-value="aberta = null">
+    <q-dialog :model-value="aberta !== null" @update:model-value="aberta = null" @show="mostrarDiaAberto">
       <!-- a caixa cresce até caber o texto dos alertas; passando de 1500px (ou da tela) a tabela ganha barra de rolagem -->
       <q-card v-if="aberta" style="width: max-content; min-width: min(1080px, 96vw); max-width: min(1500px, 96vw)">
         <q-card-section class="row items-center q-pb-sm">
@@ -492,26 +472,27 @@
           </div>
         </q-card-section>
         <q-card-section class="q-pt-none">
-          <div class="text-subtitle2">Últimos dias</div>
+          <div class="text-subtitle2">{{ aberta.periodo ? `Batidas de ${dataBR(aberta.periodo[0])} a ${dataBR(aberta.periodo[1])}` : 'Últimos dias' }}</div>
           <div class="historico-rolavel">
           <q-markup-table flat dense>
             <thead>
               <tr><th class="text-left">Dia</th><th class="text-left">Turno previsto</th><th class="text-left">Batidas</th><th class="text-right">Previsto</th><th class="text-right">Trabalhado</th><th class="text-left">Alertas</th></tr>
             </thead>
             <tbody>
-              <tr v-for="h in aberta.historico" :key="h.data" :class="{ destaque: h.data === dados.dia }">
+              <tr v-for="h in aberta.historico" :key="h.data" :class="{ destaque: h.data === (aberta.diaAberto || dados.dia) }">
                 <td>{{ dataBR(h.data) }}</td>
                 <td>
                   <span v-if="turno(h.previsto)" class="turno turno--mini" :class="turno(h.previsto).classe">{{ turno(h.previsto).faixa }} {{ turno(h.previsto).nome }}</span>
-                  <span v-else class="text-caption">{{ semTurno(h.hb) }}</span>
+                  <span v-else class="text-caption">{{ semTurno(h.hb, h.cod) }}</span>
                 </td>
                 <td>{{ batidas(h.batidas) }}</td>
                 <td class="text-right">{{ h.hb ? duracao(h.hb) : '—' }}</td>
                 <td class="text-right">{{ h.batidas?.length ? duracao(h.ht) : '—' }}</td>
                 <td class="alertas-completos">{{ h.alertas.map(c => dados.artigos?.[c] || c).join('; ') || '—' }}</td>
               </tr>
+              <tr v-if="!aberta.historico.length"><td colspan="6" class="text-caption">Ainda não há batidas carregadas neste período.</td></tr>
             </tbody>
-            <tfoot>
+            <tfoot v-if="aberta.historico.length">
               <tr class="totais">
                 <td colspan="3">Total no período</td>
                 <td class="text-right">{{ duracao(totaisHistorico.previsto) }}</td>
@@ -533,11 +514,12 @@
 
 <script setup>
 import { semAcento } from '../utils/texto'
-import { abrirCalendario } from '../utils/ponto/calendario'
-import { contarPeriodo } from '../utils/ponto/folga'
+import { abrirCalendario, emPartes, juntarPartes, quantosDias, somarDias } from '../utils/ponto/calendario'
+import { DIAS_DE_FOLGA, CODIGOS_DE_FOLGA, ehProblema, resumoDoMes } from '../utils/ponto/folga'
 import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CabecalhoApp from '../components/CabecalhoApp.vue'
+import ChipsDeAlerta from '../components/ponto/ChipsDeAlerta.vue'
 import FolgasMarcadas from '../components/ponto/FolgasMarcadas.vue'
 import MarcarFolga from '../components/ponto/MarcarFolga.vue'
 import PainelRanking from '../components/ponto/PainelRanking.vue'
@@ -637,7 +619,7 @@ const COLUNAS = [
   coluna('batidas', 'Batidas', r => batidas(r.batidas), { sortable: false }),
   coluna('trabalhado', 'Trabalhado', r => duracao(r.trabalhado), { sort: (_a, _b, x, y) => (x.trabalhado ?? -1) - (y.trabalhado ?? -1) }),
   coluna('saldo', 'Saldo', r => duracao(r.saldo), { sort: (_a, _b, x, y) => (x.saldo ?? -9999) - (y.saldo ?? -9999) }),
-  coluna('alertas', 'Alertas', r => r.alertas.length, { sortable: true })
+  coluna('alertas', 'Alertas', r => r.alertas.filter(ehProblema).length, { sortable: true })
 ]
 const colunas = computed(() => (dados.value.simulado ? [...COLUNAS, coluna('cenario', 'Cenário (teste)', r => r.cenario?.descricao || '')] : COLUNAS))
 const COLUNAS_SUGESTAO = [
@@ -663,8 +645,8 @@ const dados = shallowRef({ dia: null, de: null, ate: null, inicio: null, pessoas
 const soAlertaCal = ref(false)
 const codigoCal = ref('')
 
-const qtdDias = ref(31)
-const contarAte = ref('') // dias trabalhados e folgas do calendário; vazio: até o último ponto carregado
+const qtdDias = ref(31) // o período do calendário: os botões dão 15, 31 e 45, e a data "Até" dá qualquer outro
+const MAIOR_PERIODO = 366
 const inicio = ref('') // vazio: o servidor escolhe o dia 16 do período atual
 // o que já foi carregado fica na memória da tela: voltar a um dia ou a um período é na hora.
 // O botão de atualizar esvazia os dois.
@@ -708,8 +690,7 @@ function carregarDia(dia) {
 async function buscarDia(dia) {
   const vez = ++vezDia
   erro.value = ''
-  const desde = inicio.value // as folgas do dia são contadas a partir da mesma data do calendário e do ranking
-  const guardado = dia && diasGuardados.get(`${dia}|${desde}`)
+  const guardado = dia && diasGuardados.get(dia)
   if (guardado) {
     dados.value = { ...dados.value, ...guardado }
     carregandoDia.value = false
@@ -717,15 +698,29 @@ async function buscarDia(dia) {
   }
   carregandoDia.value = true
   try {
-    const { inicio: _inicio, horizonte: _horizonte, ...doDia } = await pedir('dia', { ...(dia ? { dia } : {}), ...(desde ? { inicio: desde } : {}) })
+    const { inicio: _inicio, horizonte: _horizonte, ...doDia } = await pedir('dia', dia ? { dia } : {})
     if (vez !== vezDia) return // chegou um pedido mais novo
     const partes = { ...doDia, diaPronto: true }
-    if (partes.dia) diasGuardados.set(`${partes.dia}|${desde}`, partes)
+    if (partes.dia) diasGuardados.set(partes.dia, partes)
     dados.value = { ...dados.value, ...partes }
   } catch (e) {
     if (vez === vezDia) erro.value = e.message
   } finally {
     if (vez === vezDia) carregandoDia.value = false
+  }
+}
+
+async function buscarCalendario(de, quantos) {
+  // sem data escolhida, quem diz de onde o período começa é o servidor
+  const pedidos = de ? emPartes(de, quantos) : [{ horizonte: quantos }]
+  const partes = []
+  for (let i = 0; i < pedidos.length; i += 3) { // três de cada vez, para não sobrecarregar o banco
+    partes.push(...await Promise.all(pedidos.slice(i, i + 3).map(p => pedir('calendario', p))))
+  }
+  if (!partes[0].dia) return { calendario: [] } // a base está sem batidas
+  return {
+    calendario: juntarPartes(partes.map(c => ({ calendario: abrirCalendario(c.calendario, c.inicio, c.horizonte), inicio: c.inicio, horizonte: c.horizonte }))),
+    inicio: partes[0].inicio
   }
 }
 
@@ -745,11 +740,8 @@ async function carregarCalendario() {
   calendarioEmCurso = periodo
   carregandoCal.value = true
   try {
-    const corpo = await pedir('calendario', { horizonte: String(qtdDias.value), ...(inicio.value ? { inicio: inicio.value } : {}) })
+    const partes = await buscarCalendario(inicio.value, qtdDias.value)
     if (vez !== vezCal) return
-    const partes = corpo.dia // sem dia, a base está sem batidas
-      ? { calendario: abrirCalendario(corpo.calendario, corpo.inicio, corpo.horizonte), inicio: corpo.inicio, horizonte: corpo.horizonte }
-      : { calendario: [] }
     calendariosGuardados.set(periodo, partes)
     dados.value = { ...dados.value, ...partes }
   } catch (e) {
@@ -763,13 +755,24 @@ watch(qtdDias, carregarCalendario)
 watch([painel, aberta], () => {
   if (!dados.value.calendario && (painel.value === 'calendario' || aberta.value)) carregarCalendario()
 })
-// a data "A partir de" é uma só: vale para o calendário, o ranking e as folgas do dia
+// digitando a data, o campo passa por anos como 0002: só vale ano de verdade
+const dataValida = v => /^20[2-9]\d-/.test(v)
+const inicioDoPeriodo = computed(() => inicio.value || dados.value.inicio || '')
+const fimDoPeriodo = computed(() => (inicioDoPeriodo.value ? somarDias(inicioDoPeriodo.value, qtdDias.value - 1) : ''))
+// a data "A partir de" é uma só: vale para o calendário e o ranking. No calendário, o "Até" fica onde
+// está; começando depois dele, ou mudando pelo ranking, o período anda inteiro
 function mudarInicio(v) {
+  if (!dataValida(v)) return
+  if (painel.value === 'calendario' && fimDoPeriodo.value && v <= fimDoPeriodo.value) qtdDias.value = Math.min(MAIOR_PERIODO, quantosDias(v, fimDoPeriodo.value))
   inicio.value = v
-  contarAte.value = ''
-  carregarDia(dados.value.dia)
   if (painel.value === 'calendario') carregarCalendario()
   else dados.value = { ...dados.value, calendario: null } // o do período antigo; o novo é pedido quando a aba abrir
+}
+function mudarFim(v) {
+  if (!inicioDoPeriodo.value || !dataValida(v) || v < inicioDoPeriodo.value) return
+  inicio.value = inicioDoPeriodo.value
+  qtdDias.value = Math.min(MAIOR_PERIODO, quantosDias(inicio.value, v))
+  carregarCalendario()
 }
 
 function mover(passo) {
@@ -797,12 +800,12 @@ function comFiltros(pessoas) {
       (!termo || semAcento(`${p.chapa} ${p.nome}`).includes(termo))
   )
 }
-// "Menos folga que o previsto" é do período: quem está de folga no dia escolhido também entra na lista desse alerta
-const foraDoDia = computed(() => comFiltros(dados.value.pessoas_sem_dia || []).filter(p => p.alertas.some(a => a.codigo === 'menos_folga')))
+// os alertas de folga são do mês: quem está de folga no dia escolhido também entra na lista deles
+const foraDoDia = computed(() => comFiltros(dados.value.pessoas_sem_dia || []).filter(p => p.alertas.some(a => CODIGOS_DE_FOLGA.includes(a.codigo))))
 const linhas = computed(() =>
-  (codigo.value === 'menos_folga' ? [...filtradas.value, ...foraDoDia.value] : filtradas.value)
+  (CODIGOS_DE_FOLGA.includes(codigo.value) ? [...filtradas.value, ...foraDoDia.value] : filtradas.value)
     .filter(p => !codigo.value || p.alertas.some(a => (codigo.value === 'graves' ? a.nivel === 'grave' : a.codigo === codigo.value)))
-    .filter(p => !soAlerta.value || p.alertas.length)
+    .filter(p => !soAlerta.value || p.alertas.some(ehProblema))
 )
 // quem foi marcado no Espelho para a marcação de folga; quem sai da lista pelo filtro não vai junto
 const podeMarcar = computed(() => temPermissao(PODE_EDITAR_ESCALA) && !dados.value.simulado)
@@ -838,12 +841,12 @@ const comSugestao = computed(() => filtradas.value.filter(p => p.sugestoes.lengt
 // o alerta é o que está filtrado na aba Dia? "graves" são todos os da CLT
 const doFiltro = c => (codigo.value === 'graves' ? GRAVES.has(c) : c === codigo.value)
 const alertasEmOrdem = lista => (codigo.value ? [...lista].sort((a, b) => Number(doFiltro(b.codigo)) - Number(doFiltro(a.codigo))) : lista)
-const totalComAlerta = computed(() => filtradas.value.filter(p => p.alertas.length).length)
+const totalComAlerta = computed(() => filtradas.value.filter(p => p.alertas.some(ehProblema)).length)
 const totalGraves = computed(() => filtradas.value.filter(p => p.alertas.some(a => a.nivel === 'grave')).length)
 const codigosDoDia = computed(() => {
   const n = {}
   for (const p of filtradas.value) for (const a of p.alertas) n[a.codigo] = (n[a.codigo] || 0) + 1
-  if (foraDoDia.value.length) n.menos_folga = (n.menos_folga || 0) + foraDoDia.value.length
+  for (const p of foraDoDia.value) for (const a of p.alertas) if (CODIGOS_DE_FOLGA.includes(a.codigo)) n[a.codigo] = (n[a.codigo] || 0) + 1
   return Object.entries(n)
     .map(([c, qtd]) => ({ codigo: c, n: qtd }))
     .sort((a, b) => Number(GRAVES.has(b.codigo)) - Number(GRAVES.has(a.codigo)) || b.n - a.n)
@@ -971,8 +974,13 @@ const tituloDaCelula = d =>
   ]
     .filter(Boolean)
     .join('\n')
-// com um alerta filtrado, só os dias dele ficam em destaque; o de folgas é do período e destaca as folgas trabalhadas
-const temOFiltrado = (d, l) => (codigoCal.value === 'menos_folga' ? l.folgasTrabalhadas.has(d.data) : d.alertas.some(a => a.codigo === codigoCal.value))
+// com um alerta filtrado, só os dias dele ficam em destaque. Os de folga são do mês: a folga trabalhada
+// destaca os dias em que trabalhou, e os do mínimo, todas as folgas
+const temOFiltrado = (d, l) => {
+  if (codigoCal.value === 'menos_folga') return l.folgasTrabalhadas.has(d.data)
+  if (CODIGOS_DE_FOLGA.includes(codigoCal.value)) return DIAS_DE_FOLGA.has(d.cod)
+  return d.alertas.some(a => a.codigo === codigoCal.value)
+}
 const classeCelula = (d, l) => [
   d.batidas.length ? 'cel--batida' : `c-${d.cod}`,
   codigoCal.value && (temOFiltrado(d, l) ? 'destacado' : 'apagado'),
@@ -984,20 +992,18 @@ const ultimoPonto = computed(() => {
   for (const e of dados.value.calendario || []) for (const d of e.dias) if (d.data > ultimo && d.batidas.length) ultimo = d.data
   return ultimo
 })
-// as contas de cada pessoa e todos os alertas dela: os de cada dia e o do período (menos folga que o previsto)
-const periodos = computed(() => new Map((dados.value.calendario || []).map(e => {
-  const periodo = contarPeriodo(e, contarAte.value)
-  return [e, { periodo, alertas: [...e.dias.flatMap(d => d.alertas), ...periodo.alertas] }]
-})))
-const alertasDe = e => periodos.value.get(e).alertas
+// todos os alertas de cada pessoa: os de cada dia e os das folgas do mês
+const alertasPorPessoa = computed(() => new Map((dados.value.calendario || []).map(e => [e, [...e.dias.flatMap(d => d.alertas), ...e.alertas_folga]])))
+const alertasDe = e => alertasPorPessoa.value.get(e)
+const comProblema = e => alertasDe(e).some(ehProblema)
 const diasCal = computed(() => (dados.value.calendario?.[0]?.dias || []).map(d => d.data))
 const calDosFiltros = computed(() => comFiltros(dados.value.calendario || []))
 const calFiltrado = computed(() =>
   calDosFiltros.value
-    .filter(e => !soAlertaCal.value || alertasDe(e).length)
+    .filter(e => !soAlertaCal.value || comProblema(e))
     .filter(e => !codigoCal.value || alertasDe(e).some(a => a.codigo === codigoCal.value))
 )
-const nCalAlerta = computed(() => calDosFiltros.value.filter(e => alertasDe(e).length).length)
+const nCalAlerta = computed(() => calDosFiltros.value.filter(comProblema).length)
 const codigosCal = computed(() => {
   const n = {}
   for (const e of calDosFiltros.value) {
@@ -1028,8 +1034,10 @@ const grupos = computed(() => {
   return [...mapa.entries()].sort((a, b) => a[0].localeCompare(b[0], 'pt-BR'))
 })
 const abertas = ref(new Set())
-const PASSO = 100 // cada linha tem uma célula por dia: desenhar poucas de cada vez mantém o filtro rápido
-const limite = ref(PASSO)
+// cada linha tem uma célula por dia: desenhar poucas de cada vez mantém o filtro rápido, e período longo pede menos linhas
+const PASSO = computed(() => Math.max(20, Math.round(100 * Math.min(1, 45 / Math.max(1, diasCal.value.length)))))
+const vezesMais = ref(1)
+const limite = computed(() => PASSO.value * vezesMais.value)
 // com poucas pessoas, ou com busca e alerta escolhidos, as equipes já vêm abertas
 const tudoAberto = computed(() => calFiltrado.value.length <= 60 || Boolean(busca.value || soAlertaCal.value || codigoCal.value))
 const recolhidas = ref(new Set())
@@ -1050,19 +1058,18 @@ function recolherTodas() {
 }
 
 function resumoDaPessoa(p) {
-  const { periodo, alertas } = periodos.value.get(p)
+  const alertas = alertasDe(p).filter(ehProblema)
   const dia = p.dias.find(d => d.hb && d.s?.[0])
   return {
     id: p.chapa,
     p,
     horario: dia ? previsto(dia.s) : '—',
-    periodo,
+    trabalhados: p.dias.filter(d => d.batidas.length).length,
+    meses: p.folgas.map(resumoDoMes),
     motivos: [...new Set(alertas.map(a => dados.value.artigos?.[a.codigo] || a.codigo))].join('; ') || undefined,
     nAlertas: alertas.length,
     nFiltrados: alertas.filter(a => a.codigo === codigoCal.value).length,
-    folgasTrabalhadas: new Set(codigoCal.value === 'menos_folga'
-      ? p.folgas_previstas.map(n => p.dias[n]).filter(d => d.batidas.length && (!contarAte.value || d.data <= contarAte.value)).map(d => d.data)
-      : []),
+    folgasTrabalhadas: new Set(p.folgas.flatMap(c => c.trabalhadas)),
     grave: alertas.some(a => a.nivel === 'grave')
   }
 }
@@ -1072,7 +1079,7 @@ const montagem = computed(() => {
   let ocultas = 0
   for (const [id, lista] of grupos.value) {
     const aberto = estaAberta(id)
-    saida.push({ grupo: true, id, aberto, n: lista.length, comAlerta: lista.filter(p => alertasDe(p).length).length })
+    saida.push({ grupo: true, id, aberto, n: lista.length, comAlerta: lista.filter(comProblema).length })
     if (!aberto) continue
     for (const p of lista) {
       if (pessoas >= limite.value) ocultas++
@@ -1091,33 +1098,42 @@ const calendarioPorChapa = computed(() => Object.fromEntries((dados.value.calend
 const proximos = computed(() =>
   (calendarioPorChapa.value[aberta.value?.chapa]?.dias || []).filter(d => d.data > dados.value.dia).slice(0, 10)
 )
-async function abrirPessoa(chapa) {
-  // clicou antes de o dia chegar: espera, para a caixa abrir completa
-  if (!dados.value.diaPronto) await emCurso
-  const pessoa = dados.value.pessoas.find(p => p.chapa === chapa) || (dados.value.pessoas_sem_dia || []).find(p => p.chapa === chapa)
-  if (pessoa) {
-    aberta.value = pessoa
-    return
-  }
-  // sem linha no dia escolhido (ponto daquele dia incompleto ou pessoa sem batida): o diálogo abre
-  // com o que o calendário já sabe — os últimos dias, os próximos e os alertas de cada um
-  const cal = calendarioPorChapa.value[chapa]
-  if (!cal) return
-  const ate = dados.value.dia
-  aberta.value = {
-    ...cal,
-    batidas: [], previsto: [0, 0, 0, 0], base_do_dia: null, trabalhado: null, saldo: null,
-    alertas: [], ausencia: null, sugestoes: [], amanha: null, turno: null, codigo_escala: '',
-    origem_previsto: 'escala',
-    historico: (cal.dias || [])
-      .filter(d => d.data <= ate && (d.batidas?.length || d.hb))
-      .map(d => ({ data: d.data, batidas: d.batidas || [], previsto: d.s || [0, 0, 0, 0], ht: d.ht || 0, hb: d.hb, alertas: (d.alertas || []).map(a => a.codigo) }))
+// aberta pelo calendário, a caixa mostra as batidas do período filtrado inteiro, seja qual for o dia clicado
+function doPeriodo(cal, data) {
+  const ate = ultimoPonto.value
+  return {
+    periodo: [diasCal.value[0], ate && ate < diasCal.value.at(-1) ? ate : diasCal.value.at(-1)],
+    diaAberto: data,
+    historico: cal.dias
+      .filter(d => d.data <= ate && (d.batidas.length || d.hb || d.cod))
+      .map(d => ({ data: d.data, batidas: d.batidas, previsto: d.s, ht: d.ht || 0, hb: d.hb, cod: d.cod, alertas: d.alertas.map(a => a.codigo) }))
   }
 }
-// célula de um dia com ponto carregado: o diálogo abre já naquele dia
+async function abrirPessoa(chapa, data = '') {
+  // clicou antes de o dia chegar: espera, para a caixa abrir completa
+  if (!dados.value.diaPronto) await emCurso
+  const cal = calendarioPorChapa.value[chapa]
+  if (!cal) return
+  const pessoa = dados.value.pessoas.find(p => p.chapa === chapa) || (dados.value.pessoas_sem_dia || []).find(p => p.chapa === chapa)
+  aberta.value = {
+    // sem linha no dia escolhido (ponto daquele dia incompleto ou pessoa sem batida): só o que o calendário sabe
+    ...(pessoa || {
+      ...cal,
+      batidas: [], previsto: [0, 0, 0, 0], base_do_dia: null, trabalhado: null, saldo: null,
+      alertas: [], ausencia: null, sugestoes: [], amanha: null, turno: null, codigo_escala: '',
+      origem_previsto: 'escala'
+    }),
+    ...doPeriodo(cal, data)
+  }
+}
+// célula de um dia com ponto carregado: a caixa abre já naquele dia
 async function abrirCelula(chapa, data) {
   if (data !== dados.value.dia && data >= dados.value.de && data <= dados.value.ate) await carregarDia(data)
-  await abrirPessoa(chapa)
+  await abrirPessoa(chapa, data)
+}
+// num período longo, o dia clicado pode estar fora da vista
+function mostrarDiaAberto() {
+  if (aberta.value?.diaAberto) document.querySelector('.historico-rolavel .destaque')?.scrollIntoView({ block: 'center' })
 }
 
 const filtrosPorExtenso = computed(() => [
@@ -1300,6 +1316,10 @@ function limparFiltros() {
 .selo.grave {
   background: #fde0e0;
   color: #8a0000;
+}
+.selo.info {
+  background: #dcebfa;
+  color: #0b3a5c;
 }
 .selo.atencao {
   background: #fff0cc;
@@ -1548,6 +1568,28 @@ function limparFiltros() {
 .grade__num {
   font-size: 12.5px;
   font-variant-numeric: tabular-nums;
+}
+.grade__folgas {
+  padding: 2px 10px !important;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  text-align: left !important;
+  white-space: nowrap;
+}
+.grade__folgas small {
+  margin-left: 6px;
+}
+.folgas--abaixo {
+  color: #b3261e;
+}
+.folgas--acima {
+  color: #1f5f8b;
+}
+.body--dark .folgas--abaixo {
+  color: #ff9d95;
+}
+.body--dark .folgas--acima {
+  color: #8ec5f0;
 }
 .grade__situacao {
   padding: 0 8px !important;

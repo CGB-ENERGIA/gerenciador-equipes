@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { abrirCalendario } from '../src/utils/ponto/calendario.js'
+import { abrirCalendario, emPartes, juntarPartes, quantosDias, somarDias } from '../src/utils/ponto/calendario.js'
 import { escalaRedonda, evolucaoDosAlertas, principaisOfensores, rankingDeAlertas } from '../src/utils/ponto/ranking.js'
-import { contarPeriodo } from '../src/utils/ponto/folga.js'
+import { ehProblema, resumoDoMes } from '../src/utils/ponto/folga.js'
 import { htmlDasFolgas } from '../src/utils/ponto/relatorioFolgas.js'
 
 test('relatório de folgas marcadas mostra o antes e o depois dos dois dias', () => {
@@ -72,16 +72,38 @@ test('eixo da evolução em números redondos', () => {
   }
 })
 
-test('calendário: dias trabalhados e folgas contam até a data escolhida', () => {
-  const bateu = [1, 1, 0, 1, 0] // folgas previstas nos dias 16, 18 e 19; trabalhou na do dia 16 e na do dia 19
-  const p = {
-    dias: bateu.map((b, i) => ({ data: `2026-12-${16 + i}`, batidas: b ? [420, 960] : [] })),
-    folgas_previstas: [0, 2, 3]
-  }
-  const tudo = contarPeriodo(p)
-  assert.deepEqual([tudo.trabalhados, tudo.teve, tudo.previstas], [3, 1, 3])
-  assert.equal(tudo.alertas[0].codigo, 'menos_folga')
-  const ate18 = contarPeriodo(p, '2026-12-18')
-  assert.deepEqual([ate18.trabalhados, ate18.teve, ate18.previstas], [2, 1, 2])
-  assert.deepEqual(contarPeriodo({ ...p, folgas_previstas: [2] }).alertas, [])
+test('folgas do mês: abaixo, no mínimo, acima e folga trabalhada com ou sem reposição', () => {
+  const conta = (programadas, minimo, trabalhadas = [], extra = {}) =>
+    resumoDoMes({ mes: '2026-12', programadas, minimo, tiradas: 4 - trabalhadas.length, ate_a_data: 4, trabalhadas, deve: 0, repostas: 0, incompleta: false, ...extra })
+  assert.deepEqual([conta(4, 5), conta(5, 5), conta(6, 5), conta(4, 5, [], { incompleta: true })].map(c => c.situacao), ['abaixo', 'ok', 'acima', 'incompleta'])
+  const reposta = conta(6, 5, ['2026-12-25'])
+  assert.equal(reposta.semReposicao, false)
+  assert.match(reposta.titulo, /tirou 3 de 4\nTrabalhou na folga de 25\/12\nAs folgas programadas no mês cobrem o mínimo/)
+  const deve = conta(5, 5, ['2026-12-25'], { deve: 1 })
+  assert.equal(deve.semReposicao, true)
+  assert.match(deve.titulo, /Falta programar a reposição de 1/)
+  assert.match(conta(5, 5, ['2026-12-25'], { repostas: 1 }).titulo, /Reposição já programada no mês seguinte/)
+  assert.deepEqual([conta(5, 5).mes, conta(5, 5).semReposicao], ['dez', false])
+  assert.deepEqual(['grave', 'atencao', 'info'].map(nivel => ehProblema({ nivel })), [true, true, false])
+})
+
+test('calendário: qualquer intervalo de datas, em partes que o servidor aceita', () => {
+  assert.equal(quantosDias('2026-12-20', '2027-01-06'), 18)
+  assert.equal(somarDias('2026-12-20', 17), '2027-01-06')
+  assert.deepEqual(emPartes('2026-12-20', 18), [{ inicio: '2026-12-20', horizonte: 18 }])
+  assert.deepEqual(emPartes('2026-12-16', 92), [
+    { inicio: '2026-12-16', horizonte: 45 }, { inicio: '2027-01-30', horizonte: 45 }, { inicio: '2027-03-16', horizonte: 2 }])
+})
+
+test('calendário em partes: junta os dias, fica com a conta mais nova do mês e preenche quem falta numa parte', () => {
+  const pessoa = (chapa, nome, dias, mes, tiradas) => ({
+    chapa, nome, base: 'B', equipe: 'E', dias: dias.map(data => ({ data })), folgas: [{ mes, tiradas }], alertas_folga: [{ mes, codigo: `t${tiradas}` }] })
+  const juntos = juntarPartes([
+    { inicio: '2027-01-30', horizonte: 2, calendario: [pessoa('2', 'BIA', ['2027-01-30', '2027-01-31'], '2027-01', 1)] },
+    { inicio: '2027-02-01', horizonte: 1, calendario: [pessoa('2', 'BIA', ['2027-02-01'], '2027-01', 3), pessoa('1', 'ANA', ['2027-02-01'], '2027-02', 0)] }
+  ])
+  assert.deepEqual(juntos.map(p => p.nome), ['ANA', 'BIA'])
+  for (const p of juntos) assert.deepEqual(p.dias.map(d => d.data), ['2027-01-30', '2027-01-31', '2027-02-01'])
+  assert.deepEqual([juntos[1].folgas, juntos[1].alertas_folga.map(a => a.codigo)], [[{ mes: '2027-01', tiradas: 3 }], ['t3']])
+  assert.deepEqual([juntos[0].dias[0].batidas, juntos[0].dias[0].cod], [[], ''])
 })

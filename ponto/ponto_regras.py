@@ -46,7 +46,10 @@ ARTIGOS = {
     "batida_impar": "Batida sem par",
     "sem_batida": "Dia previsto sem batida",
     "folga_trabalhada": "Folga prevista, mas trabalhou",
-    "menos_folga": "Menos folga que o previsto",  # do período, não de um dia
+    # os três das folgas são do mês, não de um dia (ponto/folgas_do_mes.py)
+    "folga_abaixo": "Folgas programadas abaixo do mínimo",
+    "folga_acima": "Folgas programadas acima do mínimo",
+    "menos_folga": "Folga trabalhada sem reposição programada",
     "jornada_longa": "Art. 59: mais de 2h extras ou mais de 10h no dia",
     "sem_intervalo": "Art. 71: sem intervalo acima de 6h",
     "intervalo_curto": "Art. 71: intervalo menor que o mínimo",
@@ -56,6 +59,7 @@ ARTIGOS = {
     "almoco_curto": "Almoço menor que o previsto de 2h",
 }
 GRAVES = {"jornada_longa", "sem_intervalo", "interjornada", "dias_seguidos"}
+INFORMATIVOS = {"folga_acima"}  # aparece para quem procura, mas não conta como problema
 
 
 # os códigos que a Escala conta como repouso (REST em frontend/src/utils/jornada/motor.js); feriado e férias não
@@ -70,10 +74,6 @@ def folga_prevista(da_escala, previsto, base):
     if da_escala:
         return da_escala["cod"] in FOLGAS
     return base == 0 and not any(previsto)
-
-
-def alerta_menos_folga(detalhe):
-    return _alerta("menos_folga", detalhe)
 
 
 def hora(minutos):
@@ -283,10 +283,10 @@ def ajustar_viradas(dias, limites=LIMITES):
     return ajustados
 
 
-def _alerta(codigo, detalhe):
+def alerta(codigo, detalhe):
     return {
         "codigo": codigo,
-        "nivel": "grave" if codigo in GRAVES else "atencao",
+        "nivel": "grave" if codigo in GRAVES else "info" if codigo in INFORMATIVOS else "atencao",
         "texto": ARTIGOS[codigo],
         "detalhe": detalhe,
     }
@@ -313,13 +313,13 @@ def analisar(dias, limites=LIMITES, ajustados=False):
 
         if not trabalhou:
             if (base or 0) > 0 or s[0] > 0:
-                lista.append(_alerta("sem_batida", "Previsto trabalhar e não há batidas."))
+                lista.append(alerta("sem_batida", "Previsto trabalhar e não há batidas."))
         else:
             if d.get("folga"):
                 feito = f"trabalhou {duracao(horas(d))}, das {hora(p[0])} às {hora(p[-1])}" if len(p) % 2 == 0 else f"há batida às {hora(p[0])}"
-                lista.append(_alerta("folga_trabalhada", f"O dia era de folga e {feito}."))
+                lista.append(alerta("folga_trabalhada", f"O dia era de folga e {feito}."))
             if len(p) % 2 == 1:
-                lista.append(_alerta("batida_impar", f"{len(p)} batida(s); falta a entrada ou a saída."))
+                lista.append(alerta("batida_impar", f"{len(p)} batida(s); falta a entrada ou a saída."))
             ht = horas(d)
             # os dois limites do art. 59 viram um alerta só: num dia de base 8h são o mesmo excesso
             passou = []
@@ -328,32 +328,32 @@ def analisar(dias, limites=LIMITES, ajustados=False):
             if base and ht - base > limites["extra_max_dia"]:
                 passou.append(f"{duracao(ht - base)} além da jornada base de {duracao(base)} (limite {duracao(limites['extra_max_dia'])})")
             if passou:
-                lista.append(_alerta("jornada_longa", "; ".join(passou) + "."))
+                lista.append(alerta("jornada_longa", "; ".join(passou) + "."))
             if d.get("reg12"):
                 pass  # 12x36: o intervalo pode ser concedido ou indenizado (cl. 9ª, §4º)
             elif len(p) >= 4:
                 folga = p[2] - p[1]
                 if ht > 360 and folga < limites["intervalo_min"]:
-                    lista.append(_alerta("intervalo_curto", f"Intervalo de {duracao(folga)}; o mínimo é {duracao(limites['intervalo_min'])}."))
+                    lista.append(alerta("intervalo_curto", f"Intervalo de {duracao(folga)}; o mínimo é {duracao(limites['intervalo_min'])}."))
                 elif 240 < ht <= 360 and folga < limites["intervalo_curto"]:
-                    lista.append(_alerta("intervalo_curto", f"Intervalo de {duracao(folga)}; o mínimo é {duracao(limites['intervalo_curto'])}."))
+                    lista.append(alerta("intervalo_curto", f"Intervalo de {duracao(folga)}; o mínimo é {duracao(limites['intervalo_curto'])}."))
             elif len(p) == 2 and ht > 360:
                 descontado = max((p[1] - p[0]) - ht, 0)  # intervalo pré-assinalado
                 if descontado < limites["intervalo_min"]:
-                    lista.append(_alerta("sem_intervalo", f"{duracao(ht)} seguidas; o intervalo descontado é de {duracao(descontado)}."))
+                    lista.append(alerta("sem_intervalo", f"{duracao(ht)} seguidas; o intervalo descontado é de {duracao(descontado)}."))
 
             if seguidos > limites["dias_seguidos_max"]:
-                lista.append(_alerta("dias_seguidos", f"{seguidos}º dia seguido de trabalho."))
+                lista.append(alerta("dias_seguidos", f"{seguidos}º dia seguido de trabalho."))
 
             if emenda and anterior["p"]:
                 descanso = (1440 - anterior["p"][-1]) + p[0] if anterior["p"][-1] < 1440 else p[0] - (anterior["p"][-1] - 1440)
                 if descanso < limites["interjornada_min"]:
-                    lista.append(_alerta("interjornada", f"{duracao(descanso)} entre as jornadas (mínimo {duracao(limites['interjornada_min'])})."))
+                    lista.append(alerta("interjornada", f"{duracao(descanso)} entre as jornadas (mínimo {duracao(limites['interjornada_min'])})."))
 
             if len(p) >= 4 and s[2] - s[1] >= limites["almoco_previsto"]:
                 almoco = p[2] - p[1]
                 if almoco < limites["almoco_previsto"] - limites["tolerancia_almoco"]:
-                    lista.append(_alerta("almoco_curto", f"Almoço de {duracao(almoco)}; o previsto é {duracao(s[2] - s[1])}."))
+                    lista.append(alerta("almoco_curto", f"Almoço de {duracao(almoco)}; o previsto é {duracao(s[2] - s[1])}."))
 
             desvios = []
             if s[0] > 0:
@@ -366,7 +366,7 @@ def analisar(dias, limites=LIMITES, ajustados=False):
                     partes.append(f"entrada {hora(p[0])} (previsto {hora(s[0])})")
                 if s[3] > 0 and len(p) % 2 == 0:
                     partes.append(f"saída {hora(p[-1])} (previsto {hora(s[3])})")
-                lista.append(_alerta("desvio", "; ".join(partes) + "."))
+                lista.append(alerta("desvio", "; ".join(partes) + "."))
         anterior = d
     return achados
 

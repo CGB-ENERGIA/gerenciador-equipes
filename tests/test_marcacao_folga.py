@@ -141,17 +141,6 @@ def test_com_todos_recusados_nada_e_gravado(tela):
     assert r.status_code == 422 and set(r.get_json()["erros"]) == {"10", "20"} and gravados == []
 
 
-def test_menos_folga_do_dia_conta_do_inicio_ate_o_dia():
-    dias = {NATAL + timedelta(days=n): {**p, "data": NATAL + timedelta(days=n)} for n, p in enumerate([F, F, T, F])}
-    pontos = [{"chapa": "0010", "data": NATAL + timedelta(days=n), "batidas": b, "previsto": [0, 0, 0, 0], "hbase": 0, "htrab": None}
-              for n, b in [(0, [420, 960]), (2, [420, 960]), (3, [420, 960])]]
-    conta = lambda ate: ponto_diario.menos_folga(pontos, {"10": dias}, NATAL, ate)["10"]["detalhe"]  # noqa: E731
-    assert "folgou 0 de 1" in conta(NATAL)
-    assert "folgou 1 de 2" in conta(NATAL + timedelta(days=2)) and conta(NATAL + timedelta(days=2)).endswith("folga de 25/12.")
-    assert "folgou 1 de 3" in conta(SEGUNDA) and conta(SEGUNDA).endswith("folga de 25/12, 28/12.")
-    assert ponto_diario.menos_folga(pontos[1:2], {"10": dias}, NATAL, NATAL + timedelta(days=2)) == {}
-
-
 def test_fora_do_escopo_e_pedido_torto_sao_recusados(tela):
     gravados, escopo = tela
     escopo[0] = {"10"}
@@ -208,21 +197,6 @@ def test_consultar_devolve_o_motivo_de_cada_dia(tela):
     assert p["chapa"] == "10" and p["motivo"] == "" and p["batidas"] == [420, 960]
     assert p["dias"]["2026-12-28"] == ["T", "", []]
     assert p["dias"]["2026-12-26"] == ["F", "Folga já prevista para esta data.", []]
-
-
-def calendario(previstos, linhas, quantos=4):
-    pessoa = {"chapa": "10", "nome": "ANA"}
-    escala = {"10": {NATAL + timedelta(days=n): {**p, "data": NATAL + timedelta(days=n)} for n, p in enumerate(previstos)}}
-    pontos = [{"chapa": "10", "data": NATAL + timedelta(days=n), "batidas": b, "previsto": [0, 0, 0, 0], "hbase": 0, "htrab": None}
-              for n, b in linhas]
-    return ponto_diario.montar_calendario([pessoa], escala, pontos, NATAL, quantos)[0]
-
-
-def test_folgas_previstas_vao_ate_o_ultimo_ponto_e_ferias_nao_e_folga():
-    c = calendario([F, F, T, F], [(0, [420, 960]), (2, [420, 960])])
-    assert c["folgas_previstas"] == [0, 1]  # a folga do dia 28 ainda não chegou
-    assert calendario([T, F, T], [(0, [420, 960]), (2, [420])], 3)["folgas_previstas"] == [1]
-    assert calendario([previsto("FER"), T], [(1, [420, 960])], 2)["folgas_previstas"] == []
 
 
 def test_a_nova_folga_pode_ser_em_dia_que_ja_passou_se_ele_nao_bateu_ponto(tela, monkeypatch):

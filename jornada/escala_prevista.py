@@ -15,7 +15,8 @@ ponto/ponto_diario.py. Se a regra mudar na Escala, muda aqui também; os testes
 Cada dia sai assim: {"data", "cod", "trabalha", "turno", "s", "hb"}, com 's' no
 formato do ponto (entrada, saída para o intervalo, volta, saída; a que passa
 da meia-noite soma 1440) e 'hb' as horas da jornada do dia, em minutos. 'reg12' diz
-que a pessoa trabalha 12x36.
+que a pessoa trabalha 12x36; 'base', o código do dia antes do que foi marcado nele; e 'gira',
+que a folga do ciclo não segue a semana (plantão).
 """
 
 import unicodedata
@@ -133,6 +134,14 @@ def codigo_base(emp, ciclo, dia, ausencias=(), feriados=frozenset()):
     return "T"
 
 
+def folga_gira(emp, ciclo):
+    """Plantão: a folga anda pela semana (o 'rot' do evalEmp0 da tela)."""
+    if not ciclo:
+        return False
+    turnos = any(letra in ciclo["p"] for letra in "AB") and (emp.get("tA") or ciclo.get("tA"))
+    return bool(turnos) or str(emp.get("ciclo") or "").startswith("PL")
+
+
 def _horas_quatro(emp, h4=None):
     h = [minutos(emp.get("h1") or "07:00"), minutos(emp.get("h2") or "12:00"),
          minutos(emp.get("h3") or "14:00"), minutos(h4 or emp.get("h4") or "17:24")]
@@ -195,7 +204,7 @@ def dia_previsto(emp, ciclo, dia, ajustes=None, ausencias=(), feriados=frozenset
     cod = ajuste["c"] if ajuste and ajuste.get("c") else base
     trabalha = cod in TRABALHO and ciclo is not None
     saida = {"data": dia, "cod": cod, "trabalha": trabalha, "sobreaviso": bool(trabalha and ajuste and ajuste.get("st")), "turno": None, "s": [0, 0, 0, 0], "hb": 0,
-             "reg12": bool(ciclo and ciclo.get("reg12"))}
+             "reg12": bool(ciclo and ciclo.get("reg12")), "base": base, "gira": folga_gira(emp, ciclo)}
     if trabalha:
         e, si, vo, sa, turno = horas_do_dia(emp, ciclo, dia, ajuste)
         s, hb = _no_formato_do_ponto(e, si, vo, sa)

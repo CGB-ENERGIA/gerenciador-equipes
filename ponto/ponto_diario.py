@@ -17,6 +17,7 @@ import auth
 from jornada import escala_prevista as escala
 from jornada import jornada_escopo as escopos
 from jornada import jornada_he as nucleo
+from ponto import folgas_do_mes
 from ponto import ponto_regras as regras
 from ponto import ponto_simulado as simulado
 from database.database import SessionLocal
@@ -31,7 +32,7 @@ responder = nucleo.responder
 ADIANTE = 2  # dias para a frente: a saída da madrugada, e se o dia que a recebe também vira a noite
 JANELA = 8  # dias para trás: a sequência, o descanso entre jornadas e a rotina da pessoa
 HORIZONTE = 31  # dias do calendário: um período, do dia 16 ao dia 15
-HORIZONTE_MAX = 45
+HORIZONTE_MAX = 45  # por pedido: a tela pede um período maior em partes (frontend/src/utils/ponto/calendario.js)
 RANKING_MAX = 92  # dias que o ranking dos motivos soma de uma vez
 
 
@@ -226,40 +227,27 @@ def inicio_do_ciclo(hoje):
     return (hoje.replace(day=1) - timedelta(days=1)).replace(day=16)
 
 
-def _de_folga(e, x):
-    """O dia era de folga? 'e' é o dia da Escala e 'x', o do ponto (qualquer um pode faltar)."""
-    if e and not e.get("trabalha", True) and e["cod"] not in regras.FOLGAS:  # férias não é folga
-        return False
-    return x["folga"] if x else bool(e and e["cod"] in regras.FOLGAS)
-
-
-def menos_folga(linhas, previstos, de, dia, limites=regras.LIMITES):
-    """{chapa: alerta} de quem, de 'de' a 'dia', folgou menos dias do que o previsto. É a mesma
-    conta da coluna Folga do calendário (montar_calendario e utils/ponto/folga.js)."""
+def alertas_de_folga(linhas, previstos, dia, limites=regras.LIMITES):
+    """{chapa: alertas das folgas do mês de 'dia'} de quem tem escala, conferindo até 'dia'."""
     por_chapa = {}
     for r in linhas:
         chave = escopos.chp(r["chapa"])
         por_chapa.setdefault(chave, []).append(_dia_do_ponto(r, _da_escala(previstos.get(chave, {}), r["data"])))
     saida = {}
-    for chave, dias in por_chapa.items():
-        ajustados = {d["data"]: d for d in regras.ajustar_viradas(dias, limites)}
-        escala_da_pessoa = previstos.get(chave, {})
-        datas = [de + timedelta(days=n) for n in range((dia - de).days + 1)]
-        previstas = [d for d in datas if _de_folga(escala_da_pessoa.get(d), ajustados.get(d))]
-        trabalhou = [d for d in previstas if d in ajustados and ajustados[d]["p"]]
-        if trabalhou:
-            quais = ", ".join(f"{d:%d/%m}" for d in trabalhou)
-            saida[chave] = regras.alerta_menos_folga(
-                f"De {de:%d/%m} a {dia:%d/%m}, folgou {len(previstas) - len(trabalhou)} de {len(previstas)} dia(s) previstos. "
-                f"Trabalhou na folga de {quais}.")
+    for de, fim in folgas_do_mes.meses(dia, dia):
+        for chave, escala_da_pessoa in previstos.items():
+            bateu = {d["data"] for d in regras.ajustar_viradas(por_chapa.get(chave, []), limites) if d["p"]}
+            saida[chave] = folgas_do_mes.alertas(folgas_do_mes.conta(escala_da_pessoa, bateu, de, fim, dia))
     return saida
 
 
 def montar_calendario(pessoas, previstos, linhas, inicio, quantos, limites=regras.LIMITES, ate=None):
     """O calendário: por pessoa, cada dia a partir de 'inicio' com o código da Escala,
     as batidas quando já existem e os alertas (do ponto até o último dia carregado;
-    do planejado dali para a frente)."""
+    do planejado dali para a frente). As folgas são contadas no mês inteiro, mesmo que o
+    período só pegue parte dele."""
     fim = inicio + timedelta(days=quantos - 1)
+    meses = folgas_do_mes.meses(inicio, fim)
     # o "ponto carregado" vai até o último dia com alguma batida; linha vazia depois disso é só agenda
     # 'ate' é o último dia que o ponto pode cobrir (no simulado há saídas de madrugada no dia seguinte)
     ultimo = max((r["data"] for r in linhas if r["batidas"] and (ate is None or r["data"] <= ate)), default=None)
@@ -283,8 +271,10 @@ def montar_calendario(pessoas, previstos, linhas, inicio, quantos, limites=regra
         corrido = [escala_da_pessoa[d] for d in sorted(escala_da_pessoa) if inicio - timedelta(days=JANELA) <= d <= fim]
         planejados = regras.analisar_escala(corrido) if corrido else {}
 
+        batidas = {d for d, x in ajustados.items() if x["p"]}
+        contas = [folgas_do_mes.conta(escala_da_pessoa, batidas, de, ate_o_dia, ultimo and min(ultimo, fim))
+                  for de, ate_o_dia in meses] if escala_da_pessoa else []
         dias = []
-        folgas_previstas = []  # posições dos dias de folga até o último ponto carregado; folga com batida não foi tirada
         for n in range(quantos):
             data = inicio + timedelta(days=n)
             e, x = escala_da_pessoa.get(data), ajustados.get(data)
@@ -296,9 +286,6 @@ def montar_calendario(pessoas, previstos, linhas, inicio, quantos, limites=regra
             else:
                 alertas = planejados.get(data, [])
             bateu = bool(x and x["p"])
-            if ultimo and data <= ultimo:
-                if _de_folga(e, x):
-                    folgas_previstas.append(n)
             dias.append({
                 "data": data.isoformat(), "cod": e["cod"] if e else "", "turno": e["turno"] if e else None,
                 "sobreaviso": bool(e and e.get("sobreaviso")),
@@ -309,7 +296,7 @@ def montar_calendario(pessoas, previstos, linhas, inicio, quantos, limites=regra
             })
         saida.append({
             **{k: pessoa.get(k, "") for k in ("chapa", "nome", "funcao", "base", "setor", "gerente", "coordenador", "supervisor", "equipe", "tipo_equipe")},
-            "dias": dias, "folgas_previstas": folgas_previstas,
+            "dias": dias, "folgas": contas, "alertas_folga": [a for c in contas for a in folgas_do_mes.alertas(c)],
         })
     saida.sort(key=lambda x: (x["base"] or "", x["equipe"] or "", x["nome"]))
     return saida
@@ -469,20 +456,24 @@ def dados():
                 "inicio": de.isoformat(), "fim": dia.isoformat(), "artigos": regras.ARTIGOS,
                 "pessoas": contar_alertas(pessoas, ler_completo(antes, depois, previstos), de, dia, previstos, ausencias),
             })
-        desde = periodo_do_ranking(_data(request.args.get("inicio")), dia, periodo["de"])  # de quando contar as folgas do dia
-        primeiro = min(([dia, desde] if com_dia else []) + ([inicio] if com_calendario else []))
-        ultimo = max(([dia + timedelta(days=1)] if com_dia else []) + ([fim] if com_calendario else []))
+        # as folgas são contadas no mês inteiro: a Escala vai do primeiro dia dos meses pedidos ao fim do
+        # seguinte, onde pode estar a reposição
+        meses = (folgas_do_mes.meses(dia, dia) if com_dia else []) + (folgas_do_mes.meses(inicio, fim) if com_calendario else [])
+        do_mes = min([de for de, _ in meses], default=dia)
+        primeiro = min(([dia, do_mes] if com_dia else []) + ([inicio, do_mes] if com_calendario else []))
+        ultimo = max(([dia + timedelta(days=1)] if com_dia else []) + ([fim] if com_calendario else [])
+                     + [folgas_do_mes.fim_da_reposicao(ate) for _, ate in meses])
         previstos = carregar_escala(session, pessoas, primeiro - timedelta(days=(2 if com_dia else 1) * JANELA), ultimo)
         if com_calendario:
             corpo["calendario"] = montar_calendario(
-                pessoas, previstos, ler_completo(inicio - timedelta(days=JANELA), fim + timedelta(days=ADIANTE), previstos),
+                pessoas, previstos, ler_completo(min(inicio, do_mes) - timedelta(days=JANELA), fim + timedelta(days=ADIANTE), previstos),
                 inicio, quantos, ate=periodo["ate"])
             if request.args.get("enxuto"):
                 corpo["calendario"] = enxugar(corpo["calendario"])
         if com_dia:
             # os dias seguintes só servem para a saída da madrugada; não viram linha da tela
             # e os de antes da janela, para saber de que dia é a primeira batida dela (montar corta)
-            do_periodo = ler_completo(min(dia - timedelta(days=JANELA), desde) - timedelta(days=JANELA), dia + timedelta(days=ADIANTE), previstos)
+            do_periodo = ler_completo(min(dia - timedelta(days=JANELA), do_mes) - timedelta(days=JANELA), dia + timedelta(days=ADIANTE), previstos)
             ausentes = {
                 escopos.chp(a["chapa"]): a["tipo"]
                 for a in ler_colecao(session, "ausencia").values()
@@ -490,15 +481,19 @@ def dados():
             }
             sem_linha = []
             saida, resumo = montar(pessoas, do_periodo, dia, ausentes=ausentes, previstos=previstos, sem_linha=sem_linha)
-            faltou = menos_folga(do_periodo, previstos, desde, dia)
+            das_folgas = alertas_de_folga(do_periodo, previstos, dia)
             for x in saida + sem_linha:  # quem está de folga no dia também entra: a tela lista pelo alerta
-                if alerta := faltou.get(escopos.chp(x["chapa"])):
-                    x["alertas"] = [*x["alertas"], alerta]
-            saida.sort(key=lambda x: (-sum(a["nivel"] == "grave" for a in x["alertas"]), -len(x["alertas"]), x["nome"]))
+                x["alertas"] = [*x["alertas"], *das_folgas.get(escopos.chp(x["chapa"]), [])]
+            saida.sort(key=_mais_alertas_primeiro)
             corpo.update(pessoas=saida, resumo=dict(resumo), pessoas_sem_dia=sem_linha)
         return responder(corpo)
     finally:
         session.close()
+
+
+def _mais_alertas_primeiro(pessoa):
+    niveis = [a["nivel"] for a in pessoa["alertas"]]
+    return -niveis.count("grave"), niveis.count("info") - len(niveis), pessoa["nome"]
 
 
 def _periodo_pedido():
@@ -533,7 +528,7 @@ def _simulado(pessoas):
             na_escala = sorted({a["codigo"] for d in por_chapa.get(escopos.chp(x["chapa"]), []) for a in d["alertas"]})
             x["cenario"] = {**c, "obtido": obtido, "sugestao_obtida": sug, "na_escala_obtida": na_escala,
                             "confere": dia != ate or (obtido == c["esperado"] and sug == c["sugestao"] and na_escala == c["na_escala"])}
-    saida.sort(key=lambda x: (-sum(a["nivel"] == "grave" for a in x["alertas"]), -len(x["alertas"]), x["nome"]))
+    saida.sort(key=_mais_alertas_primeiro)
     corpo = {
         "dia": dia.isoformat(), "de": de.isoformat(), "ate": ate.isoformat(), "simulado": True,
         "pessoas": saida, "resumo": dict(resumo), "limites": regras.LIMITES, "artigos": regras.ARTIGOS,
