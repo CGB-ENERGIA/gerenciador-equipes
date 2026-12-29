@@ -4,32 +4,22 @@
 
     <q-page-container>
       <q-page class="he-pagina">
-        <q-tabs v-model="vista" dense no-caps align="left" active-color="primary" class="abas">
-          <q-tab name="analise" label="Análise" />
-          <q-tab v-if="podeCarregar" name="carga" label="Carga da base" />
-        </q-tabs>
-        <q-separator />
-
         <div ref="raiz" class="he-raiz" :class="larguras">
           <div class="wrap" role="main">
+            <div class="he-topo">
+              <div class="he-topo__linha">
+                <div class="he-abas" role="group" aria-label="Partes da análise">
+                  <button v-for="[id, nome] in abas" :key="id" type="button" :aria-pressed="aba === id" @click="irParaAba(id)">{{ nome }}</button>
+                </div>
+                <HeAcoes v-if="he.pronta && he.view && aba !== 'carga'" />
+              </div>
+              <HeFiltros v-if="he.pronta && he.view" v-show="aba !== 'carga'" />
+            </div>
             <div v-if="he.aviso" id="aviso" class="card">{{ he.aviso }}</div>
 
-            <section v-show="vista === 'analise' && he.pronta" id="vAnalise">
+            <!-- todas as partes ficam montadas, para guardar o que foi escolhido em cada uma; o estilo mostra só as da aba -->
+            <section v-show="aba !== 'carga' && he.pronta" id="vAnalise" class="he-secoes" :data-aba="aba">
               <template v-if="he.pronta && he.view">
-                <div id="navhe" role="navigation" aria-label="Seções da análise">
-                  <div id="navdd" class="fdd">
-                    <button type="button" class="fbtn" aria-haspopup="listbox" :aria-expanded="navAberto" aria-label="Ir para a seção" @click.stop="navAberto = !navAberto">
-                      <span class="fv">{{ secaoAtual[1] }}</span>
-                    </button>
-                    <div v-if="navAberto" class="fmenu" role="listbox">
-                      <div v-for="s in SECOES" :key="s[0]" class="fopt" :class="{ sel: s[0] === secaoAtual[0] }" role="option" tabindex="0" @click="irPara(s[0])" @keydown.enter.prevent="irPara(s[0])">{{ s[1] }}</div>
-                    </div>
-                  </div>
-                  <span class="navsp" />
-                  <button v-if="he.filtrosAtivos" id="navflt" type="button" class="fclear" @click="he.limparTudo()">Limpar filtros ({{ he.filtrosAtivos }})</button>
-                </div>
-
-                <HeFiltros />
                 <HeResumo />
                 <HeGraficos />
                 <HeDiagnostico />
@@ -39,8 +29,12 @@
                 <HeBanco><template #meio><HeGerada /></template></HeBanco>
               </template>
             </section>
+            <div v-if="he.fonte && aba !== 'carga'" class="note">
+              Banco: {{ N(he.fonte.res.linhas) }} registros de {{ N(he.fonte.res.colaboradores) }} colaboradores, de {{ dbr(he.fonte.res.de) }} a
+              {{ dbr(he.fonte.res.ate) }}. Cadastro: {{ N(he.fonte.res.cadastro) }} chapas.{{ he.fonte.fora }}
+            </div>
 
-            <HeCarga v-if="vista === 'carga'" @aplicada="velha = true" />
+            <HeCarga v-if="aba === 'carga'" @aplicada="velha = true" />
           </div>
           <!-- dentro de .he-raiz: o estilo e as cores da janela dependem dela -->
           <HeModal @detalhe="modalCtl.detalhe" @banco="irParaBanco" />
@@ -53,7 +47,9 @@
 <script setup>
 import { computed, onBeforeUnmount, onMounted, provide, reactive, ref, watch } from 'vue'
 import { useQuasar } from 'quasar'
+import { useRoute, useRouter } from 'vue-router'
 import CabecalhoApp from '../components/CabecalhoApp.vue'
+import HeAcoes from '../components/horas-extras/HeAcoes.vue'
 import HeCarga from '../components/horas-extras/HeCarga.vue'
 import HeBanco from '../components/horas-extras/HeBanco.vue'
 import HeDiagnostico from '../components/horas-extras/HeDiagnostico.vue'
@@ -67,6 +63,7 @@ import HeOfensores from '../components/horas-extras/HeOfensores.vue'
 import HeResumo from '../components/horas-extras/HeResumo.vue'
 import { useAnaliseHE } from '../composables/useAnaliseHE'
 import { useModalHE } from '../composables/useModalHE'
+import { N, dbr } from '../utils/he/formato'
 import { PODE_GERENCIAR_HORAS_EXTRAS, PODE_VER_HORAS_EXTRAS, useSessao } from '../composables/useSessao'
 
 definePage({ meta: { permissao: PODE_VER_HORAS_EXTRAS } })
@@ -74,11 +71,22 @@ definePage({ meta: { permissao: PODE_VER_HORAS_EXTRAS } })
 const $q = useQuasar()
 const { temPermissao } = useSessao()
 const podeCarregar = computed(() => temPermissao(PODE_GERENCIAR_HORAS_EXTRAS))
-const vista = ref('analise')
+// a parte aberta fica no endereço: atualizar a página ou mandar o link abre a mesma
+const route = useRoute()
+const router = useRouter()
+const abas = computed(() => [
+  ['resumo', 'Resumo'], ['onde', 'Onde e quando'], ['pessoas', 'Pessoas'], ['alertas', 'Alertas'], ['banco', 'Banco de horas'],
+  ...(podeCarregar.value ? [['carga', 'Carga da base']] : [])
+])
+const aba = computed(() => (abas.value.some(([id]) => id === route.query.aba) ? route.query.aba : 'resumo'))
+async function irParaAba(id) {
+  if (id !== aba.value) await router.replace({ query: { ...route.query, aba: id === 'resumo' ? undefined : id } })
+  window.scrollTo({ top: 0 })
+}
 // depois de uma carga, a análise busca os dados de novo ao voltar a ela
 const velha = ref(false)
-watch(vista, v => {
-  if (v === 'analise' && velha.value) {
+watch(aba, v => {
+  if (v !== 'carga' && velha.value) {
     velha.value = false
     he.carregar(podeCarregar.value)
   }
@@ -90,32 +98,6 @@ provide('he', he)
 provide('modalHE', modalCtl)
 provide('escuro', computed(() => $q.dark.isActive))
 
-const SECOES = [
-  ['s1', '1. Resumo'], ['graf', 'Resumo em gráficos'], ['diag', '2. Onde está a geração de horas'], ['quando', '3. Quando a HE é gerada'],
-  ['s4', '4. Maiores saldos e horas negativas'], ['s5', '5. Pontos de fragilidade'], ['s6', '6. Alertas de jornada'], ['s7', '7. Alerta de banco de horas'],
-  ['s8', '8. Horas geradas e compensadas'], ['s9', '9. Banco de horas (RM) e validação']
-]
-const navAberto = ref(false)
-const atual = ref(0)
-const secaoAtual = computed(() => SECOES[atual.value])
-function irPara(id) {
-  navAberto.value = false
-  document.getElementById(id)?.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion:reduce)').matches ? 'auto' : 'smooth', block: 'start' })
-}
-let tk = 0
-function aoRolar() {
-  if (tk) return
-  tk = setTimeout(() => {
-    tk = 0
-    let cur = 0
-    SECOES.forEach(([id], i) => {
-      const el = document.getElementById(id)
-      if (el && el.offsetHeight && el.getBoundingClientRect().top <= 140) cur = i
-    })
-    atual.value = cur
-  }, 60)
-}
-const fecharNav = () => (navAberto.value = false)
 // As regras de largura do estilo eram da janela do quadro antigo (iframe); aqui valem para o espaço da tela,
 // que é menor que a janela por causa do menu lateral
 const raiz = ref(null)
@@ -130,25 +112,18 @@ onMounted(() => {
     observador = new ResizeObserver(([e]) => (largura.value = Math.round(e.contentRect.width)))
     observador.observe(raiz.value.parentElement) // o espaço onde o quadro antigo ficava
   }
-  document.addEventListener('scroll', aoRolar, true)
-  document.addEventListener('click', fecharNav)
   he.carregar(podeCarregar.value)
 })
-onBeforeUnmount(() => {
-  observador?.disconnect()
-  document.removeEventListener('scroll', aoRolar, true)
-  document.removeEventListener('click', fecharNav)
-})
+onBeforeUnmount(() => observador?.disconnect())
 
 function recarregar() {
   he.carregar(podeCarregar.value)
 }
-function irParaBanco(ch) {
+// "ver no banco de horas" na janela da pessoa: abre a aba e a lista rola até a linha dela
+async function irParaBanco(ch) {
   he.focoBanco = null
-  setTimeout(() => {
-    he.focoBanco = ch
-    irPara('s9')
-  }, 0)
+  await irParaAba('banco')
+  he.focoBanco = ch
 }
 </script>
 
@@ -156,5 +131,66 @@ function irParaBanco(ch) {
 <style scoped>
 .he-pagina {
   min-height: 100%;
+}
+/* os zeros apagados (com transparência) passavam por cima do título da coluna ao rolar */
+.he-pagina :deep(.tbl thead th) {
+  z-index: 2;
+}
+.he-topo {
+  position: sticky;
+  top: 64px;
+  z-index: 10;
+  display: grid;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding: 8px 12px 10px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--sombra);
+}
+.he-topo__linha {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+.he-abas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 999px;
+  background: rgba(128, 128, 128, 0.14);
+}
+.he-abas button {
+  min-height: 34px !important;
+  padding: 0 14px !important;
+  border: 0 !important;
+  border-radius: 999px !important;
+  background: transparent !important;
+  white-space: nowrap;
+}
+.he-abas button:hover {
+  background: rgba(128, 128, 128, 0.16) !important;
+}
+.he-abas button[aria-pressed='true'] {
+  color: #fff !important;
+  background: linear-gradient(135deg, #4e0b17, #a8304a) !important;
+}
+.he-secoes[data-aba='resumo'] > :deep(:not(#s1, #graf)),
+.he-secoes[data-aba='onde'] > :deep(:not(#diag, #quando, .dgdica)),
+.he-secoes[data-aba='pessoas'] > :deep(:not(#s4)),
+.he-secoes[data-aba='alertas'] > :deep(:not(#s5, #s6)),
+.he-secoes[data-aba='banco'] > :deep(:not(#s7, #s8, #s9)) {
+  display: none;
+}
+@media (max-width: 599px) {
+  .he-topo {
+    position: static;
+  }
+  .he-abas {
+    border-radius: 14px;
+  }
 }
 </style>

@@ -154,6 +154,26 @@ export function aplicarSel(V0, SEL) {
   return { ...V0, colabs, T, sem, dow, bases }
 }
 
+// as quatro colunas do banco de horas do RM: gerada (horas a mais), compensada (faltas e atrasos) e o saldo de
+// cada pessoa, que vai para positivo (a favor) ou negativo (devendo)
+export function saldos(colabs) {
+  const r = { gerada: 0, compensada: 0, positivo: 0, negativo: 0, nPositivo: 0, nNegativo: 0, saldo: 0 }
+  for (const c of colabs) {
+    const d = (c.ger || 0) - (c.comp || 0)
+    r.gerada += c.ger || 0
+    r.compensada += c.comp || 0
+    if (d > 0) {
+      r.positivo += d
+      r.nPositivo++
+    } else if (d < 0) {
+      r.negativo -= d
+      r.nNegativo++
+    }
+  }
+  r.saldo = r.gerada - r.compensada
+  return r
+}
+
 export const segunda = d => {
   const x = dtD(d)
   x.setDate(x.getDate() - ((x.getDay() + 6) % 7))

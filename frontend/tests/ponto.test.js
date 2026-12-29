@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { abrirCalendario, emPartes, juntarPartes, quantosDias, somarDias } from '../src/utils/ponto/calendario.js'
 import { escalaRedonda, evolucaoDosAlertas, principaisOfensores, rankingDeAlertas } from '../src/utils/ponto/ranking.js'
-import { ehProblema, resumoDoMes } from '../src/utils/ponto/folga.js'
+import { ehProblema, folgasTrabalhadas, gruposDeAlerta, NOMES_CURTOS, resumoDoMes } from '../src/utils/ponto/folga.js'
 import { htmlDasFolgas } from '../src/utils/ponto/relatorioFolgas.js'
 
 test('relatório de folgas marcadas mostra o antes e o depois dos dois dias', () => {
@@ -14,6 +14,12 @@ test('relatório de folgas marcadas mostra o antes e o depois dos dois dias', ()
   assert.match(texto, /Base: SLZ &amp; BCB · 2 folga\(s\) de 1 colaborador\(es\)/)
   assert.match(html, /ANA &lt;b&gt;/)
   assert.equal(html.match(/alterado na Escala/g).length, 1)
+})
+
+test('folgas trabalhadas da pessoa: folga ou feriado com batida, sem repetir as das contas do mês', () => {
+  const dia = (data, cod, batidas = [420]) => ({ data, cod, batidas })
+  const dias = [dia('2026-12-20', 'F'), dia('2026-12-21', 'T'), dia('2026-12-25', 'FE'), dia('2026-12-26', 'SA'), dia('2026-12-27', 'F', [])]
+  assert.deepEqual(folgasTrabalhadas({ dias, folgas: [{ trabalhadas: ['2026-12-06', '2026-12-20'] }] }), ['2026-12-06', '2026-12-20', '2026-12-25', '2026-12-26'])
 })
 
 test('calendário enxuto volta ao formato da tela', () => {
@@ -106,4 +112,21 @@ test('calendário em partes: junta os dias, fica com a conta mais nova do mês e
   for (const p of juntos) assert.deepEqual(p.dias.map(d => d.data), ['2027-01-30', '2027-01-31', '2027-02-01'])
   assert.deepEqual([juntos[1].folgas, juntos[1].alertas_folga.map(a => a.codigo)], [[{ mes: '2027-01', tiradas: 3 }], ['t3']])
   assert.deepEqual([juntos[0].dias[0].batidas, juntos[0].dias[0].cod], [[], ''])
+})
+
+test('fora do horário e folgas acima do mínimo só informam; o resto pede ação', () => {
+  const pede = ['jornada_longa', 'sem_batida', 'folga_abaixo', 'menos_folga', 'almoco_curto']
+  for (const codigo of pede) assert.equal(ehProblema({ codigo, nivel: 'atencao' }), true, codigo)
+  assert.equal(ehProblema({ codigo: 'desvio', nivel: 'atencao' }), false)
+  assert.equal(ehProblema({ codigo: 'folga_acima', nivel: 'info' }), false)
+})
+
+test('alertas na tela: todos têm lugar fixo, zerados ou não, e um código novo não some', () => {
+  const vazios = gruposDeAlerta([])
+  assert.deepEqual(vazios.flatMap(g => g.itens.map(c => c.codigo)).sort(), Object.keys(NOMES_CURTOS).sort())
+  const grupos = gruposDeAlerta([{ codigo: 'sem_batida', n: 4 }, { codigo: 'novidade', n: 2 }])
+  assert.deepEqual(grupos.map(g => g.titulo), vazios.map(g => g.titulo))
+  assert.deepEqual(grupos[1].itens.filter(c => c.n), [{ codigo: 'sem_batida', n: 4 }, { codigo: 'novidade', n: 2 }])
+  // o grupo informativo é o mesmo que a conta de "precisa de ação" deixa de fora
+  for (const g of grupos) for (const c of g.itens) assert.equal(ehProblema({ codigo: c.codigo }), g.tom !== 'info', c.codigo)
 })

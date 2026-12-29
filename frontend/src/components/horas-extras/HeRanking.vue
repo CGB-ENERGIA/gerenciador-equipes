@@ -64,3 +64,11 @@ function partes(c) {
   return ['ent', 'alm', 'sai'].map(k => ({ k, w: (Math.max(0, c[k]) / soma) * 100 }))
 }
 </script>
+
+<style scoped>
+/* aqui quase todos passam da meta: o vermelho cheio em toda linha não destacaria ninguém */
+.he-rank .tag.bad {
+  color: color-mix(in srgb, var(--bad) 80%, var(--ink));
+  background: color-mix(in srgb, var(--bad) 11%, var(--card));
+}
+</style>

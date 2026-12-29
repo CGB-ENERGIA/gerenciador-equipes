@@ -569,12 +569,10 @@ body.body--dark .he-raiz .grid tr.grp:hover td.nm,body.body--dark .he-raiz .grid
 .he-raiz .tag.bad{background:#d92d20;color:#fff}
 .he-raiz .tag.ok{background:color-mix(in srgb,var(--sai) 18%,var(--card))}
 .he-raiz{background-image:linear-gradient(135deg,transparent 0 60%,color-mix(in srgb,var(--acc) 4%,transparent) 60% 100%),radial-gradient(circle at 100% 0,color-mix(in srgb,var(--acc) 7%,transparent),transparent 40%)!important;background-attachment:fixed}
-body.body--dark .he-raiz #kpis .kpi:nth-child(3){color:#2a1d00}
 @media(prefers-reduced-motion:reduce){.he-raiz #kpis .kpi,.he-raiz #kpis .kpi:hover{transform:none!important}}
 .he-raiz #kpis .kpi:nth-child(2){--c1:#2f6fa8;--c2:#235684}
-.he-raiz #kpis .kpi:nth-child(3){--c1:var(--g4);--c2:var(--g4b);color:#fff}
-.he-raiz #kpis .kpi[data-st=bad]:nth-child(3){--c1:#d92d20;--c2:#a5190f}
-.he-raiz #kpis .kpi:nth-child(4){--c1:#5b6470;--c2:#434a54}
+.he-raiz #kpis .kpi:nth-child(3){--c1:#1f8a4c;--c2:#166a3a;color:#fff}
+.he-raiz #kpis .kpi:nth-child(4){--c1:#d92d20;--c2:#a5190f}
 .he-raiz #kpis .kpi:nth-child(5){--c1:#6b6b6b;--c2:#4a4a4a}
 .he-raiz #kpis .kpi[data-st]::before{display:block!important;content:attr(data-sttxt);position:absolute;right:12px;bottom:10px;font-size:12px;font-weight:700;background:rgba(255,255,255,.22);border-radius:999px;padding:1px 9px;width:auto;height:auto;left:auto;top:auto;border:0}
 .he-raiz #origem .kpi.opc[style*="--k"]{position:relative;overflow:hidden;border:0;color:#fff;box-shadow:0 6px 16px -8px rgba(0,0,0,.35);
@@ -650,6 +648,8 @@ body.body--dark .he-raiz .gleg .it.sel i{background:#14110f!important}
 
 /* indicador de meta: linha própria abaixo dos cinco do Resumo */
 .he-raiz #kpis .kpi:nth-child(6){grid-column:1/-1!important;min-height:0;--c1:#5b6470;--c2:#434a54}
+.he-raiz:not(.he-min-900) #kpis .kpi:nth-child(5){grid-column:1/-1!important;min-height:0}
+.he-raiz.he-max-640 #kpis .kpi .v,.he-raiz.he-max-640 #kpis .kpi:first-child .v{font-size:23px!important;white-space:nowrap}
 .he-raiz #kpis .kpi:nth-child(6)[data-st=ok]{--c1:#1f8a4c;--c2:#166a3a}
 .he-raiz #kpis .kpi:nth-child(6)[data-st=bad]{--c1:#d92d20;--c2:#a5190f}
 /* meta nas barras: total e percentual cada um na sua linha, sem quebrar o "h" */

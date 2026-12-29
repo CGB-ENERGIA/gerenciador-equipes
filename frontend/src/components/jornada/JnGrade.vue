@@ -20,8 +20,9 @@
         <div id="leg" class="leg">
           <span v-for="(v, k) in M.COD" :key="k"><i class="cell" :class="'c-' + k">{{ k }}</i>{{ v }}</span>
           <span><i class="cell c-T" style="font-size:8px;line-height:1">07:00<br>15:00</i>Plantão: o horário do turno aparece dentro da célula (manhã 07:00–15:00, tarde 15:00–23:00)</span>
+          <span><i class="leg-fer" />Fundo verde: feriado na base da equipe</span>
         </div>
-        <p class="note">Clique na linha de uma pessoa para ver e ajustar a escala dela por semana. Arraste sobre os dias para mudar vários de uma vez. No cabeçalho da equipe, o clique muda o dia de todos de uma vez. Ponto no canto = dia com batidas; traço escuro = ajuste manual; contorno rosa = regra violada. Batida em dia de repouso vira AR e o painel agenda sozinho a folga obrigatória (FO) no primeiro dia de trabalho disponível dentro do prazo, recalculando o resto do mês.</p>
+        <p class="note">Clique na linha de uma pessoa para ver e ajustar a escala dela por semana. Arraste sobre os dias para mudar vários de uma vez. Clique no nome da equipe para abrir a mesma janela com a lista das pessoas; a seta ao lado mostra a equipe na grade. No cabeçalho da equipe, clicar num dia muda esse dia para todos. Ponto no canto = dia com batidas; traço escuro = ajuste manual; contorno rosa = regra violada. Batida em dia de repouso vira AR e o painel agenda sozinho a folga obrigatória (FO) no primeiro dia de trabalho disponível dentro do prazo, recalculando o resto do mês.</p>
         </details>
       </div>
 
@@ -41,10 +42,10 @@
           </thead>
           <tbody>
             <template v-for="l in linhas.out" :key="l.t === 'g' ? 'g' + l.k : 'p' + l.o.e.mat">
-              <tr v-if="l.t === 'g'" class="grp" :data-g="l.k" style="cursor:pointer" @click="alternaGrupo(l.k)">
+              <tr v-if="l.t === 'g'" class="grp" :data-g="l.k" style="cursor:pointer" @click="abreEquipe(l)">
                 <td class="nm" style="text-align:left">
-                  <b :title="l.k">
-                    <input type="checkbox" :data-gs="l.k" title="Selecionar para editar várias equipes de uma vez" :checked="gSel.has(l.k)" @click.stop @change="marcaGrupo(l.k, $event.target.checked)">{{ l.op ? '▾' : '▸' }} {{ tituloGrupo(l) }}
+                  <b :title="l.k + ' · clique para ver a escala de cada pessoa'">
+                    <input type="checkbox" :data-gs="l.k" title="Selecionar para editar várias equipes de uma vez" :checked="gSel.has(l.k)" @click.stop @change="marcaGrupo(l.k, $event.target.checked)"><button type="button" class="abre" :aria-expanded="l.op" :aria-label="(l.op ? 'Recolher ' : 'Mostrar na grade as pessoas de ') + l.k" :title="l.op ? 'Recolher a equipe' : 'Mostrar as pessoas na grade'" @click.stop="alternaGrupo(l.k)"><JnSeta :lado="l.op ? 'baixo' : 'dir'" /></button><span role="button" tabindex="0" @keydown.enter.prevent="abreEquipe(l)">{{ tituloGrupo(l) }}</span>
                   </b>
                   <small>{{ cabGrupo(l).tp }}{{ cabGrupo(l).ciclos }} · {{ l.L.length }} pessoa(s)</small>
                   <small v-if="cabGrupo(l).mostraIni" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap" title="Dia em que o ciclo da equipe começa a contar. Define a partir de qual dia o padrão de trabalho/folga se repete.">
@@ -54,7 +55,7 @@
                   </small>
                 </td>
                 <td class="hrc" />
-                <td v-for="n in days" :key="n">
+                <td v-for="n in days" :key="n" :class="{ fer: l.L.some(o => feriado(o.e.base, n)) }" @click.stop="clicaCelulaGrupo(l.k, n)">
                   <button
                     type="button"
                     class="cell"
@@ -62,7 +63,6 @@
                     :data-gd="l.k"
                     :data-d="n"
                     :title="tituloCelulaGrupo(l, n)"
-                    @click.stop="clicaCelulaGrupo(l.k, n)"
                   >{{ cabGrupo(l).uni ? l.L[0].codes[n] : '·' }}</button>
                 </td>
                 <td colspan="4" class="sum" />
@@ -82,7 +82,7 @@
                   <small>{{ l.o.e.funcao || '' }}</small>
                 </td>
                 <td class="hrc" v-html="M.horPdf(l.o.e)" />
-                <td v-for="n in days" :key="n" @click.stop="abrePessoa(l.o.e.mat, n)">
+                <td v-for="n in days" :key="n" :class="{ fer: feriado(l.o.e.base, n) }" @click.stop="abrePessoa(l.o.e.mat, n)">
                   <button
                     class="cell"
                     :class="celulaClasse(l.o, n)"
@@ -173,7 +173,7 @@
                   <b>{{ x.c.nome }}</b>
                   <small>{{ x.c.chapa }} · {{ x.c.funcao || '' }}{{ x.base ? ' · ' + x.base : '' }} · <button type="button" class="lnk" :data-fgvolta="x.c.chapa" title="Volta para a escala de ciclo" @click.stop="J.setFora([x.c.chapa], false)">voltar à escala</button></small>
                 </td>
-                <td v-for="n in fgDays" :key="n">
+                <td v-for="n in fgDays" :key="n" :class="{ fer: feriado(x.base, n) }">
                   <button
                     type="button"
                     class="cell"
@@ -224,6 +224,7 @@
 
 <script setup>
 import { computed, inject, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import JnSeta from './JnSeta.vue'
 import { CODS } from '../../utils/jornada/semanas.js'
 
 const J = inject('jornada')
@@ -246,6 +247,16 @@ const days = computed(() => {
   const L = []
   for (let n = R.value.ma; n <= R.value.mb; n++) L.push(n)
   return L
+})
+// os feriados de cada base, inclusive os que são só dela: pintam a coluna do dia
+const feriado = computed(() => {
+  const porBase = (J.tick.value, new Map())
+  return (base, n) => {
+    if (!porBase.has(base)) porBase.set(base, new Map())
+    const dias = porBase.get(base)
+    if (!dias.has(n)) dias.set(n, M.isFer(n, base))
+    return dias.get(n)
+  }
 })
 const forced = computed(() => !!String(X.f.busca || '').trim() || X.f.soAl)
 const GR = computed(() => {
@@ -369,6 +380,11 @@ function celulaTitulo(o, n) {
 function abrePessoa(mat, n) {
   if (dMode.value) return
   J.abrirPop({ tipo: 'pessoa', mat, n })
+}
+// o cabeçalho da equipe abre a mesma janela com a lista das pessoas; a seta é que abre a equipe na grade
+function abreEquipe(l) {
+  if (dMode.value) return
+  J.abrirPop({ tipo: 'pessoa', mat: l.L[0].e.mat, lista: true })
 }
 function clicaCelulaGrupo(k, n) {
   if (dMode.value) return

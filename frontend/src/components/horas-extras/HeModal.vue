@@ -1,20 +1,24 @@
 <template>
   <div v-if="modal.aberto" id="modal" style="display: flex" @click.self="fechar" @keydown.esc="fechar">
     <div class="card">
-      <div class="row" style="justify-content: space-between">
-        <b v-if="modal.tipo === 'detalhe' && modal.colab">
-          {{ modal.colab.chapa }} —
-          <a href="#" class="lnk" title="Ver no banco de horas" @click.prevent="irParaBanco(modal.colab.chapa)">{{ modal.colab.nome }}</a>
-          · HE {{ fmt(modal.colab.total) }} · entrada {{ fmt(modal.colab.ent) }} · almoço {{ fmt(modal.colab.alm) }} · saída
-          {{ fmt(modal.colab.sai) }} · falta {{ fmt(modal.colab.fal) }} · {{ modal.colab.ci.base }} · {{ modal.colab.ci.setor }} · sup. {{ modal.colab.ci.sup }} · coord.
-          {{ modal.colab.ci.coord }} · equipe {{ modal.colab.ci.eq }}
-          <span v-if="metaPessoa" class="tag" :class="situacaoDaMeta(metaPessoa.pct)">meta {{ fmt(metaPessoa.meta) }} · {{ rotuloPct(metaPessoa.pct) }} usada</span>
-        </b>
-        <b v-else>{{ modal.titulo }}</b>
+      <div class="cab">
+        <div v-if="pessoa" class="quem">
+          <h2>{{ pessoa.nome }}</h2>
+          <div class="note">{{ [pessoa.chapa, pessoa.funcao, pessoa.ci.base, pessoa.ci.setor, pessoa.ci.eq && `equipe ${pessoa.ci.eq}`].filter(Boolean).join(' · ') }}</div>
+          <div class="note">{{ [pessoa.ci.sup && `Supervisor: ${pessoa.ci.sup}`, pessoa.ci.coord && `Coordenador: ${pessoa.ci.coord}`].filter(Boolean).join(' · ') }}</div>
+        </div>
+        <h2 v-else class="quem">{{ modal.titulo }}</h2>
+        <button v-if="pessoa && podeVerEscala" type="button" @click="irParaEscala">Ver na Escala</button>
+        <button v-if="pessoa" type="button" @click="irParaBanco(pessoa.chapa)">Ver no banco de horas</button>
         <button ref="botaoFechar" type="button" @click="fechar">Fechar</button>
       </div>
-      <div class="tbl" style="margin-top: 10px; max-height: 70vh">
-        <table id="dt">
+      <dl v-if="pessoa" class="numeros">
+        <div class="principal"><dt>HE considerada</dt><dd><HeHora :m="pessoa.total || 0" /></dd></div>
+        <div v-if="metaPessoa"><dt>Meta do período</dt><dd>{{ fmt(metaPessoa.meta) }} <span class="tag" :class="situacaoDaMeta(metaPessoa.pct)">{{ rotuloPct(metaPessoa.pct) }} usada</span></dd></div>
+        <div v-for="[nome, k, cor] in PARTES" :key="k"><dt><span class="dot" :style="{ background: `var(${cor})` }" />{{ nome }}</dt><dd><HeHora :m="pessoa[k] || 0" /></dd></div>
+      </dl>
+      <div class="tbl" style="margin-top: 10px; max-height: min(62vh, 640px)">
+        <table id="dt" :class="modal.tipo">
           <tbody v-if="modal.carregando">
             <tr><td>{{ modal.tipo === 'detalhe' ? 'Carregando o detalhe…' : 'Carregando…' }}</td></tr>
           </tbody>
@@ -84,6 +88,8 @@
 
 <script setup>
 import { computed, inject, nextTick, ref, watch } from 'vue'
+import { useRouter } from 'vue-router'
+import { PODE_VER_JORNADA, useSessao } from '../../composables/useSessao'
 import HeHora from './HeHora.vue'
 import { situacaoDoDia as situacao } from '../../utils/he/analise'
 import { DIAS, dbr, dtD, fmt } from '../../utils/he/formato'
@@ -95,6 +101,8 @@ const fechar = modalCtl.fechar
 const he = inject('he')
 const emit = defineEmits(['detalhe', 'banco'])
 const botaoFechar = ref(null)
+const pessoa = computed(() => (modal.tipo === 'detalhe' ? modal.colab : null))
+const PARTES = [['Entrada', 'ent', '--ent'], ['Almoço', 'alm', '--alm'], ['Saída', 'sai', '--sai'], ['Faltas', 'fal', '--bad']]
 // soma da coluna HE considerada (dia negativo abate), igual à HE do título
 const totalConsiderada = computed(() => modal.dias.reduce((t, r) => t + (r.tot || 0), 0))
 const metaPessoa = computed(() => {
@@ -110,6 +118,17 @@ watch(
     if (a) nextTick(() => botaoFechar.value?.focus())
   }
 )
+
+// a Escala abre no mês do fim do período, já na janela da pessoa
+const router = useRouter()
+const { temPermissao } = useSessao()
+const podeVerEscala = computed(() => temPermissao(PODE_VER_JORNADA))
+function irParaEscala() {
+  const { chapa } = pessoa.value
+  const ate = modal.dias.at(-1)?.data || he.d2
+  fechar()
+  router.push({ path: '/jornada', query: ate ? { mes: ate.slice(0, 7) } : {}, state: { pessoa: chapa } })
+}
 
 function irParaBanco(ch) {
   fechar()
@@ -131,6 +150,58 @@ const previstas = s => {
 </script>
 
 <style scoped>
+.cab {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 8px;
+}
+.quem {
+  flex: 1 1 320px;
+  min-width: 0;
+}
+.cab h2 {
+  margin: 0 0 2px;
+  font-size: 18px;
+}
+.numeros {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 12px 0 0;
+}
+.numeros > div {
+  flex: 1 1 130px;
+  padding: 8px 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+}
+.numeros dt {
+  font-size: 12px;
+  color: var(--mut);
+}
+.numeros dd {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.numeros .tag {
+  display: inline-block;
+  white-space: nowrap;
+  vertical-align: 3px;
+}
+/* previstas e batidas numa linha só, quando couber */
+.he-raiz #dt.detalhe td:nth-child(3),
+.he-raiz #dt.detalhe td:nth-child(4) {
+  min-width: 206px;
+}
+/* na tabela, cor suave: o vermelho cheio fica para quem passou da meta, no alto */
+.he-raiz #dt .tag.bad {
+  color: color-mix(in srgb, var(--bad) 80%, var(--ink));
+  background: color-mix(in srgb, var(--bad) 11%, var(--card));
+}
 /* o total fica sempre à vista, mesmo com a lista de dias rolando */
 .total td {
   position: sticky;

@@ -7,6 +7,10 @@
     :depois="depois"
     :posicao="equipe.indexOf(p) + 1"
     :total="p ? equipe.length : 1"
+    :equipe="lista"
+    :titulo-equipe="tituloEquipe"
+    :atual="p?.chapa"
+    :com-lista="comLista"
     :resumo="resumo"
     :semanas="semanas"
     :escolhidos="escolhidos"
@@ -14,6 +18,7 @@
     dica="O dia contornado mudou: riscado está o previsto e, embaixo, como ficou. Para vários dias, arraste, use Shift ou clique na semana."
     @fechar="emit('fechar')"
     @mes="d => emit('mes', d)"
+    @abrir="k => emit('pessoa', equipe.find(x => x.chapa === k))"
     @pessoa="d => emit('pessoa', equipe[equipe.indexOf(p) + d])"
     @escolher="L => (escolhidos = new Set([...L].sort()))"
   >
@@ -76,6 +81,8 @@ const props = defineProps({
   dia: { type: String, default: '' }, // já abre neste dia
   dias: { type: Array, required: true },
   equipe: { type: Array, required: true },
+  tituloEquipe: { type: String, default: '' },
+  comLista: { type: Boolean, default: false }, // aberta pelo cabeçalho da equipe
   periodo: { type: String, required: true },
   antes: { type: Boolean, default: true },
   depois: { type: Boolean, default: true },
@@ -97,6 +104,10 @@ watch(escolhidos, () => {
   salvo.value = ''
 })
 
+const lista = computed(() => props.equipe.map(x => ({
+  k: x.chapa, nome: x.nome, info: x.mudados ? x.mudados + (x.mudados === 1 ? ' dia mudou' : ' dias mudaram') : 'Como previsto',
+  alerta: x.semMotivo ? x.semMotivo + ' sem motivo' : '', cls: 'a'
+})))
 const nomeDia = d => (d.cod ? nomeCod(d.cod) + (d.horario ? ', ' + d.horario : '') : 'Sem escala')
 const hora = d => (d.entrada ? d.entrada + '–' + d.saida : '')
 const semanas = computed(() => {

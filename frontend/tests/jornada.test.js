@@ -48,6 +48,16 @@ test('escala do ciclo 5x2: trabalho de segunda a sexta, repouso no fim de semana
   assert.equal(M.base(e, M.dn('2026-12-23')), 'DES')
 })
 
+test('feriado de uma base só vale, e só aparece, para as equipes dela', () => {
+  const { G, M } = novo()
+  G.S.fer = [{ data: '2027-01-20', base: 'Bacabal', desc: 'Padroeiro' }]
+  const n = M.dn('2027-01-20')
+  assert.deepEqual([M.isFer(n, 'Bacabal'), M.isFer(n, 'Itapecuru')], [true, false])
+  assert.deepEqual([M.dhCls(n, 'Bacabal'), M.dhCls(n, 'Itapecuru'), M.dhCls(n)], ['fer', '', 'fer']) // sem base: o cabeçalho
+  assert.equal(M.dhTit(n), 'Feriado só de Bacabal: Padroeiro')
+  assert.equal(M.dhTit(n, 'Itapecuru'), '')
+})
+
 test('afastamento e férias valem no lugar do ciclo', () => {
   const { G, M } = novo()
   const e = emp()

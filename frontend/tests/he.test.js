@@ -364,3 +364,9 @@ test('cadastro (base-resumo) é reconhecido e recusado', () => {
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['CHAPA']]), 'Pessoas Alocadas')
   assert.equal(P.lerWorkbook(XLSX, wb).tipo, 'cadastro')
 })
+
+test('saldos: gerada, compensada, positivo e negativo como no banco do RM', () => {
+  const r = A.saldos([{ ger: 2400, comp: 600 }, { ger: 300, comp: 780 }, { ger: 60, comp: 60 }, {}])
+  assert.deepEqual(r, { gerada: 2760, compensada: 1440, positivo: 1800, negativo: 480, nPositivo: 1, nNegativo: 1, saldo: 1320 })
+  assert.equal(r.gerada - r.compensada, r.positivo - r.negativo)
+})

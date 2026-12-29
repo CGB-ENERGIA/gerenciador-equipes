@@ -102,3 +102,15 @@ function abrirGrupo(s) {
   )
 }
 </script>
+
+<style scoped>
+/* as duas tabelas lado a lado cabem sem rolagem para os lados: nome, base e títulos quebram a linha */
+.two th,
+.two td:nth-child(-n + 2) {
+  white-space: normal;
+}
+.two th,
+.two td {
+  padding-inline: 7px;
+}
+</style>

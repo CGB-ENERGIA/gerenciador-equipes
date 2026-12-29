@@ -5,12 +5,12 @@
     <div class="js-dentro">
       <header class="js-cab">
         <div class="js-quem">
-          <h2 id="jsNome">{{ nome }}</h2>
-          <p>{{ sub }}</p>
+          <h2 id="jsNome">{{ soLista ? tituloEquipe : nome }}</h2>
+          <p>{{ soLista ? equipe.length + ' pessoas. Escolha uma para ver a escala por semana.' : sub }}</p>
         </div>
-        <div v-if="total > 1" class="js-nav" role="group" aria-label="Pessoa da equipe">
+        <div v-if="total > 1 && !soLista" class="js-nav" role="group" aria-label="Pessoa da equipe">
           <button type="button" :disabled="posicao <= 1" aria-label="Pessoa anterior" title="Pessoa anterior da equipe" @click="emit('pessoa', -1)"><JnSeta lado="esq" /></button>
-          <span>{{ posicao }} de {{ total }} na equipe</span>
+          <button type="button" class="js-eq" :aria-expanded="lista" aria-controls="jsLista" :title="lista ? 'Esconder a lista da equipe' : 'Ver a lista da equipe'" @click="lista = !lista">{{ posicao }} de {{ total }} na equipe</button>
           <button type="button" :disabled="posicao >= total" aria-label="Próxima pessoa" title="Próxima pessoa da equipe" @click="emit('pessoa', 1)"><JnSeta /></button>
         </div>
         <div class="js-nav" role="group" aria-label="Mês">
@@ -21,12 +21,20 @@
         <button type="button" class="js-fecha" @click="emit('fechar')">Fechar</button>
       </header>
 
-      <ul v-if="resumo.length" class="js-resumo">
+      <ul v-if="resumo.length && !soLista" class="js-resumo">
         <li v-for="r in resumo" :key="r.t" :class="r.cls"><b>{{ r.v }}</b> {{ r.t }}</li>
       </ul>
 
-      <div class="js-corpo">
-        <div class="js-cal">
+      <div class="js-corpo" :class="{ 'com-lista': lista && !estreita }">
+        <nav v-if="lista" id="jsLista" ref="menu" class="js-lista" :aria-label="'Pessoas de ' + tituloEquipe" @keydown="aoTeclaLista">
+          <p v-if="!soLista"><b>{{ tituloEquipe }}</b><span>{{ equipe.length }} pessoas</span></p>
+          <button v-for="x in equipe" :key="x.k" type="button" :aria-current="x.k === atual ? 'true' : undefined" @click="abreDaLista(x.k)">
+            <b>{{ x.nome }}</b>
+            <span>{{ x.info }}</span>
+            <span v-if="x.alerta" :class="x.cls">{{ x.alerta }}</span>
+          </button>
+        </nav>
+        <div v-show="!soLista" class="js-cal">
           <div v-if="semanas.length" class="js-grade" role="group" :aria-label="'Dias de ' + periodo">
             <span class="js-th js-th-sem">Semana</span>
             <span v-for="(d, i) in ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom']" :key="d" class="js-th" :class="{ fds: i > 4 }">{{ d }}</span>
@@ -67,7 +75,7 @@
           <p v-else class="js-vazio">{{ vazio }}</p>
           <p v-if="semanas.length" class="note js-dica">{{ dica }}</p>
         </div>
-        <aside ref="lado" class="js-lado"><slot /></aside>
+        <aside v-show="!soLista" ref="lado" class="js-lado"><slot /></aside>
       </div>
     </div>
   </dialog>
@@ -86,6 +94,11 @@ const props = defineProps({
   depois: { type: Boolean, default: true },
   posicao: { type: Number, default: 1 },
   total: { type: Number, default: 1 },
+  // a equipe da pessoa, para trocar de uma para outra: [{ k, nome, info, alerta, cls }]
+  equipe: { type: Array, default: () => [] },
+  tituloEquipe: { type: String, default: '' },
+  atual: { type: String, default: '' }, // o k da pessoa aberta
+  comLista: { type: Boolean, default: false }, // já abre com a lista (veio do cabeçalho da equipe)
   resumo: { type: Array, default: () => [] }, // [{ v, t, cls }]
   // [{ k, rotulo, resumo: [{ t, cls }], dias: [7 × null | { s, num, cod, nome, hora, antes, marcas, dica, fora... }] }]
   semanas: { type: Array, default: () => [] },
@@ -93,12 +106,35 @@ const props = defineProps({
   vazio: { type: String, default: '' },
   dica: { type: String, default: 'Clique num dia para ver e ajustar. Para vários dias, arraste, use Shift ou clique na semana.' }
 })
-const emit = defineEmits(['fechar', 'pessoa', 'mes', 'escolher'])
+const emit = defineEmits(['fechar', 'pessoa', 'abrir', 'mes', 'escolher'])
 
 const caixa = ref(null)
 const lado = ref(null)
 const letra = c => (!c || c === 'BR' ? '–' : c)
 const dias = computed(() => props.semanas.flatMap(w => w.dias).filter(d => d && !d.vazio))
+
+// ---- a lista da equipe: ao lado do calendário; em tela estreita, no lugar dele ----
+const menu = ref(null)
+const mq = window.matchMedia('(max-width: 1180px)')
+const estreita = ref(mq.matches)
+const aoMudarLargura = ev => (estreita.value = ev.matches)
+mq.addEventListener('change', aoMudarLargura)
+const aberta = ref(props.comLista)
+const lista = computed({ get: () => aberta.value && props.equipe.length > 1, set: v => (aberta.value = v) })
+const soLista = computed(() => lista.value && estreita.value)
+const mostraAtual = () => nextTick(() => menu.value?.querySelector('[aria-current]')?.scrollIntoView({ block: 'nearest' }))
+watch([() => props.atual, lista], mostraAtual)
+function abreDaLista(k) {
+  if (estreita.value) aberta.value = false
+  if (k !== props.atual) emit('abrir', k)
+}
+function aoTeclaLista(ev) {
+  const p = { ArrowUp: 'previousElementSibling', ArrowDown: 'nextElementSibling' }[ev.key]
+  const b = p && ev.target[p]
+  if (b?.tagName !== 'BUTTON') return
+  ev.preventDefault()
+  b.focus()
+}
 
 // ---- escolher dias: clique, arraste, Shift (do último até aqui), Ctrl (soma ou tira) e a semana inteira ----
 let ancora = ''
@@ -145,8 +181,12 @@ onMounted(() => {
   caixa.value.showModal()
   const [s] = props.escolhidos
   if (s) caixa.value.querySelector('[data-s="' + s + '"]')?.focus()
+  else menu.value?.querySelector('[aria-current]')?.focus()
 })
-onBeforeUnmount(() => caixa.value?.close())
+onBeforeUnmount(() => {
+  mq.removeEventListener('change', aoMudarLargura)
+  caixa.value?.close()
+})
 </script>
 
 <style scoped>
@@ -223,6 +263,13 @@ onBeforeUnmount(() => caixa.value?.close())
   width: 34px;
   padding: 0 !important;
 }
+.jn-raiz .js-nav .js-eq {
+  width: auto;
+  padding: 0 12px !important;
+}
+.jn-raiz .js-cab .js-eq[aria-expanded='true'] {
+  background: rgba(255, 255, 255, 0.2) !important;
+}
 .jn-raiz .js-cab button:hover:not(:disabled) {
   background: rgba(255, 255, 255, 0.16) !important;
 }
@@ -264,6 +311,77 @@ onBeforeUnmount(() => caixa.value?.close())
   min-height: 0;
   overflow: hidden;
 }
+.js:has(.com-lista) {
+  width: min(1440px, calc(100vw - 32px));
+}
+.js-corpo.com-lista {
+  grid-template-columns: 232px minmax(0, 1fr) 340px;
+}
+.js-lista {
+  padding: 12px 10px 16px;
+  border-right: 1px solid var(--line);
+}
+.js-lista p {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin: 0 0 8px;
+  padding: 0 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+.js-lista p span {
+  font-size: 12px;
+  color: var(--muted);
+}
+.jn-raiz .js-lista button {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 1px;
+  width: 100%;
+  min-height: 44px !important;
+  margin: 0 0 2px;
+  padding: 7px 10px !important;
+  border: 1px solid transparent !important;
+  border-radius: 9px !important;
+  background: none !important;
+  color: var(--muted) !important;
+  font-size: 12px !important;
+  font-weight: 500 !important;
+  line-height: 1.35;
+  text-align: left;
+}
+.jn-raiz .js-lista button b {
+  color: var(--fg);
+  font-size: 12.5px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.jn-raiz .js-lista button:hover {
+  background: var(--sunken) !important;
+}
+.jn-raiz .js-lista button[aria-current] {
+  border-color: var(--line-accent) !important;
+  background: var(--accent-soft) !important;
+}
+.jn-raiz .js-lista button[aria-current] b {
+  font-weight: 700;
+}
+.jn-raiz .js-lista button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent);
+  outline-offset: -1px;
+}
+.js-lista .v {
+  color: var(--nao);
+  font-weight: 700;
+}
+.js-lista .a {
+  color: var(--par);
+  font-weight: 700;
+}
+.js-lista,
 .js-cal,
 .js-lado {
   min-height: 0;
@@ -478,6 +596,9 @@ onBeforeUnmount(() => caixa.value?.close())
 .jn-raiz .js-dia.mudou .cell {
   width: 25px;
 }
+.jn-raiz .com-lista .js-dia.mudou .cell {
+  width: 22px;
+}
 .jn-raiz .js-dia .cell.era {
   opacity: 0.55;
 }
@@ -504,6 +625,13 @@ onBeforeUnmount(() => caixa.value?.close())
     }
   }
 }
+@media (max-width: 1180px) {
+  /* aqui a lista fica sozinha, no lugar do calendário */
+  .js-lista {
+    grid-column: 1 / -1;
+    border-right: 0;
+  }
+}
 @media (max-width: 1100px) {
   .js-corpo {
     grid-template-columns: minmax(0, 1fr) 310px;
@@ -511,6 +639,9 @@ onBeforeUnmount(() => caixa.value?.close())
   .js-grade {
     grid-template-columns: 92px repeat(7, minmax(0, 1fr));
     gap: 4px;
+  }
+  .jn-raiz .js-dia .cell {
+    width: 24px;
   }
 }
 @media (max-width: 900px) {

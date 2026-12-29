@@ -8,6 +8,10 @@
     :depois="iMes < M.MESES.length - 1"
     :posicao="equipe.indexOf(e.mat) + 1"
     :total="equipe.length"
+    :equipe="lista"
+    :titulo-equipe="tituloEquipe"
+    :atual="e.mat"
+    :com-lista="!!p.lista"
     :resumo="resumo"
     :semanas="semanas"
     :escolhidos="dias"
@@ -15,6 +19,7 @@
     @fechar="J.fecharPop()"
     @mes="d => J.trocaMes(M.MESES[iMes + d])"
     @pessoa="d => abre(equipe[equipe.indexOf(e.mat) + d])"
+    @abrir="abre"
     @escolher="escolher"
   >
     <div v-if="!soVe" class="ep-abas" role="tablist">
@@ -122,6 +127,20 @@ const equipe = computed(() => {
   const L = J.VIS.value.filter(x => M.gk(x.e) === k).map(x => x.e.mat)
   return L.includes(e.value.mat) ? L : [e.value.mat]
 })
+// na lista da equipe: o mês de cada um em uma linha, e o alerta mais grave
+const lista = computed(() => {
+  J.tick.value // eslint-disable-line no-unused-expressions
+  return equipe.value.map(mat => {
+    const x = J.EV.value.find(y => y.e.mat === mat) || M.evalEmp(M.empOf(mat), X.mes)
+    const v = x.al.filter(y => y.sev === 'v').length
+    const a = x.al.filter(y => y.sev === 'a').length
+    return {
+      k: mat, nome: x.e.nome, info: x.trab + ' de trabalho, ' + x.rep + (x.rep === 1 ? ' folga' : ' folgas'),
+      alerta: v ? v + (v > 1 ? ' violações' : ' violação') : a ? a + (a > 1 ? ' pontos de atenção' : ' ponto de atenção') : '', cls: v ? 'v' : 'a'
+    }
+  })
+})
+const tituloEquipe = computed(() => (J.tick.value, M.gk(e.value)))
 const sub = computed(() => (J.tick.value, [e.value.mat, e.value.funcao, e.value.base + ' · ' + e.value.equipe, M.horTxt(e.value).replace(/ · .*$/, '')].filter(Boolean).join('  |  ')))
 const iMes = computed(() => M.MESES.indexOf(J.mes.value))
 const nomeMes = computed(() => M.MN[+J.mes.value.slice(5) - 1] + '/' + J.mes.value.slice(0, 4))
@@ -183,8 +202,8 @@ const diasMes = computed(() => {
     out.push({
       s, n, d, c, b: M.base(e.value, n), aj, cod, trab, pm: H ? H.pm : 0, sob, fora, hora, nome: nomeCurto(cod), marcas,
       num: +s.slice(8) + (fora || +s.slice(8) === 1 ? ' ' + M.MN[+s.slice(5, 7) - 1] : ''),
-      cls: M.dhCls(n), hoje: s === M.HOJE, ruim: !fora && o.value.bad.has(n), no: n >= R.a && n <= R.b,
-      dica: M.WDN[M.wd(n)] + ' ' + M.br(s) + ' · ' + (M.COD[cod] || cod) + (hora ? ' ' + hora : '') + (M.dhTit(n) ? ' · ' + M.dhTit(n) : '') + (marcas.length ? ' · ' + marcas.join(', ') : '')
+      cls: M.dhCls(n, e.value.base), hoje: s === M.HOJE, ruim: !fora && o.value.bad.has(n), no: n >= R.a && n <= R.b,
+      dica: M.WDN[M.wd(n)] + ' ' + M.br(s) + ' · ' + (M.COD[cod] || cod) + (hora ? ' ' + hora : '') + (M.dhTit(n, e.value.base) ? ' · ' + M.dhTit(n, e.value.base) : '') + (marcas.length ? ' · ' + marcas.join(', ') : '')
     })
   }
   return out

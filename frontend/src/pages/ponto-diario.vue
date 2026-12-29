@@ -5,7 +5,7 @@
     <q-page-container>
       <q-page class="q-pa-md">
         <q-card class="cartao-painel barra-fixa q-mb-md q-pa-sm">
-          <div class="row items-center q-gutter-sm q-mb-sm">
+          <div class="row items-center q-gutter-sm">
             <q-btn-toggle
               v-model="painel"
               no-caps
@@ -29,7 +29,7 @@
                 type="date"
                 stack-label
                 label="A partir de"
-                style="width: 160px"
+                style="width: 128px"
                 @update:model-value="v => v && mudarInicio(v)"
               />
               <q-input
@@ -40,7 +40,7 @@
                 stack-label
                 label="Até"
                 title="Último dia do calendário. Pode ser um dia sem batidas"
-                style="width: 160px"
+                style="width: 128px"
                 :min="inicioDoPeriodo || undefined"
                 :disable="!inicioDoPeriodo"
                 @update:model-value="v => v && mudarFim(v)"
@@ -77,9 +77,21 @@
             />
             <q-btn flat round dense icon="chevron_right" aria-label="Próximo dia" :disable="!podeAvancar" @click="mover(1)" />
             </template>
-            <q-btn v-if="temFiltro" flat no-caps icon="filter_alt_off" label="Limpar filtros" @click="limparFiltros" />
+            <q-btn
+              no-caps
+              unelevated
+              icon="tune"
+              :color="nFiltros ? 'primary' : undefined"
+              :class="{ 'filtros__botao': !nFiltros }"
+              :label="nFiltros ? `Filtros (${nFiltros})` : 'Filtros'"
+              :title="filtrosPorExtenso || 'Buscar por chapa ou nome, base, supervisor, equipe…'"
+              :aria-expanded="verFiltros"
+              aria-controls="linha-filtros"
+              @click="verFiltros = !verFiltros"
+            />
+            <q-btn v-if="nFiltros" flat round dense icon="filter_alt_off" title="Limpar os filtros" aria-label="Limpar os filtros" @click="limparFiltros" />
           </div>
-          <div class="filtros">
+          <div v-if="verFiltros" id="linha-filtros" class="filtros q-mt-sm">
             <q-input v-model="busca" class="filtros__busca" dense outlined clearable debounce="250" label="Buscar por chapa ou nome" />
             <FiltroMultiplo v-for="f in FILTROS" :key="f.campo" v-model="filtros[f.campo]" :rotulo="f.rotulo" :opcoes="opcoes[f.campo]" />
           </div>
@@ -112,7 +124,7 @@
               <q-icon name="groups" class="indicador__icone" aria-hidden="true" />
             </button>
             <button type="button" class="indicador" :class="{ ativo: soAlerta && !codigo }" style="--cor: #b7791f" @click="soAlerta = !soAlerta; codigo = ''">
-              <span class="indicador__rotulo">Com alerta</span>
+              <span class="indicador__rotulo">Precisam de ação</span>
               <span class="indicador__numero">{{ nAlerta }}</span>
               <span class="indicador__nota">{{ filtradas.length ? Math.round((100 * totalComAlerta) / filtradas.length) : 0 }}% do dia</span>
               <q-icon :name="soAlerta && !codigo ? 'close' : 'arrow_forward'" class="indicador__seta" aria-hidden="true" />
@@ -131,10 +143,8 @@
             </button>
           </div>
 
-          <q-card class="cartao-painel q-pa-md q-mb-md">
-            <div class="cartao-painel__titulo">Alertas do dia</div>
-            <div class="text-caption q-mb-sm">Clique para filtrar a lista.</div>
-            <ChipsDeAlerta :codigos="codigosDoDia" :escolhido="codigo" :artigos="dados.artigos" :graves="GRAVES" vazio="Nenhum alerta neste dia." @escolher="c => (codigo = c)" />
+          <q-card class="cartao-painel q-px-md q-py-sm q-mb-md">
+            <ChipsDeAlerta :codigos="codigosDoDia" :escolhido="codigo" :artigos="dados.artigos" :graves="GRAVES" titulo="Alertas do dia" @escolher="c => (codigo = c)" />
           </q-card>
 
           <section class="secao q-mb-lg">
@@ -146,7 +156,7 @@
               <q-chip v-if="codigo" removable color="primary" text-color="white" @remove="codigo = ''">
                 {{ codigo === 'graves' ? 'Alertas graves' : dados.artigos?.[codigo] }}
               </q-chip>
-              <q-toggle v-if="!fechadas.espelho" v-model="soAlerta" dense label="Só com alerta" />
+              <q-toggle v-if="!fechadas.espelho" v-model="soAlerta" dense label="Só quem precisa de ação" />
               <div class="text-caption">{{ linhas.length }} pessoa(s)</div>
               <template v-if="podeMarcar && !fechadas.espelho">
                 <q-space />
@@ -280,21 +290,14 @@
         </template>
 
         <template v-else-if="painel === 'calendario'">
-          <q-card class="cartao-painel q-pa-md q-mb-md">
+          <q-card class="cartao-painel q-px-md q-py-sm q-mb-md">
             <div class="row items-center q-gutter-sm">
-              <div>
-                <div class="cartao-painel__titulo">Calendário de {{ dataBR(diasCal[0]) }} a {{ dataBR(diasCal[diasCal.length - 1]) }}</div>
-                <div class="text-caption">
-                  Dia com ponto carregado mostra a primeira e a última batida; sem ponto, o código da Escala. Clique numa célula
-                  para ver as batidas da pessoa em todo o período.
-                </div>
-              </div>
-              <q-space />
-              <q-toggle v-model="soAlertaCal" dense label="Só com alerta" />
+              <div class="cartao-painel__titulo" style="flex: 1 1 260px; min-width: 0">Calendário de {{ dataBR(diasCal[0]) }} a {{ dataBR(diasCal[diasCal.length - 1]) }}</div>
+              <q-toggle v-model="soAlertaCal" dense label="Só quem precisa de ação" />
               <q-btn flat dense no-caps label="Abrir todas" @click="abrirTodas" />
               <q-btn flat dense no-caps label="Recolher" @click="recolherTodas" />
             </div>
-            <ChipsDeAlerta class="q-mt-sm" :codigos="codigosCal" :escolhido="codigoCal" :artigos="dados.artigos" :graves="GRAVES" vazio="Nenhum alerta neste período." @escolher="c => (codigoCal = c)" />
+            <ChipsDeAlerta class="q-mt-xs" :codigos="codigosCal" :escolhido="codigoCal" :artigos="dados.artigos" :graves="GRAVES" titulo="Alertas do período" @escolher="c => (codigoCal = c)" />
           </q-card>
 
           <div v-if="!calFiltrado.length && !carregando" class="text-caption q-pa-md">
@@ -321,7 +324,7 @@
                     <tr v-if="l.grupo" class="grade__grupo" @click="alternar(l.id)">
                       <td class="grade__pessoa" colspan="2">
                         <b>{{ l.aberto ? '▾' : '▸' }} {{ l.id }}</b>
-                        <small>{{ l.n }} pessoa(s){{ l.comAlerta ? ` · ${l.comAlerta} com alerta` : '' }}</small>
+                        <small>{{ l.n }} pessoa(s){{ l.comAlerta ? ` · ${l.comAlerta} ${l.comAlerta > 1 ? 'precisam' : 'precisa'} de ação` : '' }}</small>
                       </td>
                       <td :colspan="diasCal.length + 3" />
                     </tr>
@@ -336,7 +339,7 @@
                           type="button"
                           class="cel"
                           :class="classeCelula(d, l)"
-                          :title="tituloDaCelula(d)"
+                          :title="tituloDaCelula(d, true)"
                           @click="abrirCelula(l.p.chapa, d.data)"
                         >
                           <template v-if="d.batidas.length">
@@ -360,6 +363,7 @@
                       </td>
                       <td class="grade__situacao">
                         <span v-if="l.nAlertas" class="selo" :class="l.grave ? 'grave' : 'atencao'" :title="l.motivos">{{ l.nFiltrados ? `${l.nFiltrados} de ${l.nAlertas}` : l.nAlertas }} alerta(s)</span>
+                        <span v-else-if="l.motivos" class="text-caption" :title="l.motivos">Só informativo</span>
                         <span v-else class="grade__ok">Conforme</span>
                       </td>
                     </tr>
@@ -370,10 +374,15 @@
             <div v-if="ocultas" class="text-center q-mt-sm">
               <q-btn flat no-caps :label="`Mostrar mais (${ocultas} pessoa(s))`" @click="vezesMais++" />
             </div>
-            <div class="legenda text-caption q-mt-sm">
+            <div class="text-caption q-mt-sm">
+              Dia com ponto carregado mostra a primeira e a última batida; sem ponto, o código da Escala. Clique num dia para ver o
+              período da pessoa por semana{{ podeMarcar ? ' e, se ela trabalhou na folga, marcar outro dia' : '' }}.
+            </div>
+            <div class="legenda text-caption q-mt-xs">
               <span v-for="(nome, cod) in LEGENDA" :key="cod" class="legenda__item"><i class="cel" :class="`c-${cod}`">{{ cod }}</i>{{ nome }}</span>
               <span class="legenda__item"><i class="cel cel--batida"><b>07:00</b><i>17:00</i></i>Batidas do dia</span>
-              <span class="legenda__item"><i class="cel cel--alerta" />Alerta</span>
+              <span class="legenda__item"><i class="cel cel--batida cel--na-folga"><b>07:00</b><i>17:00</i></i>Trabalhou na folga ou no feriado{{ podeMarcar ? ': clique para marcar outro dia' : '' }}</span>
+              <span class="legenda__item"><i class="cel cel--alerta" />Precisa de ação</span>
               <span class="legenda__item"><i class="cel cel--grave" />Alerta grave (CLT)</span>
             </div>
           </template>
@@ -413,7 +422,7 @@
 
     <q-dialog :model-value="aberta !== null" @update:model-value="aberta = null" @show="mostrarDiaAberto">
       <!-- a caixa cresce até caber o texto dos alertas; passando de 1500px (ou da tela) a tabela ganha barra de rolagem -->
-      <q-card v-if="aberta" style="width: max-content; min-width: min(1080px, 96vw); max-width: min(1500px, 96vw)">
+      <q-card v-if="aberta" :style="porSemana ? 'width: min(1240px, 96vw); max-width: 96vw' : 'width: max-content; min-width: min(1080px, 96vw); max-width: min(1500px, 96vw)'">
         <q-card-section class="row items-center q-pb-sm">
           <div>
             <div class="text-h6">{{ aberta.nome }}</div>
@@ -436,6 +445,29 @@
             </div>
           </div>
         </q-card-section>
+        <q-card-section v-if="aberta.periodo" class="q-pt-none row items-center q-gutter-md">
+          <q-btn-toggle v-model="visaoCaixa" no-caps unelevated rounded dense class="abas-pill" toggle-color="primary" aria-label="Como ver o período" :options="[{ label: 'Por semana', value: 'semanas' }, { label: 'Tabela', value: 'tabela' }]" />
+          <div class="caixa-totais">
+            <span>Previsto <b>{{ duracao(totaisHistorico.previsto) }}</b></span>
+            <span>Trabalhado <b>{{ duracao(totaisHistorico.trabalhado) }}</b></span>
+            <span>Saldo <b :class="classeSaldo(totaisHistorico.trabalhado - totaisHistorico.previsto)">{{ duracao(totaisHistorico.trabalhado - totaisHistorico.previsto) }}</b></span>
+            <span v-for="m in aberta.meses" :key="m.mes" :title="m.titulo">Folgas de {{ m.mes }} <b :class="`folgas--${m.situacao}`">{{ m.programadas }}/{{ m.minimo }}</b></span>
+          </div>
+        </q-card-section>
+        <q-card-section v-if="porSemana" class="q-pt-none">
+          <PontoSemanas :dias="aberta.dias" :selecionado="aberta.diaAberto" :ultimo="ultimoPonto" :artigos="dados.artigos" @escolher="d => abrirCelula(aberta.chapa, d)">
+            <FolgaPeloCalendario v-if="mostraFolga" :key="`${aberta.chapa}|${aberta.diaAberto}`" :chapa="aberta.chapa" :trabalhadas="aberta.trabalhadas" :clicado="aberta.diaDaFolga" @mudou="folgaPeloCalendario" />
+            <section v-if="aberta.sugestoes.length">
+              <b>Sugestões de ajuste</b>
+              <div v-for="s in aberta.sugestoes" :key="s.tipo" class="q-mt-xs"><b>{{ s.texto }}</b><div class="text-caption">{{ s.motivo }}</div></div>
+            </section>
+            <div v-else-if="aberta.completando" class="row items-center q-gutter-sm text-caption" role="status"><q-spinner color="primary" size="16px" /><span>Buscando as sugestões do dia…</span></div>
+          </PontoSemanas>
+        </q-card-section>
+        <template v-else>
+        <q-card-section v-if="mostraFolga" class="q-pt-none">
+          <FolgaPeloCalendario :key="`${aberta.chapa}|${aberta.diaAberto}`" :chapa="aberta.chapa" :trabalhadas="aberta.trabalhadas" :clicado="aberta.diaDaFolga" @mudou="folgaPeloCalendario" />
+        </q-card-section>
         <q-card-section v-if="!dados.calendario && carregandoCal" class="q-pt-none row items-center q-gutter-sm" role="status">
           <q-spinner color="primary" size="18px" />
           <span class="text-caption">Buscando os próximos dias na escala…</span>
@@ -447,7 +479,7 @@
               v-for="d in proximos"
               :key="d.data"
               class="grade__celula"
-              :class="[celulaEscala(d).classe, { 'grade__celula--alerta': d.alertas.length, 'grade__celula--grave': d.alertas.some(a => a.nivel === 'grave') }]"
+              :class="[celulaEscala(d).classe, { 'grade__celula--alerta': d.alertas.some(ehProblema), 'grade__celula--grave': d.alertas.some(a => a.nivel === 'grave') }]"
               :title="tituloDaCelula(d)"
             >
               <small>{{ semana(d.data) }} {{ d.data.slice(8) }}</small>
@@ -507,6 +539,7 @@
           </q-markup-table>
           </div>
         </q-card-section>
+        </template>
       </q-card>
     </q-dialog>
   </q-layout>
@@ -515,13 +548,15 @@
 <script setup>
 import { semAcento } from '../utils/texto'
 import { abrirCalendario, emPartes, juntarPartes, quantosDias, somarDias } from '../utils/ponto/calendario'
-import { DIAS_DE_FOLGA, CODIGOS_DE_FOLGA, ehProblema, resumoDoMes } from '../utils/ponto/folga'
+import { DIAS_DE_FOLGA, CODIGOS_DE_FOLGA, ehProblema, folgasTrabalhadas, resumoDoMes, trabalhouNaFolga } from '../utils/ponto/folga'
 import { computed, nextTick, onMounted, onBeforeUnmount, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CabecalhoApp from '../components/CabecalhoApp.vue'
 import ChipsDeAlerta from '../components/ponto/ChipsDeAlerta.vue'
+import FolgaPeloCalendario from '../components/ponto/FolgaPeloCalendario.vue'
 import FolgasMarcadas from '../components/ponto/FolgasMarcadas.vue'
 import MarcarFolga from '../components/ponto/MarcarFolga.vue'
+import PontoSemanas from '../components/ponto/PontoSemanas.vue'
 import PainelRanking from '../components/ponto/PainelRanking.vue'
 import FiltroMultiplo from '../components/folgas/FiltroMultiplo.vue'
 import { PODE_EDITAR_ESCALA, PODE_VER_JORNADA, useSessao } from '../composables/useSessao'
@@ -634,6 +669,7 @@ const busca = ref('')
 const soAlerta = ref(false)
 const codigo = ref('')
 const filtros = reactive(Object.fromEntries(FILTROS.map(f => [f.campo, []])))
+const verFiltros = ref(false) // a linha de filtros só aparece quando o botão Filtros abre
 const aberta = ref(null)
 const paginacao = ref({ rowsPerPage: 50, sortBy: 'alertas', descending: true })
 const carregandoDia = ref(false)
@@ -654,10 +690,13 @@ const diasGuardados = new Map()
 const calendariosGuardados = new Map()
 const rankingsGuardados = new Map()
 // a Escala mudou (folga excluída) ou pediram para atualizar: nada do que está guardado vale
-function esvaziar() {
+function guardadosVazios() {
   diasGuardados.clear()
   calendariosGuardados.clear()
   rankingsGuardados.clear()
+}
+function esvaziar() {
+  guardadosVazios()
   dados.value = { ...dados.value, calendario: null }
   carregarDia(dados.value.dia)
 }
@@ -964,13 +1003,14 @@ function celulaEscala(d) {
   }
   return { texto: CODIGOS[d.cod] || d.cod, classe: ['grade__celula--folga'] }
 }
-const tituloDaCelula = d =>
+const tituloDaCelula = (d, naGrade = false) =>
   [
     `${dataBR(d.data)} (${semana(d.data)})`,
     d.hb && d.s?.[0] ? `Previsto ${previsto(d.s)}` : CODIGOS[d.cod] || d.cod,
     d.sobreaviso ? 'Sobreaviso trabalhado: pode ser acionado' : '',
     d.batidas.length ? `Batidas ${batidas(d.batidas)}` : '',
-    ...d.alertas.map(a => `${dados.value.artigos?.[a.codigo] || a.codigo}: ${a.detalhe}`)
+    ...d.alertas.map(a => `${dados.value.artigos?.[a.codigo] || a.codigo}: ${a.detalhe}`),
+    naGrade && podeMarcar.value && trabalhouNaFolga(d) ? 'Clique para marcar outro dia de folga' : ''
   ]
     .filter(Boolean)
     .join('\n')
@@ -984,7 +1024,7 @@ const temOFiltrado = (d, l) => {
 const classeCelula = (d, l) => [
   d.batidas.length ? 'cel--batida' : `c-${d.cod}`,
   codigoCal.value && (temOFiltrado(d, l) ? 'destacado' : 'apagado'),
-  { 'cel--st': d.sobreaviso, 'cel--alerta': d.alertas.length, 'cel--grave': d.alertas.some(a => a.nivel === 'grave') }
+  { 'cel--na-folga': trabalhouNaFolga(d), 'cel--st': d.sobreaviso, 'cel--alerta': d.alertas.some(ehProblema), 'cel--grave': d.alertas.some(a => a.nivel === 'grave') }
 ]
 
 const ultimoPonto = computed(() => {
@@ -1058,7 +1098,8 @@ function recolherTodas() {
 }
 
 function resumoDaPessoa(p) {
-  const alertas = alertasDe(p).filter(ehProblema)
+  const todos = alertasDe(p)
+  const alertas = todos.filter(ehProblema)
   const dia = p.dias.find(d => d.hb && d.s?.[0])
   return {
     id: p.chapa,
@@ -1066,9 +1107,9 @@ function resumoDaPessoa(p) {
     horario: dia ? previsto(dia.s) : '—',
     trabalhados: p.dias.filter(d => d.batidas.length).length,
     meses: p.folgas.map(resumoDoMes),
-    motivos: [...new Set(alertas.map(a => dados.value.artigos?.[a.codigo] || a.codigo))].join('; ') || undefined,
+    motivos: [...new Set((alertas.length ? alertas : todos).map(a => dados.value.artigos?.[a.codigo] || a.codigo))].join('; ') || undefined,
     nAlertas: alertas.length,
-    nFiltrados: alertas.filter(a => a.codigo === codigoCal.value).length,
+    nFiltrados: todos.filter(a => a.codigo === codigoCal.value).length,
     folgasTrabalhadas: new Set(p.folgas.flatMap(c => c.trabalhadas)),
     grave: alertas.some(a => a.nivel === 'grave')
   }
@@ -1094,27 +1135,54 @@ const montagem = computed(() => {
 const linhasCal = computed(() => montagem.value.saida)
 const ocultas = computed(() => montagem.value.ocultas)
 
+// a caixa aberta pelo calendário mostra o período por semana ou em tabela; a escolha fica guardada no navegador
+const CHAVE_CAIXA = 'ponto-diario-caixa'
+const visaoCaixa = ref('semanas')
+try {
+  if (localStorage.getItem(CHAVE_CAIXA) === 'tabela') visaoCaixa.value = 'tabela'
+} catch { /* navegador sem localStorage: por semana */ }
+watch(visaoCaixa, v => {
+  try {
+    localStorage.setItem(CHAVE_CAIXA, v)
+  } catch { /* só não fica guardado */ }
+})
+const porSemana = computed(() => Boolean(aberta.value?.periodo) && visaoCaixa.value === 'semanas')
+const mostraFolga = computed(() => podeMarcar.value && Boolean(aberta.value?.periodo) && (aberta.value.trabalhadas.length > 0 || marcouPeloCalendario.value))
+
 const calendarioPorChapa = computed(() => Object.fromEntries((dados.value.calendario || []).map(e => [e.chapa, e])))
 const proximos = computed(() =>
-  (calendarioPorChapa.value[aberta.value?.chapa]?.dias || []).filter(d => d.data > dados.value.dia).slice(0, 10)
+  (calendarioPorChapa.value[aberta.value?.chapa]?.dias || []).filter(d => d.data > (aberta.value?.diaAberto || dados.value.dia)).slice(0, 10)
 )
 // aberta pelo calendário, a caixa mostra as batidas do período filtrado inteiro, seja qual for o dia clicado
 function doPeriodo(cal, data) {
   const ate = ultimoPonto.value
+  const trabalhadas = folgasTrabalhadas(cal)
+  const clicado = cal.dias.find(d => d.data === data)
+  // o dia clicado já entra na marcação de folga: é a folga trabalhada ou, sem batida, o dia que pode virar folga
+  const serve = clicado && (trabalhouNaFolga(clicado) || (!clicado.batidas.length && clicado.hb && trabalhadas.some(d => d.slice(0, 7) === data.slice(0, 7))))
   return {
     periodo: [diasCal.value[0], ate && ate < diasCal.value.at(-1) ? ate : diasCal.value.at(-1)],
     diaAberto: data,
+    dias: cal.dias,
+    meses: cal.folgas.map(resumoDoMes),
+    trabalhadas,
+    diaDaFolga: serve ? data : '',
     historico: cal.dias
       .filter(d => d.data <= ate && (d.batidas.length || d.hb || d.cod))
       .map(d => ({ data: d.data, batidas: d.batidas, previsto: d.s, ht: d.ht || 0, hb: d.hb, cod: d.cod, alertas: d.alertas.map(a => a.codigo) }))
   }
 }
-async function abrirPessoa(chapa, data = '') {
-  // clicou antes de o dia chegar: espera, para a caixa abrir completa
-  if (!dados.value.diaPronto) await emCurso
+// a caixa abre na hora com o que o calendário já sabe; o que é só do dia (as sugestões) chega depois
+async function abrirPessoa(chapa, data = '', espera = dados.value.diaPronto ? null : emCurso) {
+  montarCaixa(chapa, data, Boolean(espera))
+  if (!espera) return
+  await espera
+  if (aberta.value?.chapa === chapa && aberta.value.diaAberto === data) montarCaixa(chapa, data)
+}
+function montarCaixa(chapa, data, completando = false) {
   const cal = calendarioPorChapa.value[chapa]
   if (!cal) return
-  const pessoa = dados.value.pessoas.find(p => p.chapa === chapa) || (dados.value.pessoas_sem_dia || []).find(p => p.chapa === chapa)
+  const pessoa = completando ? null : dados.value.pessoas.find(p => p.chapa === chapa) || (dados.value.pessoas_sem_dia || []).find(p => p.chapa === chapa)
   aberta.value = {
     // sem linha no dia escolhido (ponto daquele dia incompleto ou pessoa sem batida): só o que o calendário sabe
     ...(pessoa || {
@@ -1123,16 +1191,29 @@ async function abrirPessoa(chapa, data = '') {
       alertas: [], ausencia: null, sugestoes: [], amanha: null, turno: null, codigo_escala: '',
       origem_previsto: 'escala'
     }),
+    completando,
     ...doPeriodo(cal, data)
   }
 }
-// célula de um dia com ponto carregado: a caixa abre já naquele dia
+// célula de um dia com ponto carregado: a caixa abre naquele dia
 async function abrirCelula(chapa, data) {
-  if (data !== dados.value.dia && data >= dados.value.de && data <= dados.value.ate) await carregarDia(data)
-  await abrirPessoa(chapa, data)
+  const outroDia = data !== dados.value.dia && data >= dados.value.de && data <= dados.value.ate
+  await abrirPessoa(chapa, data, outroDia ? carregarDia(data) : undefined)
+}
+// marcou (ou desfez) a folga na caixa do calendário: busca tudo de novo sem tirar a grade nem a caixa da tela
+const marcouPeloCalendario = ref(false)
+watch(() => aberta.value?.chapa, () => (marcouPeloCalendario.value = false))
+async function folgaPeloCalendario() {
+  marcouPeloCalendario.value = true
+  const { chapa, diaAberto } = aberta.value
+  guardadosVazios()
+  versaoFolgas.value++
+  await Promise.all([carregarDia(dados.value.dia), carregarCalendario()])
+  if (aberta.value?.chapa === chapa && aberta.value.diaAberto === diaAberto) abrirPessoa(chapa, diaAberto)
 }
 // num período longo, o dia clicado pode estar fora da vista
 function mostrarDiaAberto() {
+  if (podeMarcar.value && aberta.value?.diaDaFolga) return // a marcação de folga, no alto da caixa, é o que interessa
   if (aberta.value?.diaAberto) document.querySelector('.historico-rolavel .destaque')?.scrollIntoView({ block: 'center' })
 }
 
@@ -1140,7 +1221,7 @@ const filtrosPorExtenso = computed(() => [
   ...FILTROS.filter(f => filtros[f.campo].length).map(f => `${f.rotulo}: ${filtros[f.campo].join(', ')}`),
   ...(busca.value ? [`Busca: ${busca.value}`] : [])
 ].join(' · '))
-const temFiltro = computed(() => Boolean(busca.value) || FILTROS.some(f => filtros[f.campo].length))
+const nFiltros = computed(() => Number(Boolean(busca.value)) + FILTROS.filter(f => filtros[f.campo].length).length)
 function limparFiltros() {
   busca.value = ''
   for (const f of FILTROS) filtros[f.campo] = []
@@ -1197,9 +1278,36 @@ function limparFiltros() {
   top: 64px;
   z-index: 10;
 }
+.filtros__botao {
+  color: var(--marca-texto);
+  background: rgba(128, 128, 128, 0.14);
+}
+.caixa-totais {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 18px;
+  color: var(--tinta-fraca);
+}
+.body--dark .caixa-totais .saldo--menos {
+  color: #ff9d95;
+}
+.body--dark .caixa-totais .saldo--mais {
+  color: #8fd6a5;
+}
+/* no celular, as quatro abas cabem na largura da tela */
+@media (max-width: 599px) {
+  .abas-pill :deep(.q-btn) {
+    padding-inline: 9px;
+    font-size: 13px;
+  }
+}
+.caixa-totais b:not([class]) {
+  color: var(--tinta);
+  font-variant-numeric: tabular-nums;
+}
 .filtros {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: 8px;
 }
 .filtros__busca {
@@ -1709,6 +1817,10 @@ function limparFiltros() {
   background: #d6f0de;
   border-color: transparent;
 }
+/* o canto na cor da folga: bateu ponto num dia que era de folga ou feriado */
+.cel.cel--batida.cel--na-folga {
+  background-image: linear-gradient(225deg, #d99a00 9px, transparent 9.5px);
+}
 .cel.cel--alerta {
   border: 2px solid #c27b0e;
 }
@@ -1792,6 +1904,7 @@ function limparFiltros() {
 }
 .proximos .grade__celula {
   flex-direction: column;
+  height: auto;
   gap: 0;
   padding: 3px 10px;
   border-radius: 12px;

@@ -454,9 +454,10 @@ function horPdf(e){e=noMes(e);const q=hqDe(e),cy=S.cic.find(x=>x.id===e.ciclo)||
   return hPer([e.h1||'07:00',e.h2||'12:00',e.h3||'14:00',e.h4||'17:24'])}
 const horTxt=e=>horPdf(e).replace(/<br>/g,' / ').replace(/<small>/g,' · ').replace(/<[^>]+>/g,'');
 const hqCarga=q=>q.tu?hm(dMin(q.h[0],q.h[1])/60)+' por turno':q.k==='s'&&q.sx?hm(hDia(q.h)/60)+' seg a qui · '+hm(hDia([q.h[0],q.h[1],q.h[2],q.sx])/60)+' sex · '+hm((4*hDia(q.h)+hDia([q.h[0],q.h[1],q.h[2],q.sx]))/60)+'/semana':hm(hDia(q.h)/60)+'/dia'+(q.k==='s'?' · '+hm(5*hDia(q.h)/60)+'/semana':'');
-function dhFer(n){const s=ds(n),b=FV('fBase');return S.fer.find(f=>f.data===s&&(f.base==='Todas'||!b.length||b.includes(f.base)))}
-const dhCls=n=>dhFer(n)?'fer':wd(n)===6?'dom':wd(n)===5?'sab':'';
-const dhTit=n=>{const f=dhFer(n);return f?'Feriado'+(f.desc?': '+f.desc:''):wd(n)===6?'Domingo':wd(n)===5?'Sábado':''};
+/* feriado do dia: no cabeçalho, de qualquer base do filtro; com 'base', só o que vale para ela */
+function dhFer(n,base){const s=ds(n),b=base===undefined?FV('fBase'):[base];return S.fer.find(f=>f.data===s&&(f.base==='Todas'||!b.length||b.includes(f.base)))}
+const dhCls=(n,base)=>dhFer(n,base)?'fer':wd(n)===6?'dom':wd(n)===5?'sab':'';
+const dhTit=(n,base)=>{const f=dhFer(n,base);return f?'Feriado'+(f.base==='Todas'?'':' só de '+f.base)+(f.desc?': '+f.desc:''):wd(n)===6?'Domingo':wd(n)===5?'Sábado':''};
 const dhLbl=n=>+ds(n).slice(8)+'/'+ds(n).slice(5,7);
 const chp=m=>String(m||'').replace(/\D/g,'').replace(/^0+/,'');
 const setSOB=v=>{SOB=v},resetCFS=()=>{CFS=null}

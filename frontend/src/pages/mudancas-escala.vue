@@ -67,7 +67,7 @@
                         <span><i class="cell c-T volt">T</i>Mudou e voltou ao previsto</span>
                         <span v-for="c in codigosDaTela" :key="c"><i class="cell" :class="'c-' + c">{{ c }}</i>{{ M.COD[c] || c }}</span>
                       </div>
-                      <p class="note">Quem mudou aparece em duas linhas: em cima o <b>Previsto</b> (a escala congelada), embaixo o <b>Atual</b>. Quem não mudou aparece numa linha só. Clique na linha para ver a escala da pessoa por semana, com quem mudou, quando, por onde e o motivo. No cabeçalho da equipe, o número é quantas pessoas mudaram naquele dia. Mudança só de turno ou de horário também conta.</p>
+                      <p class="note">Quem mudou aparece em duas linhas: em cima o <b>Previsto</b> (a escala congelada), embaixo o <b>Atual</b>. Quem não mudou aparece numa linha só. Clique na linha para ver a escala da pessoa por semana, com quem mudou, quando, por onde e o motivo. Clique no nome da equipe para abrir a mesma janela com a lista das pessoas; a seta ao lado mostra a equipe na grade. No cabeçalho da equipe, o número é quantas pessoas mudaram naquele dia. Mudança só de turno ou de horário também conta.</p>
                     </details>
                   </div>
 
@@ -85,10 +85,10 @@
                       </thead>
                       <tbody>
                         <template v-for="l in linhas.out" :key="l.g ? 'g' + l.g.k : l.p.chapa">
-                          <tr v-if="l.g" class="grp" style="cursor:pointer" tabindex="0" :data-g="l.g.k" :aria-expanded="l.aberta" @keydown.enter.self.prevent="alterna(l.g.k)">
+                          <tr v-if="l.g" class="grp" style="cursor:pointer" :data-g="l.g.k">
                             <td class="nm">
-                              <b :title="l.g.k">
-                                <input v-if="podeMotivo" type="checkbox" data-gs :aria-label="'Selecionar ' + l.g.k" :checked="l.g.L.every(p => sel.has(p.chapa))" @click.stop @change="marca(l.g.L, $event.target.checked)">{{ l.aberta ? '▾' : '▸' }} {{ l.g.titulo }}
+                              <b :title="l.g.k + ' · clique para ver a escala de cada pessoa'">
+                                <input v-if="podeMotivo" type="checkbox" data-gs :aria-label="'Selecionar ' + l.g.k" :checked="l.g.L.every(p => sel.has(p.chapa))" @click.stop @change="marca(l.g.L, $event.target.checked)"><button type="button" class="abre" :aria-expanded="l.aberta" :aria-label="(l.aberta ? 'Recolher ' : 'Mostrar na grade as pessoas de ') + l.g.k" :title="l.aberta ? 'Recolher a equipe' : 'Mostrar as pessoas na grade'" @click.stop="alterna(l.g.k)"><JnSeta :lado="l.aberta ? 'baixo' : 'dir'" /></button><span role="button" tabindex="0" @keydown.enter.prevent="abrirEquipe(l.g)">{{ l.g.titulo }}</span>
                               </b>
                               <small>{{ l.g.tipo }}{{ l.g.tipo ? ' · ' : '' }}{{ l.g.L.length }} pessoa(s)</small>
                             </td>
@@ -169,8 +169,10 @@
           <MudancaCaixa v-if="caixa" :key="caixa.tipo" :caixa="caixa" :meses="opcoesMes" :hoje="M.HOJE" @fechar="caixa = null" @salvo="aoSalvar" />
           <MudancaPessoa
             v-if="janela"
-            :key="janela.chapa"
-            v-bind="janela"
+            :nome="janela.nome"
+            :dia="janela.dia"
+            :com-lista="janela.lista"
+            :titulo-equipe="janela.grupo"
             :p="pessoaDaJanela"
             :dias="aberto.dias"
             :equipe="equipeDaJanela"
@@ -199,6 +201,7 @@ import { computed, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CabecalhoApp from '../components/CabecalhoApp.vue'
 import JnFiltros from '../components/jornada/JnFiltros.vue'
+import JnSeta from '../components/jornada/JnSeta.vue'
 import MudancaCaixa from '../components/jornada/MudancaCaixa.vue'
 import MudancaPessoa from '../components/jornada/MudancaPessoa.vue'
 import { useEspelhoRolagem } from '../composables/useEspelhoRolagem'
@@ -393,7 +396,7 @@ function clique(ev) {
     return
   }
   const g = ev.target.closest('tr[data-g]')
-  if (g) alterna(g.dataset.g)
+  if (g) abrirEquipe(grupos.value.find(x => x.k === g.dataset.g))
 }
 function alterna(k) {
   if (forcadas.value) return
@@ -410,11 +413,14 @@ const pendentesSel = computed(() => lista.value.filter(x => x.c.pendente && sel.
 
 // ---- a janela da pessoa, por semana ----
 const janela = shallowRef(null)
-const abrirPessoa = (p, dia) => (janela.value = { chapa: p.chapa, nome: p.nome, dia })
+const abrirPessoa = (p, dia, lista = false) => (janela.value = { chapa: p.chapa, nome: p.nome, grupo: p.grupo, dia, lista })
+// pelo cabeçalho da equipe: a mesma janela, com a lista das pessoas, já em quem mudou
+const abrirEquipe = g => abrirPessoa(g.L.find(p => p.semMotivo) || g.L.find(p => p.mudados) || g.L[0], '', true)
 const pessoaDaJanela = computed(() => aberto.value.pessoas.find(p => p.chapa === janela.value?.chapa) || null)
 const equipeDaJanela = computed(() => {
-  const L = grupos.value.find(g => g.k === pessoaDaJanela.value?.grupo)?.L || []
-  return L.includes(pessoaDaJanela.value) ? L : [pessoaDaJanela.value]
+  const p = pessoaDaJanela.value
+  const L = grupos.value.find(g => g.k === (p || janela.value)?.grupo)?.L || []
+  return !p || L.includes(p) ? L : [p]
 })
 const nomeDoPeriodo = computed(() => (de.value === mes.value + '-01' && ate.value === fimDoMes(mes.value) ? nomeMes(mes.value) : br(de.value).slice(0, 5) + ' a ' + br(ate.value).slice(0, 5)))
 
@@ -555,8 +561,9 @@ const larguras = useLarguraRaiz(raiz)
   display: block;
   color: var(--fg);
 }
+/* sem opacity: o horário fica preso ao rolar para o lado, e os dias apareceriam por trás */
 .jn-raiz .grid tr.igual td.hrc {
-  opacity: 0.6;
+  color: var(--muted);
 }
 .cell.era.hora,
 .cell.mud.hora {
@@ -583,10 +590,6 @@ const larguras = useLarguraRaiz(raiz)
   background: var(--me-mudou) !important;
   color: var(--surface);
   border-color: transparent !important;
-}
-tr.grp:focus-visible td.nm {
-  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
-  outline-offset: -3px;
 }
 td.falta {
   color: var(--me-falta);

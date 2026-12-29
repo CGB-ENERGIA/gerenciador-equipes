@@ -346,6 +346,12 @@ body.body--dark .jn-raiz .grid tr.grp:hover td.nm,body.body--dark .jn-raiz .grid
 .jn-raiz .grid thead th.sab{background:#3f6aa3!important;color:#fff}
 .jn-raiz .grid thead th.dom{background:#b3363f!important;color:#fff}
 .jn-raiz .grid thead th.fer{background:#2e7d5b!important;color:#fff}
+/* feriado na base da equipe: a coluna inteira ganha fundo, nas linhas em que ele vale */
+.jn-raiz .grid tbody td.fer,.jn-raiz .leg .leg-fer{background:color-mix(in srgb,#2e7d5b 30%,var(--surface))!important}
+.jn-raiz .grid tbody tr:hover>td.fer{background:color-mix(in srgb,#2e7d5b 42%,var(--surface))!important}
+.jn-raiz .leg .leg-fer{display:inline-block;width:22px;height:22px;border-radius:5px;vertical-align:middle;margin-right:4px}
+/* os selos S e ST ficam dentro da célula deles: ao rolar, passam por baixo do nome e do horário */
+.jn-raiz .cell.sob,.jn-raiz .cell.sth{isolation:isolate}
 .jn-raiz h1{font-family:'Barlow Semi Condensed',var(--body);letter-spacing:0}
 .jn-raiz .top .bar{display:flex;flex-wrap:wrap;gap:12px 12px;align-items:end;margin-top:16px;padding:14px;border:1px solid rgba(255,255,255,.14);border-radius:14px;background:rgba(0,0,0,.12)}
 .jn-raiz .top .bar #perInfo:empty{display:none}
@@ -492,3 +498,9 @@ body.body--dark .jn-raiz .grid .cell.aj:not(.c-BR){box-shadow:inset 0 -4px 0 var
 .jn-raiz #v-sobreaviso .row label{display:flex;flex-direction:column;gap:4px;margin:0;font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink)}
 .jn-raiz #v-sobreaviso .row label:first-child,.jn-raiz #v-sobreaviso .row label:nth-child(2){flex:0 1 300px}
 .jn-raiz #v-sobreaviso .row label .cb,.jn-raiz #v-sobreaviso .row label input{width:100%}
+/* cabeçalho da equipe: a seta abre na grade; o nome abre a janela com a lista das pessoas */
+.jn-raiz .grid tr.grp .abre{display:inline-grid;place-items:center;width:26px;height:26px;min-height:0!important;margin:-4px 4px -4px -4px;padding:0!important;border:0!important;border-radius:7px!important;background:none!important;color:inherit!important;vertical-align:middle}
+.jn-raiz .grid tr.grp .abre:hover{background:color-mix(in srgb,var(--accent) 16%,transparent)!important}
+.jn-raiz .grid tr.grp .abre+span{cursor:pointer}
+.jn-raiz .grid tr.grp:hover .abre+span{text-decoration:underline;text-underline-offset:3px}
+.jn-raiz .grid tr.grp .abre:focus-visible,.jn-raiz .grid tr.grp .abre+span:focus-visible{outline:3px solid color-mix(in srgb,var(--accent) 55%,transparent);outline-offset:1px;border-radius:7px}

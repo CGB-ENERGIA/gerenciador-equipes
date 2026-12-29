@@ -6,7 +6,7 @@
       <div class="col">
         <div class="cartao-painel__titulo">Folgas marcadas em {{ nomeMes }}</div>
         <div class="text-caption">
-          {{ visiveis.length }} folga(s). Excluir devolve os dois dias ao que eram na Escala. Para marcar outra, escolha os colaboradores no Espelho da aba Dia.
+          {{ visiveis.length }} folga(s). Excluir devolve os dois dias ao que eram na Escala. Para marcar outra, clique no dia trabalhado na aba Calendário ou, para várias pessoas, escolha-as no Espelho da aba Dia.
         </div>
       </div>
       <q-btn
