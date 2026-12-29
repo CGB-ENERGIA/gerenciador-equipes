@@ -38,6 +38,7 @@ import auth
 from he import he_regras as regras
 from jornada import jornada_escopo as escopos
 from jornada import jornada_he as nucleo
+from jornada import registro_escala
 from database.database import SessionLocal
 from database.models import Colaborador
 from integracoes.integracao import montar_linhas
@@ -522,6 +523,7 @@ def executar(acoes, c):
     session = SessionLocal()
     try:
         registros = funcao(session, c, usuario)
+        registro_escala.registrar_folgas(session, usuario, registros)
         session.commit()
     except Recusa as recusa:
         return erro(str(recusa), recusa.status)
@@ -709,6 +711,7 @@ def importar():
         for identificador in trocadas:
             apagar(session, "ausencia", identificador)
         gravar_varios(session, "ausencia", ferias_da_planilha(gravadas, ferias, trocadas), autor)
+        registro_escala.registrar(session, usuario, "ferias", [chapa for chapa, _, _ in ferias])
         session.commit()
     finally:
         session.close()
@@ -746,6 +749,7 @@ def programar_ferias():
                 novas[chave] = {"chapa": p["chapa"], "tipo": "FER", "inicio": p["inicio"], "fim": p["fim"], "origem": "automatica"}
             if novas:
                 gravar_varios(session, "ausencia", novas, usuario["nome"])
+                registro_escala.registrar(session, usuario, "ferias", [x["chapa"] for x in novas.values()])
                 session.commit()
     finally:
         session.close()

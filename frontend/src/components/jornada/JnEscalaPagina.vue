@@ -9,7 +9,7 @@
         </q-banner>
 
         <div ref="raiz" class="jn-raiz" :class="larguras">
-          <JnCabecalho :vista="vista" @vista="mudaVista" @exportar="exportar" />
+          <JnCabecalho :vista="vista" @exportar="exportar" />
 
           <main class="band">
             <div v-if="J.aviso.value" id="conn" class="msg">{{ J.aviso.value }}</div>
@@ -19,6 +19,7 @@
           </main>
 
           <JnPopup />
+          <EscalaPessoa v-if="pessoaAberta" />
           <div v-if="J.pendentes.value" id="salvando" role="status" class="salvando">Salvando… aguarde antes de sair</div>
         </div>
       </q-page>
@@ -27,9 +28,10 @@
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, provide, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, provide, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import CabecalhoApp from '../CabecalhoApp.vue'
+import EscalaPessoa from './EscalaPessoa.vue'
 import JnCabecalho from './JnCabecalho.vue'
 import JnGrade from './JnGrade.vue'
 import JnPopup from './JnPopup.vue'
@@ -49,7 +51,25 @@ const J = criarJornada()
 provide('jornada', J)
 
 const vista = computed(() => (['grade', 'sobreaviso', 'regras'].includes(route.query.v) ? route.query.v : 'grade'))
-const mudaVista = v => router.replace({ query: { ...route.query, v: v === 'grade' ? undefined : v } })
+// o mês fica no endereço: a aba Mudanças da Escala abre no mesmo, e recarregar a página não o perde
+if (J.M.MESES.includes(route.query.mes)) J.mes.value = route.query.mes
+watch(J.mes, mes => router.replace({ query: { ...route.query, mes } }))
+watch(() => route.query.mes, m => m !== J.mes.value && J.M.MESES.includes(m) && J.trocaMes(m))
+
+const pessoaAberta = computed(() => {
+  J.tick.value // eslint-disable-line no-unused-expressions
+  const p = J.popup.value
+  return p?.tipo === 'pessoa' && !!J.M.empOf(p.mat)
+})
+// veio de Mudanças da Escala para ajustar uma pessoa: abre a janela dela assim que a escala carrega
+const espera = watch(J.carregou, ok => {
+  const chapa = ok && window.history.state?.pessoa
+  if (!chapa) return
+  espera()
+  window.history.replaceState({ ...window.history.state, pessoa: null }, '')
+  const e = J.X.S.emps.find(x => J.M.chp(x.mat) === J.M.chp(chapa))
+  if (e) J.abrirPop({ tipo: 'pessoa', mat: e.mat })
+})
 function exportar(tipo) {
   J.render() // dados do momento
   const ex = criarExporta(J.X, J.M, J.EV.value, J.banner)

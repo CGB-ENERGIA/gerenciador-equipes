@@ -52,6 +52,7 @@ from ferias.folgas import bp as bp_folgas  # noqa: E402
 from ponto.ponto_diario import bp as bp_ponto_diario  # noqa: E402
 from ponto.marcacao_folga import bp as bp_marcacao_folga  # noqa: E402
 from jornada.cadastros import bp as bp_cadastros  # noqa: E402
+from jornada.mudancas_escala import bp as bp_mudancas_escala  # noqa: E402
 
 app.register_blueprint(bp_jornada_he)
 app.register_blueprint(bp_horas_extras)
@@ -59,6 +60,7 @@ app.register_blueprint(bp_folgas)
 app.register_blueprint(bp_ponto_diario)
 app.register_blueprint(bp_marcacao_folga)
 app.register_blueprint(bp_cadastros)
+app.register_blueprint(bp_mudancas_escala)
 
 # Assina o cookie de sessao. Sem um valor fixo no .env, todo reinicio do
 # servidor derruba quem estava logado — por isso o aviso em vez do silencio.

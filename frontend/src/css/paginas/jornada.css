@@ -31,7 +31,7 @@
 .jn-raiz .tabs .amb{font-size:11px;text-transform:uppercase;letter-spacing:.07em;color:#9fb6cc;align-self:center;padding:0 6px 0 16px}
 .jn-raiz .tabs .amb:first-child{padding-left:0}
 .jn-raiz .note{font-size:13px;color:var(--mut);margin:6px 0 0}
-.jn-raiz .msg{padding:10px 14px;border-radius:8px;background:var(--panel);border-left:4px solid var(--warn);margin-bottom:14px;font-size:15px}
+.jn-raiz .msg{padding:10px 14px;border-radius:8px;background:var(--panel);border:1px solid var(--warn);margin-bottom:14px;font-size:15px}
 .jn-raiz .scroll{overflow-x:auto}
 .jn-raiz table{border-collapse:collapse;width:100%}
 .jn-raiz th,.jn-raiz td{padding:7px 8px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top;font-size:14px}
@@ -208,7 +208,7 @@
 .jn-raiz h2{font-size:15px;font-weight:800;color:var(--fg);letter-spacing:0;margin:0 0 8px}
 .jn-raiz h3{font-size:12px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;color:var(--accent)}
 .jn-raiz .note,.jn-raiz .sub{font-size:12.5px;color:var(--muted)}
-.jn-raiz .msg{background:var(--par-soft);color:var(--par);border-left:4px solid var(--par);border-radius:var(--r-md);font-weight:600}
+.jn-raiz .msg{background:var(--par-soft);color:var(--par);border:1px solid var(--par);border-radius:var(--r-md);font-weight:600}
 .jn-raiz .empty{border:1px dashed var(--line);border-radius:var(--r-md);color:var(--muted);text-align:center;padding:20px}
 .jn-raiz table{font-variant-numeric:tabular-nums}
 .jn-raiz th{background:var(--accent-bg);color:#fff;font-size:10.5px;font-weight:800;text-transform:uppercase;letter-spacing:.06em;border-bottom:0;padding:7px 8px}
@@ -420,3 +420,75 @@ body.body--dark .jn-raiz .grid tr.grp:hover td.nm,body.body--dark .jn-raiz .grid
 /* barras de seleção (criadas por script na página antiga, com estilo no próprio elemento) */
 .jn-raiz .barra-sel{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:0 0 8px;padding:8px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .jn-raiz .barra-dia{border-color:var(--accent)}
+/* ---- Escala e Mudanças da Escala: cabeçalho, grade e barras iguais nas duas telas ---- */
+.jn-raiz .jf.top.band{padding:14px max(1.2vw,10px) 0;border-radius:0}
+.jn-raiz .jf .bar{margin:0;padding:0;border:0;border-radius:0;background:none}
+.jn-raiz .jf .jf-linha{gap:10px}
+.jn-raiz .jf .jf-linha>label:has(#fDe),.jn-raiz .jf .jf-linha>label:has(#fAte){width:130px}
+.jn-raiz .jf .jf-linha>label.jf-busca{flex:1 1 150px;width:auto;max-width:300px}
+.jn-raiz .jf .bar>label{font-size:12px;font-weight:600;letter-spacing:0;text-transform:none;color:rgba(255,255,255,.82)}
+.jn-raiz .jf .jf-mes{display:flex;align-items:center;gap:4px}
+.jn-raiz .jf .jf-mes .cb{width:112px;min-width:0}
+.jn-raiz .jf .jf-mes .cbl{width:max-content}
+.jn-raiz .jf .jf-linha button{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px!important;height:36px;padding:0 14px!important;border:1px solid rgba(255,255,255,.32)!important;border-radius:10px!important;background:rgba(255,255,255,.06)!important;color:#fff!important;font-size:12.5px!important;font-weight:600;white-space:nowrap}
+.jn-raiz .jf .jf-linha button:hover:not(:disabled){background:rgba(255,255,255,.2)!important}
+.jn-raiz .jf .jf-linha button:disabled{opacity:.4;cursor:default}
+.jn-raiz .jf .jf-mes button{width:36px;padding:0!important}
+.jn-raiz .jf .jf-linha .jf-abre.on,.jn-raiz .jf .jf-linha .forte{background:#fff!important;border-color:#fff!important;color:#711424!important}
+.jn-raiz .jf .jf-abre svg{transition:transform .2s cubic-bezier(.16,1,.3,1)}
+.jn-raiz .jf .jf-abre[aria-expanded=true] svg{transform:rotate(180deg)}
+.jn-raiz .jf .jf-acoes{display:flex;flex-wrap:wrap;gap:8px;margin-left:auto}
+.jn-raiz .jf .exp-menu button{justify-content:flex-start;border:0!important;background:none!important;color:var(--fg)!important}
+.jn-raiz .jf .exp-menu button:hover:not(:disabled){background:var(--accent-soft)!important}
+.jn-raiz .jf .jf-campos{display:grid;grid-template-columns:repeat(auto-fill,minmax(176px,1fr));gap:10px;margin-top:12px;padding-top:12px;border-top:1px solid rgba(255,255,255,.16)}
+.jn-raiz .jf .jf-campos>label{width:auto!important}
+.jn-raiz .jf .jf-campos>label.ckl{align-self:end;font-size:12.5px;letter-spacing:0}
+.jn-raiz .jf :focus-visible{outline:3px solid rgba(255,255,255,.75);outline-offset:1px}
+.jn-raiz .jf .jf-ativos{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin-top:10px;font-size:12.5px;color:rgba(255,255,255,.85)}
+.jn-raiz .jf .jf-ativos button{display:inline-flex;align-items:center;gap:6px;max-width:320px;min-height:28px;padding:0 10px;border:0;border-radius:99px;background:rgba(255,255,255,.16);color:#fff;font-size:12.5px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.jn-raiz .jf .jf-ativos button:hover:not(:disabled){background:rgba(255,255,255,.3);color:#fff}
+.jn-raiz .jf .jf-ativos svg{flex:none;width:11px;height:11px}
+.jn-raiz .jf .jf-ativos .jf-limpa,.jn-raiz .jf .jf-ativos .jf-limpa:hover:not(:disabled){background:none;padding:0 4px;text-decoration:underline;text-underline-offset:3px}
+.jn-raiz .jf .kpis.jf-num{display:flex;flex-wrap:wrap;gap:4px 26px;margin:12px 0 0;padding:0;border-radius:0}
+.jn-raiz .jf .jf-num .kpi,.jn-raiz .jf .kpis.jf-num button.kpi{display:inline-flex;flex-wrap:nowrap;align-items:baseline;gap:6px;min-height:28px;padding:0;border:0!important;border-radius:4px;background:none!important}
+.jn-raiz .jf .kpis.jf-num .kpi b{display:inline;font-size:18px;font-weight:800;letter-spacing:0;font-variant-numeric:tabular-nums}
+.jn-raiz .jf .kpis.jf-num .kpi span{font-size:12.5px;font-weight:500;letter-spacing:0;text-transform:none;color:rgba(255,255,255,.85)}
+.jn-raiz .jf .jf-num u{text-underline-offset:3px}
+.jn-raiz .jf .tabs{margin-top:10px}
+.jn-raiz .jf .tabs a{padding:8px 14px}
+.jn-raiz .jf .tabs a:hover:not(.on){background:rgba(255,255,255,.1)}
+.jn-raiz .jf+main.band,.jn-raiz .jf~main.band{padding-top:14px}
+/* a grade: nome inteiro, horário ao lado (nunca por cima), dias centrados e o fim de semana marcado */
+.jn-raiz:not(.jn-max-760) .grid .nm{width:330px;min-width:330px;max-width:330px}
+.jn-raiz:not(.jn-max-760) .grid .hrc{left:330px}
+body.body--dark .jn-raiz .grid td.hrc{color:var(--fg)}
+.jn-raiz .grid td.hrc small{color:inherit}
+.jn-raiz .grid thead th.hrc{background:var(--accent-bg);text-align:center}
+body.body--dark .jn-raiz .grid .nm .psk:not(:checked),body.body--dark .jn-raiz .grid tr.grp input[data-gs]:not(:checked){background:var(--surface);border-color:#6a6a72}
+body.body--dark .jn-raiz .grid .cell.aj:not(.c-BR){box-shadow:inset 0 -4px 0 var(--fg)}
+.jn-raiz .grid tbody td:not(.nm):not(.hrc){text-align:center;user-select:none}
+.jn-raiz .grid thead th[data-dh]{min-width:52px}
+.jn-raiz .grid .cell{margin-inline:auto}
+.jn-raiz .grid span.cell{cursor:inherit}
+.jn-raiz .grid .cell.aj.c-BR{box-shadow:none}
+.jn-raiz .grid .cell.aj .hh{padding-top:2px}
+.jn-raiz .grid tr.pessoa{cursor:pointer}
+.jn-raiz .grid tr.pessoa:hover>td,.jn-raiz .grid tr.pessoa:hover>td.nm{background:var(--accent-soft)}
+.jn-raiz .grid tr.pessoa:hover .nm b{color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.jn-raiz .grid tr.pessoa:hover .nm b .mt{color:inherit}
+.jn-raiz .grid button.cf{min-height:26px;padding:2px 10px;border:1.5px solid var(--accent);border-radius:6px;background:var(--surface);color:var(--accent);font-size:12px;white-space:nowrap}
+.jn-raiz .grid button.cf.x{border-color:var(--par);color:var(--par)}
+.jn-raiz .grid button.cf.c{border-color:var(--sup);background:var(--sup-soft);color:var(--sup)}
+/* a barra de quem está selecionado fica presa no pé da tela */
+.jn-raiz .barras{position:sticky;bottom:10px;z-index:8;display:grid;gap:6px;margin-top:10px}
+.jn-raiz .barras .barra-dia .codes button{width:34px;padding:0;font-size:12px;font-weight:700}
+.jn-raiz .barras .barra-sel{margin:0;border-color:var(--accent);box-shadow:0 8px 24px rgba(30,5,12,.22)}
+.jn-raiz .gbarra details.gleg{flex:1 1 auto}
+.jn-raiz .gbarra details.gleg[open]{flex-basis:100%}
+.jn-raiz .gbarra details.gleg>summary{text-transform:none;letter-spacing:0}
+@media (prefers-reduced-motion:reduce){.jn-raiz .jf .jf-abre svg{transition:none}}
+/* formulário do Sobreaviso: rótulo em cima do campo */
+.jn-raiz #v-sobreaviso .row{align-items:flex-end;gap:12px;flex-wrap:wrap}
+.jn-raiz #v-sobreaviso .row label{display:flex;flex-direction:column;gap:4px;margin:0;font-size:13px;font-weight:600;letter-spacing:0;text-transform:none;color:var(--ink)}
+.jn-raiz #v-sobreaviso .row label:first-child,.jn-raiz #v-sobreaviso .row label:nth-child(2){flex:0 1 300px}
+.jn-raiz #v-sobreaviso .row label .cb,.jn-raiz #v-sobreaviso .row label input{width:100%}

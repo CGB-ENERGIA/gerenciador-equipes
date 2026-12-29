@@ -239,7 +239,6 @@ export function criarJornada(opcoes = {}) {
   }
 
   // ---- confirmação da escala (com justificativa na reconfirmação) ----
-  const JUS_MIN = 10
   function confirmarEquipe(k) {
     const r = X.S.tp[M.cfKey(k)]
     const st = M.cfEstado(k).s
@@ -256,7 +255,7 @@ export function criarJornada(opcoes = {}) {
   async function reconfirmar(k, texto) {
     const r = X.S.tp[M.cfKey(k)] || {}
     const txt = String(texto || '').trim()
-    if (txt.length < JUS_MIN) return false
+    if (!txt) return false
     const alt = M.cfDiff(k, r.snap, r.des)
     const por = await nomeUsuario()
     const jus = [...(r.jus || []), { em: M.HOJE, t: Date.now(), por, txt, alt: (alt || []).slice(0, 500), sf: !r.snap }]
@@ -610,7 +609,7 @@ export function criarJornada(opcoes = {}) {
     X, M, so, popup, abrirPop, fecharPop, tick, EV, VIS, E, aviso, cadErro, pendentes, carregou, mes, per, dataRef,
     render, periodo, perSet, mesCompleto, trocaMes, dataReferencia,
     ajFila, ajLote, saveAj, saveEmp, delEmp, saveCic, gravaCic, saveLocal, gravaTp, cfSalva,
-    confirmarEquipe, reconfirmar, confirmarVarias, JUS_MIN, eqGrava, pesGrava, setFora, fgSet, sobSet, hqSalva,
+    confirmarEquipe, reconfirmar, confirmarVarias, eqGrava, pesGrava, setFora, fgSet, sobSet, hqSalva,
     limpaAj, ajBlocos, conectar, carregaCad, pausar, reativar, encerrar, nomeUsuario, banner,
     filtrosAtivos, opcoesFiltro, setFiltro, setSimples, limparFiltros
   }

@@ -108,6 +108,7 @@ nada. Cada arquivo traz no cabeçalho o que conferir antes de rodar.
 - `034_ponto_bruto.sql`: tabelas do ponto bruto (arquivo do relógio) nas Horas Extras (rode antes de publicar).
 - `035_troca_de_chapa_no_ponto_bruto.sql`: guarda as chapas anteriores de cada CPF no ponto bruto (rode antes de publicar).
 - `036_reler_ponto_bruto.sql`: apaga as marcações do relógio lidas com os horários trocados (rode uma vez, depois de publicar, e importe o arquivo de novo).
+- `038_mudancas_da_escala.sql`: tabelas da tela Mudanças da Escala (o previsto congelado de cada mês e o que mudou depois). Só cria; rode antes de publicar.
 
 Para ensaiar num segundo projeto do Supabase (nunca na produção), crie `.env.teste`
 só com a `DATABASE_URL` desse projeto e use:

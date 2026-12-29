@@ -43,6 +43,7 @@ CONSULTAS_POR_POST = {
     "trocar_propria_senha",
     "horas_extras.analise",
     "folgas.excel",
+    "mudancas_escala.excel",
 }
 
 

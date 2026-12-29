@@ -20,40 +20,24 @@
       <p v-else class="note">A confirmação anterior não guardou a lista de alterações; fica registrada só a justificativa.</p>
       <label style="display:block;font-weight:600;margin-bottom:4px" for="cfJusTx">Justificativa (obrigatória)</label>
       <textarea id="cfJusTx" ref="areaJus" v-model="jus.txt" rows="4" style="width:100%;resize:vertical" placeholder="Explique por que a escala foi alterada depois de confirmada" />
-      <div id="cfJusM" class="note" style="margin:4px 0 10px">{{ jus.txt.trim().length < J.JUS_MIN ? 'Faltam ' + (J.JUS_MIN - jus.txt.trim().length) + ' caractere(s) para liberar o botão Confirmar novamente.' : '' }}</div>
+      <div id="cfJusM" class="note" style="margin:4px 0 10px">{{ jus.txt.trim() ? '' : 'Escreva a justificativa para liberar o botão Confirmar novamente.' }}</div>
       <div style="display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap">
         <button id="cfJusN" type="button" @click="fechar">Cancelar</button>
-        <button id="cfJusS" type="button" :disabled="jus.txt.trim().length < J.JUS_MIN || jus.salvando" @click="confirmarJus">Confirmar novamente</button>
+        <button id="cfJusS" type="button" :disabled="!jus.txt.trim() || jus.salvando" @click="confirmarJus">Confirmar novamente</button>
       </div>
     </div>
   </div>
 
-  <div v-else-if="p" id="pop" class="pop" role="dialog" aria-label="Editar dia">
-    <!-- um dia de uma pessoa -->
-    <template v-if="p.tipo === 'dia' && dia">
-      <div class="pcab"><div><b>{{ dia.e.nome }}</b><br><span class="note">{{ M.WDN[M.wd(p.n)] }} {{ M.br(dia.s) }} · escala prevista: {{ M.COD[dia.b] || dia.b }}</span></div><button class="lnk" @click="fechar">Fechar</button></div>
-      <p style="margin:8px 0 0">Situação: <b>{{ M.COD[M.codVis(dia.e, p.n, dia.c)] || dia.c }}</b>{{ dia.aj && dia.aj.c ? (M.ehTroca(dia.aj) ? ` (troca de folga com ${M.br(dia.aj.par)})` : ' (ajuste manual)') : '' }}{{ dia.d && dia.d.de != null ? ' · compensa o repouso trabalhado em ' + M.brs(dia.d.de) : '' }}{{ dia.d && dia.d.folga != null ? ' · folga obrigatória em ' + M.brs(dia.d.folga) : '' }}</p>
-      <p class="note" style="margin:12px 0 0">Mudar o dia desta pessoa:</p>
-      <div class="codes">
-        <button v-for="k in CODS" :key="k" :data-k="k" :title="M.COD[k]" :class="'c-' + k" @click="mudaDia(k)">{{ k }}</button>
-        <template v-if="M.turCic(dia.e) && !M.turAsk(dia.e)">
-          <button v-for="t in turnosDe(dia.e)" :key="t.k" type="button" :data-k="'T@' + t.k" class="c-T" :title="t.titulo" style="width:auto;padding:0 10px" @click="mudaDia('T@' + t.k)">{{ t.rotulo }}</button>
-        </template>
-      </div>
-      <div v-if="M.temST(dia.e, p.n, dia.c)"><button id="pSt" type="button" title="O dia continua de trabalho, com o mesmo horário" @click="J.saveAj(dia.e.mat, dia.s, M.tiraST(dia.aj)); fechar()">Tirar o sobreaviso</button></div>
-      <div v-if="dia.aj && dia.aj.c"><button id="pRm" @click="J.saveAj(dia.e.mat, dia.s, dia.aj.em ? { em: true } : null); fechar()">Voltar à escala</button></div>
-      <div><button id="pLimpa" type="button" title="Deixa este dia em branco, sem escala lançada" @click="limparDia">{{ confLimpa ? 'Confirmar: deixar o dia em branco' : 'Limpar escala' }}</button></div>
-      <p v-if="dia.alertas.length" class="note" style="margin:12px 0 0"><b>Alertas deste dia</b><br><template v-for="(a, i) in dia.alertas" :key="i">{{ a.txt }} ({{ a.cl }})<br></template></p>
-    </template>
-
+  <!-- a janela de uma pessoa é o EscalaPessoa -->
+  <div v-else-if="p && p.tipo !== 'pessoa'" id="pop" class="pop" role="dialog" aria-label="Editar escala">
     <!-- um dia de uma equipe inteira -->
-    <template v-else-if="p.tipo === 'grupo' && grupo">
+    <template v-if="p.tipo === 'grupo' && grupo">
       <div class="pcab"><div><b>{{ p.k }}</b><br><span class="note">{{ M.WDN[M.wd(p.n)] }} {{ M.br(grupo.s) }} · {{ grupo.M.length }} pessoa(s): {{ grupo.resumo }}</span></div><button class="lnk" @click="fechar">Fechar</button></div>
       <p class="note" style="margin:12px 0 0">Mudar o dia de toda a equipe:</p>
       <div class="codes">
         <button v-for="c in CODS" :key="c" :data-k="c" :title="M.COD[c]" :class="'c-' + c" @click="mudaGrupo(c)">{{ c }}</button>
         <template v-if="grupo.M.some(M.turCic) && !grupo.M.some(M.turAsk)">
-          <button v-for="t in turnosDe(grupo.M.find(M.turCic))" :key="t.k" type="button" :data-k="'T@' + t.k" class="c-T" :title="t.titulo" style="width:auto;padding:0 10px" @click="mudaGrupo('T@' + t.k)">{{ t.rotulo }}</button>
+          <button v-for="t in turnosDe(M, grupo.M.find(M.turCic))" :key="t.k" type="button" :data-k="'T@' + t.k" class="c-T" :title="t.titulo" style="width:auto;padding:0 10px" @click="mudaGrupo('T@' + t.k)">{{ t.rotulo }}</button>
         </template>
       </div>
       <p class="note" style="margin:8px 0 0"><b>ST</b> (sobreaviso trabalhado) marca só quem já trabalha no dia; folgas e férias ficam como estão.</p>
@@ -85,9 +69,9 @@
         <div v-for="(x, i) in sit.A.slice(0, 60)" :key="i" style="border-top:1px solid var(--line);padding:10px 0">
           <span class="pill" :class="x.sev">{{ x.sev === 'v' ? 'Violação' : 'Atenção' }}</span> <b>{{ p.grupo ? x.o.e.nome + ' · ' : '' }}{{ x.quando }}</b>
           <p style="margin:6px 0 0"><b>O que o painel viu</b><br>{{ x.txt }}</p>
-          <p style="margin:6px 0 0"><b>Regra</b><span v-if="x.cl" class="note"> ({{ x.cl }})</span><br>{{ regraDe(x)[1] }}</p>
-          <p style="margin:6px 0 0"><b>Como corrigir</b><br>{{ regraDe(x)[2] }}</p>
-          <div v-if="x.dia != null" style="margin-top:6px"><button type="button" @click="J.abrirPop({ tipo: 'dia', mat: x.o.e.mat, n: x.dia })">Abrir o dia</button></div>
+          <p style="margin:6px 0 0"><b>Regra</b><span v-if="x.cl" class="note"> ({{ x.cl }})</span><br>{{ regraDe(M, x)[1] }}</p>
+          <p style="margin:6px 0 0"><b>Como corrigir</b><br>{{ regraDe(M, x)[2] }}</p>
+          <div v-if="x.dia != null" style="margin-top:6px"><button type="button" @click="J.abrirPop({ tipo: 'pessoa', mat: x.o.e.mat, n: x.dia })">Abrir o dia</button></div>
         </div>
         <p v-if="sit.A.length > 60" class="note">Mostrando 60 de {{ sit.A.length }}.</p>
       </div>
@@ -100,9 +84,9 @@
         <button id="pX" class="lnk" type="button" @click="fechar">Fechar</button>
       </div>
       <p style="margin:10px 0 0"><b>O que o painel viu</b><br>{{ p.x.txt }}</p>
-      <p style="margin:10px 0 0"><b>Regra</b><span v-if="p.x.cl" class="note"> ({{ p.x.cl }})</span><br>{{ regraDe(p.x)[1] }}</p>
-      <p style="margin:10px 0 0"><b>Como corrigir</b><br>{{ regraDe(p.x)[2] }}</p>
-      <div v-if="p.x.dia != null" style="margin-top:10px"><button id="pDia" type="button" @click="J.abrirPop({ tipo: 'dia', mat: p.x.o.e.mat, n: p.x.dia })">Abrir o dia</button></div>
+      <p style="margin:10px 0 0"><b>Regra</b><span v-if="p.x.cl" class="note"> ({{ p.x.cl }})</span><br>{{ regraDe(M, p.x)[1] }}</p>
+      <p style="margin:10px 0 0"><b>Como corrigir</b><br>{{ regraDe(M, p.x)[2] }}</p>
+      <div v-if="p.x.dia != null" style="margin-top:10px"><button id="pDia" type="button" @click="J.abrirPop({ tipo: 'pessoa', mat: p.x.o.e.mat, n: p.x.dia })">Abrir o dia</button></div>
     </template>
 
     <!-- qual horário do quadro (folguista) -->
@@ -110,7 +94,7 @@
       <div class="pcab"><div><b>Qual horário? (opcional)</b><br><span class="note">{{ p.titulo }}</span></div><button id="pX" class="lnk" @click="fechar">Fechar</button></div>
       <div style="margin-top:12px;display:grid"><button type="button" data-hq="-" class="btn-esc" @click="p.ok('-')">Não exibir horário<br><span class="note" style="font-weight:400">O dia fica só com T e vale o horário do cadastro da pessoa</span></button></div>
       <div style="margin-top:12px;display:grid;gap:6px;max-height:50vh;overflow:auto">
-        <button v-for="b in opcoesHorario" :key="b[0]" type="button" :data-hq="b[0]" class="c-T btn-esc" @click="p.ok(b[0])">{{ b[1] }}<br><span class="note">{{ b[2] }}</span></button>
+        <button v-for="b in horarios" :key="b[0]" type="button" :data-hq="b[0]" class="c-T btn-esc" @click="p.ok(b[0])">{{ b[1] }}<br><span class="note">{{ b[2] }}</span></button>
       </div>
       <div v-if="p.volta"><button id="pVolta" @click="p.volta">Voltar</button></div>
     </template>
@@ -130,23 +114,13 @@
 <script setup>
 import { computed, inject, nextTick, reactive, ref, watch } from 'vue'
 import JnPessoa from './JnPessoa.vue'
+import { CODS, opcoesHorario, regraDe, turnosDaLista, turnosDe } from '../../utils/jornada/semanas.js'
 
 const J = inject('jornada')
 const { M, X } = J
-const CODS = ['T', 'ST', 'F', 'SA', 'FC', 'FB', 'FE', 'FER', 'AF', 'FJ', 'FI']
 
 const p = computed(() => J.popup.value)
 const fechar = () => J.fecharPop()
-const regraDe = x => M.REGRAS.find(r => r[0].test && r[0].test(x.txt)) || [null, x.cl ? 'Base legal: ' + x.cl + '.' : 'Sem regra cadastrada para este alerta.', 'Confira o dia e a escala da pessoa.']
-const turnosDe = e => {
-  const h = M.turHs(e)
-  return ['A', 'B'].filter(k => h[k]).map(k => ({
-    k,
-    rotulo: (k === 'A' ? 'Manhã' : 'Tarde') + ' ' + h[k][0].slice(0, 2) + '–' + h[k][h[k].length - 1].slice(0, 2),
-    titulo: 'Trabalho no turno da ' + (k === 'A' ? 'manhã' : 'tarde') + ' (' + h[k][0] + '–' + h[k][h[k].length - 1] + ')'
-  }))
-}
-
 // limpar escala: o primeiro clique pede confirmação, o segundo executa
 const confLimpa = ref(false)
 watch(p, () => { confLimpa.value = false })
@@ -154,45 +128,6 @@ const pedeConfirmar = () => {
   if (confLimpa.value) return true
   confLimpa.value = true
   return false
-}
-
-// ---- dia de uma pessoa ----
-const dia = computed(() => {
-  J.tick.value // eslint-disable-line no-unused-expressions
-  if (!p.value || p.value.tipo !== 'dia') return null
-  const e0 = M.empOf(p.value.mat)
-  if (!e0) return null
-  const n = p.value.n
-  const e = M.noDia(e0, n)
-  const o = J.EV.value.find(x => x.e.mat === p.value.mat)
-  const d = o && o.D[n]
-  const s = M.ds(n)
-  const b = M.base(e, n)
-  return { e, o, d, s, b, c: d ? d.c : b, aj: X.S.aj[p.value.mat]?.[s], alertas: o ? o.al.filter(a => a.dia === n) : [] }
-})
-function mudaDia(k) {
-  const { e, s, aj } = dia.value
-  const n = p.value.n
-  const volta = () => J.abrirPop({ tipo: 'dia', mat: e.mat, n })
-  const nome = e.nome + ' · ' + M.WDN[M.wd(n)] + ' ' + M.br(s)
-  const pede = M.perguntaT(e, n, k)
-  if (pede && M.horAsk(e)) {
-    J.abrirPop({ tipo: 'horario', titulo: nome, volta, ok: hq => { J.saveAj(e.mat, s, M.ajVal(e, n, k + '#' + hq, aj)); fechar() } })
-    return
-  }
-  if (pede && M.turAsk(e)) {
-    J.abrirPop({ tipo: 'turno', titulo: nome, lista: [e], volta, ok: tu => { J.saveAj(e.mat, s, M.ajVal(e, n, k + '@' + tu, aj)); fechar() } })
-    return
-  }
-  J.saveAj(e.mat, s, M.ajVal(e, n, k, aj))
-  fechar()
-}
-
-function limparDia() {
-  if (!pedeConfirmar()) return
-  const { e, s, aj } = dia.value
-  J.saveAj(e.mat, s, M.ajVal(e, p.value.n, 'BR', aj))
-  fechar()
 }
 
 // ---- dia de uma equipe ----
@@ -324,27 +259,8 @@ const sit = computed(() => {
 })
 
 // ---- escolha de horário e de turno ----
-const opcoesHorario = computed(() => {
-  if (!p.value || p.value.tipo !== 'horario') return []
-  const f = (a, b) => a + ' – ' + b
-  const B = []
-  const pri = ['gstc_16h', 'gstc_8h', 'gstc_8h_t', 'campo']
-  const ord = q => (i => (i < 0 ? 9 : i))(pri.indexOf(q.id))
-  for (const q of [...M.HQL()].sort((a, b) => ord(a) - ord(b))) {
-    if (q.tu) {
-      B.push([q.id + '@A', M.hqNome(q, 'A'), f(q.h[0], q.h[1])])
-      B.push([q.id + '@B', M.hqNome(q, 'B'), f(q.h[2], q.h[3])])
-    } else B.push([q.id, q.nome, f(q.h[0], q.h[3])])
-  }
-  return B
-})
-const turnoRot = computed(() => {
-  if (!p.value || p.value.tipo !== 'turno') return {}
-  const L = p.value.lista
-  const h = M.turHs(L.find(M.turAsk) || L[0])
-  const f = t => (t ? t[0] + ' – ' + t[t.length - 1] : '')
-  return { A: f(h.A), B: f(h.B), vg: !L.some(M.turObrig) }
-})
+const horarios = computed(() => (p.value?.tipo === 'horario' ? opcoesHorario(M) : []))
+const turnoRot = computed(() => (p.value?.tipo === 'turno' ? turnosDaLista(M, p.value.lista) : {}))
 
 // ---- justificativa ----
 const areaJus = ref(null)

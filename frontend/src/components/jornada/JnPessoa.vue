@@ -1,6 +1,6 @@
 <template>
-  <form v-if="L.length" class="pes" @submit.prevent="salvar" @keydown.esc="J.fecharPop()">
-    <header>
+  <form v-if="L.length" class="pes" :class="{ embutida }" @submit.prevent="salvar" @keydown.esc="J.fecharPop()">
+    <header v-if="!embutida">
       <div>
         <b>{{ um ? um.nome : L.length + ' pessoas selecionadas' }}</b>
         <span class="note">{{ um ? um.mat + ' · ' + um.equipe : nomes }}</span>
@@ -56,7 +56,7 @@
       </div>
       <p v-if="!turno" class="note">{{ f.tu === MISTO ? 'Turnos diferentes: cada um fica no seu, a não ser que você escolha.' : 'Turno ainda não escolhido.' }}</p>
     </fieldset>
-    <p v-if="turnosDoCiclo" class="note fixo">O horário segue o turno de cada dia da escala. Para trocar o turno de um dia, clique nele na grade.<template v-if="semEfeito"><br><b>O horário {{ semEfeito }}, escolhido antes, não vale nestes dias.</b> Para usar esse horário, troque os dias acima.</template></p>
+    <p v-if="turnosDoCiclo" class="note fixo">O horário segue o turno de cada dia da escala. Para trocar o turno de um dia, clique nele no calendário.<template v-if="semEfeito"><br><b>O horário {{ semEfeito }}, escolhido antes, não vale nestes dias.</b> Para usar esse horário, troque os dias acima.</template></p>
     <label v-else-if="!doze">Em que horário?
       <select id="pHq" v-model="f.hq" @change="trocaHorario">
         <option v-if="orig.hq === MISTO" :value="MISTO">Diferentes: manter o de cada um</option>
@@ -116,7 +116,9 @@
 // Com várias pessoas, o que elas têm de diferente fica em MISTO, e só o que for escolhido muda.
 import { computed, inject, reactive, ref } from 'vue'
 
-const props = defineProps({ mats: { type: Array, required: true } })
+// embutida: dentro da janela da pessoa, que já tem o nome e o Fechar
+const props = defineProps({ mats: { type: Array, required: true }, embutida: { type: Boolean, default: false } })
+const emit = defineEmits(['pronto'])
 const J = inject('jornada')
 const { M, X } = J
 const MISTO = '?'
@@ -334,7 +336,8 @@ async function salvar() {
   if (!podeSalvar.value || salvando.value) return
   salvando.value = true
   await J.pesGrava(L.value.map((e, i) => ({ e, s: mudou.value ? estado(e) : null, dias: preenche.value ? brancos.value[i] : [] })), desde.value)
-  J.fecharPop()
+  if (props.embutida) emit('pronto')
+  else J.fecharPop()
 }
 const confFora = ref(false)
 function tiraDaGrade() {
@@ -349,6 +352,10 @@ function tiraDaGrade() {
 
 <style scoped>
 .pes { display: grid; gap: 12px; scrollbar-width: thin; max-height: calc(100vh - 140px); overflow: auto; margin: -4px -12px -4px -4px; padding: 4px 12px 4px 4px; }
+.pes.embutida { max-height: none; overflow: visible; margin: 0; padding: 0; }
+.embutida > label:not(.marca), .embutida .horas label { display: flex; flex-direction: column; gap: 4px; }
+.jn-raiz .embutida select, .jn-raiz .embutida input:not([type='checkbox']) { width: 100%; }
+.embutida footer { bottom: -16px; margin-bottom: -16px; padding-bottom: 16px; }
 .pes p, .pes dl, .pes dd { margin: 0; }
 header { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
 header .note { display: block; }

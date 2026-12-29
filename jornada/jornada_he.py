@@ -21,6 +21,7 @@ from sqlalchemy import text
 
 import auth
 from jornada import jornada_escopo as escopos
+from jornada import registro_escala
 from he import vinculo
 from database.database import SessionLocal
 from nucleo.gerentes import gerentes_por_chapa
@@ -102,6 +103,17 @@ def _resumo(dados):
     if tamanho <= 20_000:
         return dados
     return {"resumo": "grande demais para o histórico", "bytes": tamanho}
+
+
+# o que cada coleção muda na escala, para a tela Mudanças da Escala; as outras não mudam o dia de ninguém
+ORIGEM_DA_COLECAO = {"aj": "grade", "emps": "pessoa", "cic": "ciclo"}
+
+
+def _registrar_mudancas(session, usuario, col, ids, auto=False):
+    """Antes do commit: anota os dias que esta gravação mudou nos meses congelados."""
+    if col in ORIGEM_DA_COLECAO:
+        registro_escala.registrar(session, usuario, "cadastro" if auto else ORIGEM_DA_COLECAO[col],
+                                  None if col == "cic" else [escopos.chapa_do_documento(i) for i in ids])
 
 
 def auditar(usuario, acao, tipo, identificador, antes=None, depois=None, nome=None):
@@ -481,7 +493,6 @@ def _barrar_por_escopo(session, escopo, configura, op, col, identificador, dados
     return None
 
 
-JUSTIFICATIVA_MINIMA = 10
 CONFIRMACAO = re.compile(r"^cf\|")
 
 
@@ -508,9 +519,8 @@ def _sem_justificativa(session, dados):
         depois = novo.get("jus") if isinstance(novo.get("jus"), list) else []
         ultima = depois[-1] if depois else None
         texto = str(ultima.get("txt") or "").strip() if isinstance(ultima, dict) else ""
-        if len(depois) <= len(antes) or len(texto) < JUSTIFICATIVA_MINIMA:
-            return (f"Reconfirmar uma equipe já confirmada exige justificativa "
-                    f"(mínimo de {JUSTIFICATIVA_MINIMA} caracteres).")
+        if len(depois) <= len(antes) or not texto:
+            return "Reconfirmar uma equipe já confirmada exige justificativa."
     return None
 
 
@@ -567,6 +577,7 @@ def _gravar_lote(session, usuario, configura, col, docs, auto=False):
                  data = excluded.data, atualizado_por = excluded.atualizado_por, atualizado_em = now()""",
             col=col, docs=corpo, autor=usuario.get("nome"),
         )
+        _registrar_mudancas(session, usuario, col, [d["id"] for d in validos], auto)
         session.commit()
     ids = [d["id"] for d in validos]
     auditar(usuario, "jornada.lote", f"jornada.{col}", "lote", depois={"ids": ids[:500], "n": len(ids)})
@@ -624,6 +635,7 @@ def gravar():
                 "delete from jornada_docs where col = :col and id = :id returning data",
                 col=col, id=identificador,
             )
+            _registrar_mudancas(session, usuario, col, [identificador])
             session.commit()
             auditar(usuario, "jornada.excluir", f"jornada.{col}", identificador,
                     antes=_resumo(antes[0]["data"]) if antes else None)
@@ -647,6 +659,7 @@ def gravar():
                   atualizado_por = excluded.atualizado_por, atualizado_em = now()""",
             col=col, id=identificador, ym=ym, dados=texto, autor=usuario.get("nome"),
         )
+        _registrar_mudancas(session, usuario, col, [identificador])
         session.commit()
         auditar(usuario, "jornada.substituir" if op == "set" else "jornada.alterar",
                 f"jornada.{col}", identificador, depois=_resumo(dados))

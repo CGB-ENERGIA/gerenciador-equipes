@@ -13,6 +13,7 @@ import json
 from sqlalchemy import text
 
 from jornada import jornada_escopo as escopos
+from jornada import registro_escala
 
 COLECOES_POR_PESSOA = ("emps", "aj", "pt")
 
@@ -74,3 +75,4 @@ def mover_documentos(session, antiga, nova):
                 trocou = True
     if trocou:
         _gravar(session, "jornada_docs", "tp", "cfg", "cfg", cfg)
+    registro_escala.trocar_chapa(session, antiga, nova)

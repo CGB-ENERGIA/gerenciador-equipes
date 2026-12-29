@@ -246,12 +246,12 @@ def test_reconfirmar_equipe_ja_confirmada_exige_justificativa_no_servidor(banco)
     assert postar(ADMIN, "tp", "cfg", {"t": {chave: {"sig": "a", "snap": {}}}}).status_code == 200
 
     banco.docs["tp"] = {"cfg": {"t": {chave: {"sig": "a", "snap": {}, "jus": [{"txt": "primeira justificativa"}]}}}}
-    # reconfirmar sem justificativa nova, ou com texto curto, é recusado
+    # reconfirmar sem justificativa nova, ou com ela vazia, é recusado
     sem = {"sig": "b", "snap": {}, "jus": [{"txt": "primeira justificativa"}]}
-    curta = {"sig": "b", "snap": {}, "jus": [{"txt": "primeira justificativa"}, {"txt": "curta"}]}
+    vazia = {"sig": "b", "snap": {}, "jus": [{"txt": "primeira justificativa"}, {"txt": "  "}]}
     assert postar(ADMIN, "tp", "cfg", {"t": {chave: sem}}).status_code == 422
-    assert postar(ADMIN, "tp", "cfg", {"t": {chave: curta}}).status_code == 422
-    # com justificativa nova de verdade, passa; desfazer (sig vazio) também
-    boa = {"sig": "b", "snap": {}, "jus": [{"txt": "primeira justificativa"}, {"txt": "ajuste da folga de sábado"}]}
+    assert postar(ADMIN, "tp", "cfg", {"t": {chave: vazia}}).status_code == 422
+    # com justificativa nova passa, de qualquer tamanho; desfazer (sig vazio) também
+    boa = {"sig": "b", "snap": {}, "jus": [{"txt": "primeira justificativa"}, {"txt": "ok"}]}
     assert postar(ADMIN, "tp", "cfg", {"t": {chave: boa}}).status_code == 200
     assert postar(ADMIN, "tp", "cfg", {"t": {chave: {"sig": "", "des": "2026-12-21"}}}).status_code == 200

@@ -1,49 +1,41 @@
 <template>
-  <header class="band top">
-    <h1>Controle de jornada · escalas 42h</h1>
-    <p>Registro por empregado e apuração automática das regras do Termo Aditivo à CCT 2026 (EC 141/2026), por mês-calendário.</p>
-    <div v-show="mostraBarra" class="bar">
-      <label>Mês de apuração
-        <JnCombo :opcoes="opcoesMes" :modelo="J.mes.value" rotulo="Mês de apuração" :neutro="J.mes.value" @update:modelo="J.trocaMes" />
-      </label>
-      <label>De<input id="fDe" type="date" title="Início do período (vazio = mês completo)" :min="per.min" :max="per.max" :value="per.de" @change="mudaPeriodo($event.target.value, per.ate)"></label>
-      <label>Até<input id="fAte" type="date" title="Fim do período (vazio = mês completo)" :min="per.min" :max="per.max" :value="per.ate" @change="mudaPeriodo(per.de, $event.target.value)"></label>
-      <button id="bMesCompleto" type="button" title="Volta ao mês inteiro" @click="J.mesCompleto()">Mês completo</button>
-      <span id="perInfo" style="align-self:center;font-size:12px;max-width:220px">{{ perInfo }}</span>
-      <label v-for="f in FILTROS" :key="f.campo" :title="f.dica">{{ f.rotulo }}
-        <JnCombo :opcoes="opcoes(f.campo)" :modelo="J.X.f[f.campo]" :rotulo="f.rotulo" multi @update:modelo="v => J.setFiltro(f.campo, v)" />
-      </label>
-      <label>Confirmação
-        <JnCombo :opcoes="OPC_CONF" :modelo="J.X.f.conf" rotulo="Confirmação" @update:modelo="v => J.setSimples('conf', v)" />
-      </label>
-      <label>Buscar<input id="fBusca" :value="J.X.f.busca" placeholder="Nome ou matrícula" @input="busca($event.target.value)"></label>
-      <label class="ckl" style="display:flex;gap:6px;align-items:center;min-height:44px;color:#fff"><input id="fAl" type="checkbox" style="min-height:0;width:20px;height:20px" :checked="J.X.f.soAl" @change="J.setSimples('soAl', $event.target.checked)"> Só com alertas</label>
-      <button id="bLimpa" type="button" @click="J.limparFiltros()">Limpar filtros</button>
+  <JnFiltros
+    :aba="vista"
+    :barra="vista !== 'regras'"
+    :opcoes-mes="opcoesMes"
+    :mes="J.mes.value"
+    v-bind="per"
+    :parcial="parcial"
+    :info="perInfo"
+    :busca="J.X.f.busca"
+    :filtros="filtros"
+    :opcoes-de="J.opcoesFiltro"
+    @mes="J.trocaMes"
+    @periodo="J.perSet"
+    @completo="J.mesCompleto()"
+    @busca="busca"
+    @filtro="filtra"
+    @limpar="J.limparFiltros()"
+  >
+    <template #acoes>
       <button id="bCsv" type="button" @click="$emit('exportar', 'xlsx')">Exportar Excel</button>
       <span class="exp-cx">
-        <button id="bExp" type="button" aria-haspopup="menu" :aria-expanded="menuPdf" title="Escolher o relatório: escalas gerais ou justificativas" @click.stop="menuPdf = !menuPdf">Relatório (PDF) ▾</button>
+        <button id="bExp" type="button" aria-haspopup="menu" :aria-expanded="menuPdf" title="Escolher o relatório: escalas gerais ou justificativas" @click.stop="menuPdf = !menuPdf">Relatório (PDF) <JnSeta lado="baixo" /></button>
         <div v-if="menuPdf" class="exp-menu" role="menu" @click.stop>
           <button type="button" role="menuitem" @click="exporta('pdf')">Escalas gerais</button>
           <button type="button" role="menuitem" @click="exporta('justificativas')">Relatório de justificativas</button>
         </div>
       </span>
-    </div>
-    <div v-show="mostraKpis" id="kpis" class="kpis">
+    </template>
+    <template v-if="vista === 'grade'" #numeros>
       <template v-for="k in kpis" :key="k.l">
-        <button v-if="k.vio" type="button" class="kpi" :class="{ bad: k.bad }" style="text-align:left;cursor:pointer;font:inherit;color:inherit" :aria-expanded="vioAberto" @click="vioAberto = !vioAberto"><b>{{ k.v }}</b><span>{{ k.l }} · {{ vioAberto ? 'ocultar' : 'ver quais' }}</span></button>
+        <button v-if="k.vio" type="button" class="kpi" :class="{ bad: k.bad }" :aria-expanded="vioAberto" @click="vioAberto = !vioAberto"><b>{{ k.v }}</b><span>{{ k.l }} · <u>{{ vioAberto ? 'ocultar' : 'ver quais' }}</u></span></button>
         <div v-else class="kpi" :class="{ bad: k.bad }"><b>{{ k.v }}</b><span>{{ k.l }}</span></div>
       </template>
-    </div>
-    <nav id="tabs" class="tabs">
-      <span class="amb">Escala</span>
-      <a href="#" :class="{ on: vista === 'grade' }" @click.prevent="$emit('vista', 'grade')">Escala do mês</a>
-      <a href="#" :class="{ on: vista === 'sobreaviso' }" @click.prevent="$emit('vista', 'sobreaviso')">Sobreaviso</a>
-      <span class="amb">Consulta</span>
-      <a href="#" :class="{ on: vista === 'regras' }" @click.prevent="$emit('vista', 'regras')">Regras aplicadas</a>
-    </nav>
-  </header>
+    </template>
+  </JnFiltros>
 
-  <main v-if="vioAberto && mostraKpis" class="band" style="padding-bottom:0">
+  <main v-if="vioAberto && vista === 'grade'" class="band" style="padding-bottom:0">
     <div id="vioBox" class="sec">
       <h3 style="margin:0 0 8px">Empregados com violação no mês ({{ violacoes.length }})</h3>
       <div v-if="violacoes.length" class="scroll">
@@ -68,10 +60,11 @@
 
 <script setup>
 import { computed, inject, onBeforeUnmount, onMounted, ref } from 'vue'
-import JnCombo from './JnCombo.vue'
+import JnFiltros from './JnFiltros.vue'
+import JnSeta from './JnSeta.vue'
 
-const props = defineProps({ vista: { type: String, default: 'grade' } })
-const emit = defineEmits(['vista', 'exportar'])
+defineProps({ vista: { type: String, default: 'grade' } })
+const emit = defineEmits(['exportar'])
 const J = inject('jornada')
 const { M } = J
 
@@ -94,10 +87,27 @@ const opcoesMes = M.MESES.map(m => {
   const [y, mm] = m.split('-')
   return { v: m, t: M.MN[+mm - 1] + '/' + y + (m === '2026-12' ? ' (a partir de 16)' : m === '2028-01' ? ' (até 15)' : '') }
 })
-const opcoes = campo => J.opcoesFiltro(campo)
-const per = computed(() => (J.tick.value, J.periodo()))
-const mostraBarra = computed(() => !['tipos', 'cadastro', 'regras'].includes(props.vista))
-const mostraKpis = computed(() => !['tipos', 'cadastro', 'regras', 'conf', 'sobreaviso'].includes(props.vista))
+const filtros = computed(() => {
+  J.tick.value // eslint-disable-line no-unused-expressions
+  const f = J.X.f
+  return [
+    ...FILTROS.map(x => ({ ...x, modelo: f[x.campo] })),
+    { campo: 'conf', rotulo: 'Confirmação', opcoes: OPC_CONF, modelo: f.conf },
+    { campo: 'soAl', rotulo: 'Só com alertas', marca: true, modelo: f.soAl }
+  ]
+})
+const filtra = (campo, v) => (Array.isArray(v) ? J.setFiltro(campo, v) : J.setSimples(campo, v))
+// sem período escolhido, as datas mostram o mês inteiro
+const inteiro = computed(() => {
+  const [y, m] = J.mes.value.split('-').map(Number)
+  return { de: M.ds(Math.max(Date.UTC(y, m - 1, 1) / 864e5, M.dn(M.VIG))), ate: M.ds(Math.min(Date.UTC(y, m, 0) / 864e5, M.dn(M.FIM))) }
+})
+const per = computed(() => {
+  J.tick.value // eslint-disable-line no-unused-expressions
+  const { min, max, de, ate } = J.periodo()
+  return { min, max, de: de || inteiro.value.de, ate: ate || inteiro.value.ate }
+})
+const parcial = computed(() => per.value.de !== inteiro.value.de || per.value.ate !== inteiro.value.ate)
 const vioAberto = ref(false)
 const menuPdf = ref(false)
 
@@ -124,9 +134,6 @@ const kpis = computed(() => {
   ]
 })
 
-function mudaPeriodo(de, ate) {
-  J.perSet(de, ate)
-}
 let tb
 function busca(v) {
   clearTimeout(tb)

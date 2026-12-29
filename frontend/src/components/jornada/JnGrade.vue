@@ -16,46 +16,13 @@
           <button id="gSelAll" type="button" @click="selecionarTodas">Selecionar todas</button>
         </div>
         <details class="gleg">
-          <summary>Legenda dos códigos e como usar a grade</summary>
+          <summary>Legenda e como usar</summary>
         <div id="leg" class="leg">
           <span v-for="(v, k) in M.COD" :key="k"><i class="cell" :class="'c-' + k">{{ k }}</i>{{ v }}</span>
           <span><i class="cell c-T" style="font-size:8px;line-height:1">07:00<br>15:00</i>Plantão: o horário do turno aparece dentro da célula (manhã 07:00–15:00, tarde 15:00–23:00)</span>
         </div>
-        <p class="note">Clique num dia para mudar o código (troca de folga, férias, falta, afastamento). No cabeçalho da equipe, o clique muda o dia de todos de uma vez. Ponto no canto = dia com batidas; traço escuro = ajuste manual; contorno rosa = regra violada. Batida em dia de repouso vira AR e o painel agenda sozinho a folga obrigatória (FO) no primeiro dia de trabalho disponível dentro do prazo, recalculando o resto do mês.</p>
+        <p class="note">Clique na linha de uma pessoa para ver e ajustar a escala dela por semana. Arraste sobre os dias para mudar vários de uma vez. No cabeçalho da equipe, o clique muda o dia de todos de uma vez. Ponto no canto = dia com batidas; traço escuro = ajuste manual; contorno rosa = regra violada. Batida em dia de repouso vira AR e o painel agenda sozinho a folga obrigatória (FO) no primeiro dia de trabalho disponível dentro do prazo, recalculando o resto do mês.</p>
         </details>
-      </div>
-
-      <div v-if="pSel.size" id="pBar" class="barra-sel">
-        <b>{{ pSel.size }}{{ pSel.size === 1 ? ' pessoa selecionada' : ' pessoas selecionadas' }}</b>
-        <button id="pbHor" type="button" class="pri" @click="J.abrirPop({ tipo: 'emp', mats: [...pSel] })">Dias e horário</button>
-        <button id="pbLimpa" type="button" class="lnk" @click="pSel.clear()">Limpar seleção</button>
-      </div>
-
-      <div v-if="gSel.size" id="gBar" class="barra-sel">
-        <b>{{ gSel.size }}{{ gSel.size === 1 ? ' equipe selecionada' : ' equipes selecionadas' }}</b>
-        <button type="button" :disabled="!membrosSel().length" @click="J.abrirPop({ tipo: 'blocos', chaves: [...gSel] })">Editar dias</button>
-        <button type="button" :disabled="!membrosSel().length" @click="J.abrirPop({ tipo: 'emp', mats: membrosSel().map(e => e.mat) })">Dias e horário</button>
-        <label style="display:flex;gap:6px;align-items:center;font-size:13px">Início da contagem <input id="gbIni" v-model="inicioSel" type="date" style="min-height:32px;width:150px"></label>
-        <button type="button" @click="aplicarInicio">Aplicar início</button>
-        <button type="button" @click="confirmarSel">Confirmar escala</button>
-        <button type="button" title="Deixa em branco todos os dias do mês das equipes marcadas, para lançar a escala do zero" @click="zerarSel">{{ conf.zera ? 'Confirmar: limpar ' + membrosSel().length + ' pessoa(s)' : 'Limpar escala' }}</button>
-        <button type="button" title="Tira as pessoas das equipes marcadas da escala e leva para a tabela Definir folga (quem não bate ponto), com no mínimo 2 folgas" @click="foraSel">{{ conf.fora ? 'Confirmar: ' + membrosSel().length + ' pessoa(s) para Definir folga' : 'Definir folga' }}</button>
-        <button type="button" class="lnk" @click="gSel.clear()">Limpar seleção</button>
-        <span id="gbM" class="note">{{ msgSel }}</span>
-      </div>
-
-      <div v-if="cSel.size" id="dBar" class="barra-sel barra-dia">
-        <b>{{ cSel.size }}{{ cSel.size === 1 ? ' dia selecionado' : ' dias selecionados' }}</b>
-        <span class="note">mudar para:</span>
-        <span class="codes" style="display:inline-flex;gap:4px;flex-wrap:wrap">
-          <button v-for="c in CODS" :key="c" type="button" :title="M.COD[c]" :class="'c-' + c" @click="aplicaSel(c)">{{ c }}</button>
-          <template v-if="turnosBarra">
-            <button v-for="t in turnosBarra" :key="t.k" type="button" class="c-T" :title="t.titulo" style="width:auto;padding:0 10px" @click="aplicaSel('T@' + t.k)">{{ t.rotulo }}</button>
-          </template>
-        </span>
-        <button type="button" @click="aplicaSel('BR')">Em branco</button>
-        <button type="button" @click="aplicaSel('_ciclo')">Voltar à escala</button>
-        <button type="button" class="lnk" @click="cSel.clear()">Limpar seleção</button>
       </div>
 
       <div class="scroll gridbox">
@@ -100,29 +67,28 @@
                 </td>
                 <td colspan="4" class="sum" />
                 <td style="padding:0 8px;white-space:nowrap">
-                  <button type="button" :data-cf="l.k" :title="cfInfo(l.k).titulo" :style="cfInfo(l.k).estilo" @click.stop="aoConfirmar(l.k)">{{ cfInfo(l.k).texto }}</button><br>
+                  <button type="button" :data-cf="l.k" :title="cfInfo(l.k).titulo" class="cf" :class="cfInfo(l.k).s" @click.stop="aoConfirmar(l.k)">{{ cfInfo(l.k).texto }}</button><br>
                   <template v-if="cabGrupo(l).ns || cabGrupo(l).na">
                     <button type="button" class="st" :class="cabGrupo(l).ns ? 'v' : 'a'" title="Ver as inconformidades da equipe" style="cursor:pointer;background:none;border:0;padding:0;font:inherit;text-decoration:underline" @click.stop="J.abrirPop({ tipo: 'sit', lista: l.L, titulo: l.k, grupo: true })">{{ cabGrupo(l).ns ? cabGrupo(l).ns + ' c/ violação' : cabGrupo(l).na + ' c/ atenção' }}</button>
                   </template>
-                  <span v-else class="st o">Conforme</span><br>
+                  <span v-else class="st o">Conforme</span>
                   <button type="button" class="lnk" title="Deixa a escala do mês de toda a equipe em branco" style="font-size:12px" @click.stop="limpar('g' + l.k, () => J.limpaAj(l.L.map(o => o.e)))">{{ conf['g' + l.k] ? 'Confirmar' : 'Limpar escala' }}</button>
                 </td>
               </tr>
-              <tr v-else>
+              <tr v-else class="pessoa" @click="abrePessoa(l.o.e.mat)">
                 <td class="nm">
-                  <input type="checkbox" class="psk" :data-ps="l.o.e.mat" title="Selecionar para mudar os dias e o horário de várias pessoas" :checked="pSel.has(l.o.e.mat)" @change="marcaPessoa(l.o.e.mat, $event.target.checked)">
-                  <b :data-nm="l.o.e.mat" :title="l.o.e.nome + ' · Equipe ' + l.o.e.equipe + ' · ' + M.noMes(l.o.e).ciclo + (l.o.e.regime === 'EQ' ? ' · Equatorial' : '') + ' · clique para ver e mudar os dias e o horário'" style="cursor:pointer" @click.stop="J.abrirPop({ tipo: 'emp', mats: [l.o.e.mat] })"><span class="mt">{{ l.o.e.mat }}</span> {{ l.o.e.nome }}{{ l.o.e.ex ? ' *' : '' }}</b>
+                  <input type="checkbox" class="psk" :data-ps="l.o.e.mat" title="Selecionar para mudar os dias e o horário de várias pessoas" :checked="pSel.has(l.o.e.mat)" @click.stop @change="marcaPessoa(l.o.e.mat, $event.target.checked)">
+                  <b :data-nm="l.o.e.mat" :title="l.o.e.nome + ' · Equipe ' + l.o.e.equipe + ' · ' + M.noMes(l.o.e).ciclo + (l.o.e.regime === 'EQ' ? ' · Equatorial' : '') + ' · clique para ver e ajustar a escala por semana'" role="button" tabindex="0" @keydown.enter.prevent="abrePessoa(l.o.e.mat)"><span class="mt">{{ l.o.e.mat }}</span> {{ l.o.e.nome }}{{ l.o.e.ex ? ' *' : '' }}</b>
                   <small>{{ l.o.e.funcao || '' }}</small>
                 </td>
                 <td class="hrc" v-html="M.horPdf(l.o.e)" />
-                <td v-for="n in days" :key="n">
+                <td v-for="n in days" :key="n" @click.stop="abrePessoa(l.o.e.mat, n)">
                   <button
                     class="cell"
                     :class="celulaClasse(l.o, n)"
                     :data-m="l.o.e.mat"
                     :data-d="n"
                     :title="celulaTitulo(l.o, n)"
-                    @click.stop="clicaCelula(l.o.e.mat, n)"
                   >
                     <i v-if="turno(l.o, n)" class="hh">{{ turno(l.o, n).txt.split('–')[0] }}<b>{{ turno(l.o, n).txt.split('–')[1] }}</b></i>
                     <template v-else>{{ M.codVis(l.o.e, n, l.o.codes[n]) }}</template>
@@ -133,9 +99,8 @@
                 <td class="sum n">{{ l.o.dom }}</td>
                 <td class="sum n" :style="l.o.seq > 6 ? 'color:var(--pink);font-weight:800' : ''">{{ l.o.seq }}</td>
                 <td style="padding:0 8px;white-space:nowrap">
-                  <button v-if="nViol(l.o) || nAten(l.o)" type="button" class="st" :class="l.o.sev" title="Ver a inconformidade" style="cursor:pointer;background:none;border:0;padding:0;font:inherit;text-decoration:underline" @click.stop="J.abrirPop({ tipo: 'sit', lista: [l.o], titulo: l.o.e.nome, grupo: false })">{{ nViol(l.o) ? nViol(l.o) + (nViol(l.o) > 1 ? ' violações' : ' violação') : nAten(l.o) + ' atenção' }}</button>
-                  <span v-else class="st o">Conforme</span><br>
-                  <button type="button" class="lnk" title="Deixa a escala do mês desta pessoa em branco" style="font-size:12px" @click.stop="limpar('p' + l.o.e.mat, () => J.limpaAj([l.o.e]))">{{ conf['p' + l.o.e.mat] ? 'Confirmar' : 'Limpar escala' }}</button>
+                  <button v-if="nViol(l.o) || nAten(l.o)" type="button" class="st" :class="l.o.sev" title="Ver a inconformidade" style="cursor:pointer;background:none;border:0;padding:0;font:inherit;text-decoration:underline" @click.stop="abrePessoa(l.o.e.mat)">{{ nViol(l.o) ? nViol(l.o) + (nViol(l.o) > 1 ? ' violações' : ' violação') : nAten(l.o) + ' atenção' }}</button>
+                  <span v-else class="st o">Conforme</span>
                 </td>
               </tr>
             </template>
@@ -150,6 +115,42 @@
             </tr>
           </tbody>
         </table>
+      </div>
+
+      <!-- ficam presas no pé da tela enquanto há seleção: a grade não sai do lugar -->
+      <div v-if="pSel.size || gSel.size || cSel.size" class="barras">
+        <div v-if="pSel.size" id="pBar" class="barra-sel">
+          <b>{{ pSel.size }}{{ pSel.size === 1 ? ' pessoa selecionada' : ' pessoas selecionadas' }}</b>
+          <button id="pbHor" type="button" class="pri" @click="J.abrirPop({ tipo: 'emp', mats: [...pSel] })">Dias e horário</button>
+          <button id="pbLimpa" type="button" class="lnk" @click="pSel.clear()">Limpar seleção</button>
+        </div>
+
+        <div v-if="gSel.size" id="gBar" class="barra-sel">
+          <b>{{ gSel.size }}{{ gSel.size === 1 ? ' equipe selecionada' : ' equipes selecionadas' }}</b>
+          <button type="button" :disabled="!membrosSel().length" @click="J.abrirPop({ tipo: 'blocos', chaves: [...gSel] })">Editar dias</button>
+          <button type="button" :disabled="!membrosSel().length" @click="J.abrirPop({ tipo: 'emp', mats: membrosSel().map(e => e.mat) })">Dias e horário</button>
+          <label style="display:flex;gap:6px;align-items:center;font-size:13px">Início da contagem <input id="gbIni" v-model="inicioSel" type="date" style="min-height:32px;width:150px"></label>
+          <button type="button" @click="aplicarInicio">Aplicar início</button>
+          <button type="button" @click="confirmarSel">Confirmar escala</button>
+          <button type="button" title="Deixa em branco todos os dias do mês das equipes marcadas, para lançar a escala do zero" @click="zerarSel">{{ conf.zera ? 'Confirmar: limpar ' + membrosSel().length + ' pessoa(s)' : 'Limpar escala' }}</button>
+          <button type="button" title="Tira as pessoas das equipes marcadas da escala e leva para a tabela Definir folga (quem não bate ponto), com no mínimo 2 folgas" @click="foraSel">{{ conf.fora ? 'Confirmar: ' + membrosSel().length + ' pessoa(s) para Definir folga' : 'Definir folga' }}</button>
+          <button type="button" class="lnk" @click="gSel.clear()">Limpar seleção</button>
+          <span id="gbM" class="note">{{ msgSel }}</span>
+        </div>
+
+        <div v-if="cSel.size" id="dBar" class="barra-sel barra-dia">
+          <b>{{ cSel.size }}{{ cSel.size === 1 ? ' dia selecionado' : ' dias selecionados' }}</b>
+          <span class="note">mudar para:</span>
+          <span class="codes" style="display:inline-flex;gap:4px;flex-wrap:wrap">
+            <button v-for="c in CODS" :key="c" type="button" :title="M.COD[c]" :class="'c-' + c" @click="aplicaSel(c)">{{ c }}</button>
+            <template v-if="turnosBarra">
+              <button v-for="t in turnosBarra" :key="t.k" type="button" class="c-T" :title="t.titulo" style="width:auto;padding:0 10px" @click="aplicaSel('T@' + t.k)">{{ t.rotulo }}</button>
+            </template>
+          </span>
+          <button type="button" @click="aplicaSel('BR')">Em branco</button>
+          <button type="button" @click="aplicaSel('_ciclo')">Voltar à escala</button>
+          <button type="button" class="lnk" @click="cSel.clear()">Limpar seleção</button>
+        </div>
       </div>
 
       <section v-show="fg.visivel" id="fgSec" style="margin-top:18px">
@@ -223,10 +224,10 @@
 
 <script setup>
 import { computed, inject, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { CODS } from '../../utils/jornada/semanas.js'
 
 const J = inject('jornada')
 const { M, X } = J
-const CODS = ['T', 'ST', 'F', 'SA', 'FC', 'FB', 'FE', 'FER', 'AF', 'FJ', 'FI']
 
 const tabela = ref(null)
 const gOpen = ref(new Set())
@@ -308,7 +309,6 @@ function tituloCelulaGrupo(l, n) {
 }
 function cfInfo(k) {
   const e = M.cfEstado(k)
-  const cor = e.s === 'c' ? '#1a7f4b' : e.s === 'x' ? '#b7791f' : '#711622'
   return {
     titulo:
       e.s === 'c'
@@ -316,8 +316,8 @@ function cfInfo(k) {
         : e.s === 'x'
           ? 'Alterada depois de confirmada. Clique para justificar e confirmar de novo.'
           : 'Pendente de confirmação. Clique para confirmar a escala.',
-    texto: e.s === 'c' ? '✔ Confirmada' : e.s === 'x' ? 'Justificar e reconfirmar' : 'Confirmar escala',
-    estilo: `min-height:0;padding:2px 10px;font-size:12px;border-radius:6px;border:1.5px solid ${cor};background:${e.s === 'c' ? cor : '#fff'};color:${e.s === 'c' ? '#fff' : cor};font-weight:700;cursor:pointer`
+    s: e.s,
+    texto: e.s === 'c' ? 'Confirmada' : e.s === 'x' ? 'Justificar e reconfirmar' : 'Confirmar escala'
   }
 }
 function aoConfirmar(k) {
@@ -365,9 +365,10 @@ function celulaTitulo(o, n) {
     (d && d.folga != null ? ' · folga em ' + M.brs(d.folga) : '')
   )
 }
-function clicaCelula(mat, n) {
+// a linha inteira abre a janela da pessoa; clicando num dia, ela já vem com ele escolhido
+function abrePessoa(mat, n) {
   if (dMode.value) return
-  J.abrirPop({ tipo: 'dia', mat, n })
+  J.abrirPop({ tipo: 'pessoa', mat, n })
 }
 function clicaCelulaGrupo(k, n) {
   if (dMode.value) return
@@ -466,7 +467,8 @@ const turnosBarra = computed(() => {
     titulo: 'Trabalho no turno da ' + (k === 'A' ? 'manhã' : 'tarde') + ' (' + h[k][0] + '–' + h[k][h[k].length - 1] + ')'
   }))
 })
-const celDe = t => t.closest && t.closest('#grid .cell')
+// o vão em volta do dia também conta como o dia
+const celDe = t => t.closest && (t.closest('#grid .cell') || t.closest('#grid tbody td')?.querySelector(':scope > .cell'))
 const dPos = c => {
   const tr = c.closest('tr')
   return { r: [...tr.parentNode.children].indexOf(tr), d: +c.dataset.d }

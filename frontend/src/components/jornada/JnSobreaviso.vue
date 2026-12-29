@@ -6,7 +6,7 @@
       <label>Equipe / prefixo (marca a equipe toda)
         <JnCombo :opcoes="opcoesEquipe" :modelo="eq" rotulo="Equipe / prefixo" @update:modelo="eq = $event" />
       </label>
-      <label>ou Colaborador (chapa ou nome)<input id="sbEmp" v-model="emp" list="sbList" placeholder="ex.: 12918 ou Wallyson" autocomplete="off"></label>
+      <label>ou colaborador (chapa ou nome)<input id="sbEmp" v-model="emp" list="sbList" placeholder="ex.: 12345 ou Maria" autocomplete="off"></label>
       <label>De<input id="sbIni" v-model="ini" type="date"></label>
       <label>Até<input id="sbFim" v-model="fim" type="date"></label>
     </div>

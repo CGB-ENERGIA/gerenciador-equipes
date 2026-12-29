@@ -31,6 +31,7 @@ from ferias.folgas import roster
 from jornada import escala_prevista as escala
 from jornada import jornada_escopo as escopos
 from jornada import jornada_he as nucleo
+from jornada import registro_escala
 from ponto import ponto_diario
 from ponto import ponto_regras as regras
 
@@ -326,6 +327,8 @@ def excluir():
         antes = {d: ajustes[d]["antes"] for d in dias if ajustes[d].get("antes")}
         feito = nucleo.consulta(session, SQL_EXCLUIR, id=str(emp["_id"]), de=dias[0], para=dias[1],
                                 tf=str(ajustes[dias[0]]["t"]), antes=nucleo._json(antes), autor=usuario.get("nome"))
+        if feito:
+            registro_escala.registrar(session, usuario, "folga", [chapa], {chapa: "Troca de folga desfeita"})
         session.commit()
         if not feito:
             return nucleo.erro("A Escala mudou enquanto a tela estava aberta. Atualize e tente de novo.", 409)
@@ -384,6 +387,8 @@ def marcar():
         if not trocas:
             return nucleo.responder({"erro": "Nenhuma folga foi marcada: veja o motivo em cada linha.", "erros": erros}, 422)
         nucleo.consulta(session, SQL_GRAVAR, docs=nucleo._json(docs), autor=usuario.get("nome"))
+        registro_escala.registrar(session, usuario, "folga", [t["chapa"] for t in trocas],
+                                  registro_escala.motivos_da_troca([(t["chapa"], dia, destinos[t["chapa"]]) for t in trocas]))
         session.commit()
         nucleo.auditar(usuario, "jornada.trocar_folga", "jornada.aj", "lote", depois={"trocas": trocas})
         return nucleo.responder({"ok": True, "n": len(trocas), "marcadas": [t["chapa"] for t in trocas], "erros": erros})
