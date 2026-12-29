@@ -195,9 +195,11 @@ export function criarJornada(opcoes = {}) {
     render()
     w('aj/' + mat, () => up('aj/' + mat, { m: { [s]: M.ajEnvia(v) } }))
   }
-  const gravaLote = async L => {
+  // auto = a tela regravando sozinha o que mudou no cadastro: o servidor salva só quem a conta pode editar, sem aviso na tela
+  const gravaLote = async (L, auto = false) => {
     if (!X.db || !L.length) return
-    await w('emps/lote', () => X.db.lote('emps', L.map(e => ({ id: M.sid(e.mat), data: e }))))
+    const docs = L.map(e => ({ id: M.sid(e.mat), data: e }))
+    await w('emps/lote', () => (auto ? X.db.lote('emps', docs, true).catch(() => {}) : X.db.lote('emps', docs)))
   }
   X.gravaLote = gravaLote
   function saveLocal(e) {
@@ -490,7 +492,7 @@ export function criarJornada(opcoes = {}) {
       )
     }
     sub('emps', (L, cache) => {
-      if (!cache) X.EMPS_BD = new Map(L.map(x => [M.chp((x.v && x.v.mat) || x.id), M.sigHor(x.v)]))
+      if (!cache) X.EMPS_BD = new Map(L.map(x => [M.chp((x.v && x.v.mat) || x.id), M.sigCopia(x.v)]))
       X.S.emps = L.map(x => x.v).filter(v => v && v.mat).map(v => ({ ...v, regime: 'CC', equipe: String(v.equipe || '').toUpperCase() }))
     })
     sub('tp', (L, cache) => {

@@ -514,7 +514,9 @@ def _sem_justificativa(session, dados):
     return None
 
 
-def _gravar_lote(session, usuario, configura, col, docs):
+def _gravar_lote(session, usuario, configura, col, docs, auto=False):
+    """'auto' é a Escala atualizando sozinha, ao abrir, a cópia de quem mudou no
+    cadastro: quem está fora do escopo de gravação sai do lote, em vez de derrubá-lo."""
     if not configura and col not in ("emps", "aj"):
         return erro("Só quem configura a Jornada grava em lote nesta coleção.", 403)
     if col == "tp" and any(isinstance(d, dict) and str(d.get("id")) == "sai" for d in docs):
@@ -547,7 +549,12 @@ def _gravar_lote(session, usuario, configura, col, docs):
             d["id"] for d in validos
             if _barrar_por_escopo(session, escopo, configura, "set", col, d["id"], d["data"])
         ]
-        if fora:
+        if fora and auto and col == "emps":
+            validos = [d for d in validos if d["id"] not in fora]
+            if not validos:
+                return responder({"ok": True, "n": 0})
+            corpo = _json(validos)
+        elif fora:
             return erro(f"{FORA_DO_ESCOPO}: {', '.join(fora[:10])}.", 403)
 
     if validos:
@@ -585,7 +592,7 @@ def gravar():
     session = SessionLocal()
     try:
         if op == "setmany" and col in COLS and isinstance(corpo.get("docs"), list):
-            return _gravar_lote(session, usuario, configura, col, corpo["docs"])
+            return _gravar_lote(session, usuario, configura, col, corpo["docs"], corpo.get("auto") is True)
 
         if op not in ("set", "update", "delete"):
             return erro("Operação inválida.", 400)

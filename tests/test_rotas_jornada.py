@@ -154,6 +154,19 @@ def test_lote_com_alguem_de_fora_e_recusado_inteiro(banco):
     assert r.get_json() == {"ok": True, "n": 1}
 
 
+def test_atualizacao_automatica_da_copia_grava_so_quem_e_da_conta(banco):
+    docs = [{"id": "10", "data": {"mat": "10"}}, {"id": "20", "data": {"mat": "20"}}]
+    pedido = {"op": "setmany", "col": "emps", "docs": docs}
+    assert cliente(SUP_BACABAL).post("/api/jornada", json=pedido).status_code == 403  # gravação da pessoa: continua recusada
+    r = cliente(SUP_BACABAL).post("/api/jornada", json={**pedido, "auto": True})
+    assert r.get_json() == {"ok": True, "n": 1}
+    assert [d["id"] for d in json.loads(banco.gravacoes[0]["docs"])] == ["10"]
+    r = cliente(SUP_BACABAL).post("/api/jornada", json={**pedido, "docs": docs[1:], "auto": True})
+    assert r.get_json() == {"ok": True, "n": 0}
+    r = cliente(SUP_BACABAL).post("/api/jornada", json={**pedido, "col": "aj", "auto": True})
+    assert r.status_code == 403 and len(banco.gravacoes) == 1  # só vale para a cópia da escala
+
+
 def test_conta_so_de_indiretos_nao_grava_a_operacao(banco):
     assert postar(INDIRETO, "aj", "10", {"m": {}}).status_code == 403
     assert postar(INDIRETO, "aj", "70", {"m": {}}).status_code == 200

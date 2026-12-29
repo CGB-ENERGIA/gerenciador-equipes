@@ -79,8 +79,8 @@ export function criarBanco(opcoes = {}) {
   })
 
   const db = {
-    lote: async (col, docs) => {
-      await chamar(API, { op: 'setmany', col, docs })
+    lote: async (col, docs, auto = false) => {
+      await chamar(API, { op: 'setmany', col, docs, ...(auto ? { auto } : {}) })
       depois()
     },
     collection: col => consulta(col, null),

@@ -247,6 +247,29 @@ test('cadastro: grava no banco quem ainda não tem escala gravada (uma vez só)'
   assert.equal(gravados.length, 1)
 })
 
+test('cadastro: a cópia que as outras telas leem é regravada quando muda a equipe, o ciclo ou a posição no rodízio', async () => {
+  const abre = async (gravado, tp = {}) => {
+    const { G, M } = novo()
+    const L = []
+    G.gravaLote = async (x, auto) => L.push(...x.map(e => [e.mat, e.equipe, e.ciclo, e.off, auto]))
+    Object.assign(G, { db: {}, TP_OK: true, CIC_OK: true, CAD: new Map([['1', colab({ chapa: '1', tipo: 'Emerg 8h', equipe: 'EQ-1' })]]) })
+    G.S.tp = { 'of|1': { i: 1 }, ...tp }
+    G.S.emps = [{ ...gravado }]
+    G.EMPS_BD = new Map([['1', M.sigCopia(gravado)]])
+    M.syncCad()
+    await new Promise(r => setTimeout(r, 5))
+    return { L, e: G.S.emps[0] }
+  }
+  const { e } = await abre({ mat: '1' })
+  const banco = JSON.parse(JSON.stringify(e), (k, v) => (v === null ? undefined : v)) // o banco não guarda campo vazio
+  assert.equal(e.off, 1)
+  assert.deepEqual((await abre(banco)).L, []) // nada mudou: não grava
+  const certa = [['1', 'EQ-1', 'PL8-2x1', 1, true]]
+  assert.deepEqual((await abre({ ...banco, off: 2 })).L, certa)
+  assert.deepEqual((await abre({ ...banco, ciclo: 'PL16-4x2' })).L, certa)
+  assert.deepEqual((await abre({ ...banco, equipe: 'FOLGUISTA' })).L, certa)
+})
+
 /* ---------- acesso à API ---------- */
 import { criarBanco } from '../src/utils/jornada/banco.js'
 
@@ -545,7 +568,7 @@ test('turno fixo do 12x36: dia ou noite na pessoa, com o dia marcado vencendo', 
   assert.equal(a.tu, 'A')
   G.S.aj = { 100: { '2026-12-14': a } }
   assert.equal(M.horDia(n, seg).ent, 7 * 60)
-  assert.notEqual(M.sigHor(n), M.sigHor(v)) // as outras telas recebem a mudança
+  assert.notEqual(M.sigCopia(n), M.sigCopia(v)) // as outras telas recebem a mudança
   assert.equal(M.turFixa({ ...n }, '').tu, undefined)
   assert.equal(M.turFixa({ ...emp() }, 'B').tu, undefined) // fora do 12x36 não vale
 })
