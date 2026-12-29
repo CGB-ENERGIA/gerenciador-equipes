@@ -271,7 +271,7 @@ function comAjuste(n,e){if(e.man){for(const k of DADOS_ESCALA)if(e[k]!==undefine
 /* A escala de quem ainda não tem registro é montada aqui, a partir do cadastro. Sem gravar, as outras telas (Ponto Diário, Horas Extras) não a enxergam: grava uma vez, depois de carregar tudo */
 /* Tudo da cópia gravada que as outras telas usam (jornada/escala_prevista.py): se um destes mudou no cadastro ou na configuração, a cópia é regravada */
 const CAMPOS_COPIA=['equipe','base','saida','ciclo','off','h1','h2','h3','h4','hsx','hq','tu','tA','tB'],sigCopia=e=>JSON.stringify(CAMPOS_COPIA.map(k=>(v=>v===''||v===undefined?null:v)(e?.[k])));
-function gravaFaltantes(){if(X.faltantesGravados||!X.db||!X.CAD||!X.EMPS_BD||!X.TP_OK||!X.CIC_OK)return;X.faltantesGravados=true;
+function gravaFaltantes(){if(X.faltantesGravados||!X.db||!X.CAD||!X.EMPS_BD||!X.TP_OK||!X.CIC_OK||!X.AJ_OK)return;X.faltantesGravados=true;
   const L=S.emps.filter(e=>e.ciclo&&!e.ex&&!e.man&&(!X.EMPS_BD.has(chp(e.mat))||X.EMPS_BD.get(chp(e.mat))!==sigCopia(e)));if(!L.length)return;
   (async()=>{for(let i=0;i<L.length;i+=150)await X.gravaLote(L.slice(i,i+150),true)})()}
 function syncCad(){if(!X.CAD)return;const seen=new Set(),L=[];

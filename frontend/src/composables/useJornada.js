@@ -14,7 +14,7 @@ export function criarJornada(opcoes = {}) {
     S: { emps: [], cic: [], fer: [], aus: {}, aj: {}, pt: {}, bh: {}, tp: {} },
     mes: '', PER: null, PERUI: null, NH: 0,
     f: FILTROS_VAZIOS(),
-    CAD: null, SEMV: [], EMPS_BD: null, TP_OK: false, CIC_OK: false, faltantesGravados: false,
+    CAD: null, SEMV: [], EMPS_BD: null, TP_OK: false, CIC_OK: false, AJ_OK: false, faltantesGravados: false,
     db: null, gravaLote: null
   }
   const M = criarMotor(X)
@@ -517,7 +517,8 @@ export function criarJornada(opcoes = {}) {
       }
       X.S.aus = o
     })
-    sub('aj', L => {
+    sub('aj', (L, cache) => {
+      if (!cache) X.AJ_OK = true // o lado do vigia 12x36 depende dos dias marcados: sem eles a cópia sairia trocada
       X.S.aj = {}
       for (const x of L) {
         const m = {}

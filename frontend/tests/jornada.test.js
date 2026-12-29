@@ -241,6 +241,10 @@ test('cadastro: grava no banco quem ainda não tem escala gravada (uma vez só)'
   G.CAD = new Map([['100', colab()]])
   M.syncCad()
   await new Promise(r => setTimeout(r, 10))
+  assert.deepEqual(gravados, []) // espera os dias marcados: a posição do vigia 12x36 depende deles
+  G.AJ_OK = true
+  M.syncCad()
+  await new Promise(r => setTimeout(r, 10))
   assert.deepEqual(gravados, [['00100']])
   M.syncCad()
   await new Promise(r => setTimeout(r, 10))
@@ -252,7 +256,7 @@ test('cadastro: a cópia que as outras telas leem é regravada quando muda a equ
     const { G, M } = novo()
     const L = []
     G.gravaLote = async (x, auto) => L.push(...x.map(e => [e.mat, e.equipe, e.ciclo, e.off, auto]))
-    Object.assign(G, { db: {}, TP_OK: true, CIC_OK: true, CAD: new Map([['1', colab({ chapa: '1', tipo: 'Emerg 8h', equipe: 'EQ-1' })]]) })
+    Object.assign(G, { db: {}, TP_OK: true, CIC_OK: true, AJ_OK: true, CAD: new Map([['1', colab({ chapa: '1', tipo: 'Emerg 8h', equipe: 'EQ-1' })]]) })
     G.S.tp = { 'of|1': { i: 1 }, ...tp }
     G.S.emps = [{ ...gravado }]
     G.EMPS_BD = new Map([['1', M.sigCopia(gravado)]])
