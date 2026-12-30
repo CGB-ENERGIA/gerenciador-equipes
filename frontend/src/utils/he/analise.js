@@ -142,7 +142,7 @@ export function aplicarSel(V0, SEL) {
   if (!V0 || !SEL) return V0
   const k = SEL
   const z = o => ({ ...o, ent: k === 'ent' ? o.ent : 0, alm: k === 'alm' ? o.alm : 0, sai: k === 'sai' ? o.sai : 0, fal: 0 })
-  const colabs = V0.colabs.map(c => ({ ...z(c), total: c[k] }))
+  const colabs = V0.colabs.map(c => ({ ...z(c), total: c[k], saldo: c[k] }))
   const T = { ...V0.T, ent: 0, alm: 0, sai: 0, fal: 0 }
   T[k] = V0.T[k]
   T.cols = T[k]
@@ -173,6 +173,12 @@ export function saldos(colabs) {
   r.saldo = r.gerada - r.compensada
   return r
 }
+
+// dias com batida faltando em que o ponto apurou horas (contam no saldo, como no RM)
+export const batidasFaltando = colabs => ({
+  dias: colabs.reduce((a, c) => a + (c.impD || 0), 0),
+  minutos: colabs.reduce((a, c) => a + (c.impM || 0), 0),
+})
 
 export const segunda = d => {
   const x = dtD(d)
@@ -275,6 +281,9 @@ export function montarView(tudo, colabs, cad, texto, sel) {
       aN: x.an,
       ger: x.ger,
       comp: x.comp,
+      saldo: x.ger - x.comp, // o do banco de horas do RM: é ele que se compara com a meta
+      impD: x.imp_d || 0,
+      impM: x.imp_m || 0,
     }
     T.ent += c.ent
     T.alm += c.alm

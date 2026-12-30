@@ -365,6 +365,15 @@ test('cadastro (base-resumo) é reconhecido e recusado', () => {
   assert.equal(P.lerWorkbook(XLSX, wb).tipo, 'cadastro')
 })
 
+test('a meta usa o saldo do banco; com Entrada, Almoço ou Saída, só aquele período', () => {
+  const r = { ...tudo, colabs: [linha('1', 600, 60, 300, { ger: 1000, comp: 300, imp: 3 })] }
+  Object.assign(r.colabs[0], { imp_d: 2, imp_m: 500 })
+  const v = A.montarView(r, colabs, cad, '', {})
+  assert.equal(v.colabs[0].saldo, 700)
+  assert.deepEqual(A.batidasFaltando(v.colabs), { dias: 2, minutos: 500 })
+  assert.equal(A.aplicarSel(v, 'ent').colabs[0].saldo, 600)
+})
+
 test('saldos: gerada, compensada, positivo e negativo como no banco do RM', () => {
   const r = A.saldos([{ ger: 2400, comp: 600 }, { ger: 300, comp: 780 }, { ger: 60, comp: 60 }, {}])
   assert.deepEqual(r, { gerada: 2760, compensada: 1440, positivo: 1800, negativo: 480, nPositivo: 1, nNegativo: 1, saldo: 1320 })

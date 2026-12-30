@@ -76,7 +76,7 @@
           </div>
           <div class="gbt">
             {{ horas(x.total) }}
-            <span v-if="pctBase.has(b)" class="tag" :class="situacaoDaMeta(pctBase.get(b))" title="HE líquida (com faltas e atrasos abatidos) ÷ meta das pessoas da base">{{ rotuloPct(pctBase.get(b)) }} da meta</span>
+            <span v-if="pctBase.has(b)" class="tag" :class="situacaoDaMeta(pctBase.get(b))" title="Saldo do banco de horas (gerada − compensada) ÷ meta das pessoas da base">{{ rotuloPct(pctBase.get(b)) }} da meta</span>
           </div>
         </div>
         <div class="note bsoma">Soma das bases — <span v-for="(s, i) in somas" :key="s.nome">{{ i ? ' · ' : '' }}{{ s.nome }}: <b>{{ fmt(s.v) }}</b>{{ s.dif ? ' (dif. ' + fmt(s.dif) + ')' : '' }}</span> · Faltas: <b>{{ fmt(T0.fal) }}</b> · HE líquida: <b>{{ fmt(liquida) }}</b></div>

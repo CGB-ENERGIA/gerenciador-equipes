@@ -55,7 +55,7 @@ const CORES = { Saída: '--sai', Entrada: '--ent', Almoço: '--alm' }
 
 const vs = c => (he.periodo ? c[he.periodo] : c.total)
 const parte = c => (he.partesMeta.has(c.chapa) ? Math.round(he.partesMeta.get(c.chapa)) : null)
-const pct = c => (parte(c) == null ? null : pctDaMeta(c.total, parte(c)))
+const pct = c => (parte(c) == null ? null : pctDaMeta(c.saldo, parte(c)))
 const daBase = c => !he.periodoBase || c.ci.base === he.periodoBase
 const colabs = computed(() => he.view.colabs)
 const base = computed(() => colabs.value.filter(daBase))

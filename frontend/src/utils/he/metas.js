@@ -76,6 +76,8 @@ export function partesPorChapa(colabs, cad, metas, quando) {
   return partes
 }
 
+// O realizado é o saldo do banco de horas (gerada − compensada), a mesma conta do RM.
+
 // realizado × meta de cada grupo (coordenador, base, tipo de equipe...) no recorte, do maior % para o menor
 export function metaPorGrupo(pessoas, partes, grupoDe) {
   const grupos = new Map()
@@ -86,7 +88,7 @@ export function metaPorGrupo(pessoas, partes, grupoDe) {
     let g = grupos.get(nome)
     if (!g) grupos.set(nome, (g = { nome, meta: 0, real: 0, pessoas: 0 }))
     g.meta += parte
-    g.real += p.total
+    g.real += p.saldo
     g.pessoas++
   }
   return [...grupos.values()]
@@ -114,7 +116,7 @@ export function resumoDaMeta(pessoas, partes) {
     const parte = partes.get(p.chapa)
     if (parte == null) continue
     meta += parte
-    real += p.total
+    real += p.saldo
     n++
   }
   return { meta: Math.round(meta), real, pessoas: n }

@@ -14,6 +14,7 @@
       </div>
       <dl v-if="pessoa" class="numeros">
         <div class="principal"><dt>HE considerada</dt><dd><HeHora :m="pessoa.total || 0" /></dd></div>
+        <div v-if="!he.periodo" title="Gerada − compensada, a conta do banco de horas do RM. É o que se compara com a meta"><dt>Saldo do banco</dt><dd><HeHora :m="pessoa.saldo || 0" /></dd></div>
         <div v-if="metaPessoa"><dt>Meta do período</dt><dd>{{ fmt(metaPessoa.meta) }} <span class="tag" :class="situacaoDaMeta(metaPessoa.pct)">{{ rotuloPct(metaPessoa.pct) }} usada</span></dd></div>
         <div v-for="[nome, k, cor] in PARTES" :key="k"><dt><span class="dot" :style="{ background: `var(${cor})` }" />{{ nome }}</dt><dd><HeHora :m="pessoa[k] || 0" /></dd></div>
       </dl>
@@ -109,7 +110,7 @@ const metaPessoa = computed(() => {
   const c = modal.colab
   if (!c || he.periodo || !he.partesMeta.has(c.chapa)) return null
   const meta = Math.round(he.partesMeta.get(c.chapa))
-  return { meta, pct: pctDaMeta(c.total, meta) }
+  return { meta, pct: pctDaMeta(c.saldo, meta) }
 })
 
 watch(

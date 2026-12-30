@@ -26,7 +26,7 @@ test('meta dividida igualmente entre as pessoas do coordenador', () => {
 
 test('resumo soma só quem tem meta', () => {
   const p = partesPorChapa(colabs, cad, metas, '2026-12')
-  const r = resumoDaMeta([{ chapa: '1', total: 100 }, { chapa: '5', total: 50 }, { chapa: '6', total: 999 }], p)
+  const r = resumoDaMeta([{ chapa: '1', total: 7, saldo: 100 }, { chapa: '5', total: 7, saldo: 50 }, { chapa: '6', saldo: 999 }], p)
   assert.deepEqual(r, { meta: 2400, real: 150, pessoas: 2 })
 })
 
@@ -47,7 +47,7 @@ test('período sem meta anterior usa a primeira cadastrada', () => {
 
 test('coordenadores ordenados pelo quanto usaram da meta', () => {
   const partes = partesPorChapa(colabs, cad, metas, '2026-12')
-  const r = metaPorGrupo([{ chapa: '1', total: 900 }, { chapa: '5', total: 900 }], partes, ch => cad.get(ch).coord)
+  const r = metaPorGrupo([{ chapa: '1', saldo: 900 }, { chapa: '5', saldo: 900 }], partes, ch => cad.get(ch).coord)
   assert.deepEqual(r.map(g => [g.nome, Math.round(g.pct)]), [['JOSE', 150], ['ANA', 50]])
   assert.equal(situacaoDaMeta(pctDaMeta(1, 0)), 'bad')
   assert.equal(situacaoDaMeta(85), 'alm')

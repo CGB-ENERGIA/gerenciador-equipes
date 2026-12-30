@@ -18,8 +18,8 @@ const itens = computed(() => {
   if (he.periodo) return lista
   const com = he.view.colabs.filter(c => he.partesMeta.has(c.chapa))
   if (!com.length) return lista
-  const acima = com.filter(c => c.total > he.partesMeta.get(c.chapa))
-  const excedente = acima.reduce((a, c) => a + c.total - he.partesMeta.get(c.chapa), 0)
+  const acima = com.filter(c => c.saldo > he.partesMeta.get(c.chapa))
+  const excedente = acima.reduce((a, c) => a + c.saldo - he.partesMeta.get(c.chapa), 0)
   return [
     {
       sev: acima.length > com.length * 0.1 ? 'alta' : 'info',

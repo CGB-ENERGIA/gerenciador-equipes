@@ -5,10 +5,9 @@ Mudou em relação a ela a conta do dia (CONTAS, com os abonos) e SQL_RESUMO: se
 filtros é feito no navegador (recorte(), em frontend/src/utils/he/analise.js).
 """
 
-# Horas trabalhadas do dia. O dia que veio só do relógio (origem 'bruto') guarda saída menos
-# entrada: com duas batidas, sai daqui o almoço previsto que não foi batido, pela mesma regra
-# do ponto tratado (ponto_regras.almoco_nao_batido).
-HTRAB = """h.htrab - case when h.origem = 'bruto' and jsonb_array_length(h.batidas) = 2 then coalesce((
+# Almoço previsto que não foi batido, num dia de duas batidas: a mesma regra do ponto tratado
+# (ponto_regras.almoco_nao_batido).
+_ALMOCO = """coalesce((
       select case when y.s3 > 0 and y.i <> y.f and ((y.a <= y.i and y.b >= y.f) or ((y.b <= y.i or y.a >= y.f) and y.b - y.a > 360)) then y.f - y.i end
       from (select x.a, x.b + case when x.b < x.a then 1440 else 0 end as b, x.s3,
               x.s1 + case when x.s1 < x.s0 then 1440 else 0 end as i, x.s2 + case when x.s2 < x.s0 then 1440 else 0 end as f
@@ -16,7 +15,16 @@ HTRAB = """h.htrab - case when h.origem = 'bruto' and jsonb_array_length(h.batid
                     case when e.c is not null then e.s0 else (h.previsto->>0)::int end as s0,
                     case when e.c is not null then e.s1 else (h.previsto->>1)::int end as s1,
                     case when e.c is not null then e.s2 else (h.previsto->>2)::int end as s2,
-                    case when e.c is not null then e.s3 else (h.previsto->>3)::int end as s3) x) y), 0) else 0 end"""
+                    case when e.c is not null then e.s3 else (h.previsto->>3)::int end as s3) x) y), 0)"""
+
+# Horas trabalhadas do dia. Dois casos saem das batidas, já sem o almoço não batido:
+#     dia que veio só do relógio (origem 'bruto')   o gravado é saída menos entrada
+#     planilha com zero hora e batidas completas    a exportação falhou (chapa inteira zerada): vale o que foi batido
+HTRAB = f"""case when coalesce(h.htrab, 0) = 0 and jsonb_array_length(h.batidas) in (2, 4)
+      then ((h.batidas->>1)::int - (h.batidas->>0)::int + 1440) % 1440
+        + case when jsonb_array_length(h.batidas) = 4 then ((h.batidas->>3)::int - (h.batidas->>2)::int + 1440) % 1440 else 0 end
+      else h.htrab end
+      - case when jsonb_array_length(h.batidas) = 2 and (h.origem = 'bruto' or coalesce(h.htrab, 0) = 0) then {_ALMOCO} else 0 end"""
 
 # Extra do almoço: o tempo previsto de almoço que a pessoa trabalhou (voltou antes, ou saiu depois).
 # Com o previsto da Escala é refeita contra ele, pela mesma conta da planilha de batidas; só com as
@@ -158,10 +166,35 @@ col as (
     count(*) filter (where tot > 120)::int as gt2, count(*) filter (where n % 2 = 1)::int as imp,
     coalesce(sum(j) filter (where j > 0), 0)::int as js, count(*) filter (where j > 0)::int as jn,
     coalesce(sum(alm_dur) filter (where j > 0 and n >= 4), 0)::int as as_, count(*) filter (where j > 0 and n >= 4 and alm_dur is not null)::int as an,
-    coalesce(sum(net) filter (where net > $3::int), 0)::int as ger, coalesce(sum(-net) filter (where net < -$3::int), 0)::int as comp,
+    -- dias já encerrados com número ímpar de batidas em que o ponto apurou horas: a completar no RM
+    count(*) filter (where n % 2 = 1 and htrab > 0 and data < current_date and abs(net) > $3::int)::int as imp_d,
+    coalesce(sum(net) filter (where n % 2 = 1 and htrab > 0 and data < current_date and abs(net) > $3::int), 0)::int as imp_m,
     sum(descartada)::int as desc_, coalesce(sum(tot) filter (where hbase = 0 and tot > 0), 0)::int as he_sem_j,
     count(*) filter (where hbase = 0 and tot > 0)::int as dias_sem_j
   from dd group by chapa
+), rm as (
+  -- gerada e compensada como no banco de horas do RM: cada hora no próprio dia, sem levar a madrugada para a véspera.
+  -- No dia que a virada mudou, vale a jornada da planilha, que já vem repartida; nos demais, a da Escala, se houver
+  select chapa, coalesce(sum(net) filter (where net > $3::int), 0)::int as ger, coalesce(sum(-net) filter (where net < -$3::int), 0)::int as comp
+  from (
+    select x.chapa, x.ht - x.hb + least(x.abono, greatest(x.hb - x.ht, 0)) as net
+    from (
+      select h.chapa, h.abono, {htrab} as ht,
+        case when r.c is null and e.c is not null then e.hb else h.hbase end as hb
+      from he_batidas h
+      left join jsonb_to_recordset(coalesce($5::jsonb, '[]'::jsonb)) as e(c text, d date, s0 int, s1 int, s2 int, s3 int, hb int)
+        on e.c = ltrim(h.chapa, '0') and e.d = h.data
+      left join jsonb_to_recordset(coalesce($6::jsonb, '[]'::jsonb)) as r(c text, d date, p jsonb, hb int)
+        on r.c = h.chapa and r.d = h.data and (r.p is distinct from h.batidas or r.hb is not null)
+      where ($1::date is null or h.data >= $1::date) and ($2::date is null or h.data <= $2::date) and ($4::text[] is null or h.chapa = any($4::text[]))
+        and not (r.c is not null and h.origem = 'bruto')
+    ) x
+    union all
+    -- o relógio não reparte a noite: fica o dia refeito
+    select dd.chapa, dd.net from dd
+    join jsonb_to_recordset(coalesce($6::jsonb, '[]'::jsonb)) as r(c text, d date, p jsonb, hb int) on r.c = dd.chapa and r.d = dd.data
+    join he_batidas h on h.chapa = dd.chapa and h.data = dd.data and h.origem = 'bruto' and (r.p is distinct from h.batidas or r.hb is not null)
+  ) y group by chapa
 ), wk as (
   select chapa, date_trunc('week', data)::date::text as w, sum(ent)::int as ent, sum(alm)::int as alm, sum(sai)::int as sai, sum(tot)::int as tot,
     (bool_or(tot > 0))::int as pos
@@ -171,7 +204,7 @@ col as (
     (bool_or(tot > 0))::int as pos
   from dd group by 1, 2
 )
-select (select coalesce(json_agg(col), '[]'::json) from col) as colabs,
+select (select coalesce(json_agg(z), '[]'::json) from (select col.*, coalesce(rm.ger, 0) as ger, coalesce(rm.comp, 0) as comp from col left join rm using (chapa)) z) as colabs,
        (select coalesce(json_agg(json_build_array(chapa, w, ent, alm, sai, tot, pos)), '[]'::json) from wk) as sem,
        (select coalesce(json_agg(json_build_array(chapa, w, ent, alm, sai, tot, pos)), '[]'::json) from dw) as dow""".replace("{htrab}", HTRAB).replace("{xalm}", XALM).replace("{sem_registro}", _sem_registro("$5")).replace("{contas}", CONTAS).replace("{pontos}", _pontos("$6"))
 

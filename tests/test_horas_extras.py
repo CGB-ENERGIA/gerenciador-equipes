@@ -190,6 +190,20 @@ def test_almoco_extra_conta_contra_o_previsto_da_escala():
         assert len(set(re.findall(r"jsonb_to_recordset\(coalesce\((\$\d)::jsonb, '\[\]'::jsonb\)\) as e\(", sql))) == 1 and "union all" in sql, nome
 
 
+def test_gerada_e_compensada_seguem_o_banco_do_rm():
+    sql = horas_extras.SQL.SQL_RESUMO
+    rm = sql[sql.index("), rm as ("):sql.index("), wk as (")]
+    # lê o dia gravado, e não o refeito: a madrugada fica no próprio dia
+    assert "from he_batidas h" in rm and "rse" not in rm
+    assert "as ger" not in sql[:sql.index("), rm as (")] and "rm.ger" in sql and "rm.comp" in sql
+
+
+def test_planilha_com_zero_hora_e_batidas_completas_usa_as_batidas():
+    for nome in ("SQL_RESUMO", "SQL_DIAS", "SQL_EXPORTAR", "SQL_QUANDO", "SQL_BANCO_DIN"):
+        assert horas_extras.SQL.HTRAB in getattr(horas_extras.SQL, nome), nome
+    assert "coalesce(h.htrab, 0) = 0 and jsonb_array_length(h.batidas) in (2, 4)" in horas_extras.SQL.HTRAB
+
+
 def test_a_conta_do_dia_e_uma_so_e_le_o_abono():
     # o mesmo texto nas quatro consultas: o resumo, o detalhe, o "quando" e o banco não podem divergir
     for nome in ("SQL_RESUMO", "SQL_DIAS", "SQL_EXPORTAR", "SQL_QUANDO", "SQL_BANCO_DIN"):

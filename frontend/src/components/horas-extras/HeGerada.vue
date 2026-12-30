@@ -2,7 +2,7 @@
   <div id="s8" class="card">
     <h2>8. Horas geradas e compensadas</h2>
     <div class="note" style="margin-bottom: 8px">
-      Pelo saldo de cada dia (HTRAB − HBASE, com o abono cobrindo o que faltou) acima de 10 minutos. <b>Gerada</b>: dias com mais horas que a base. <b>Compensada</b>: dias com menos horas que a base. O saldo de cada colaborador é gerada − compensada: <b>banco positivo</b> soma quem ficou com saldo a favor; <b>banco negativo</b>, quem ficou devendo horas.
+      Pelo saldo de cada dia (HTRAB − HBASE, com o abono cobrindo o que faltou) acima de 10 minutos. Cada hora conta no próprio dia, como no RM: a madrugada não vai para a véspera. <b>Gerada</b>: dias com mais horas que a base. <b>Compensada</b>: dias com menos horas que a base. O saldo de cada colaborador é gerada − compensada: <b>banco positivo</b> soma quem ficou com saldo a favor; <b>banco negativo</b>, quem ficou devendo horas.
     </div>
     <div id="ger" class="kpis">
       <HeKpi rotulo="Hora gerada" :valor="fmt(s.gerada)" sub="dias acima da base" />

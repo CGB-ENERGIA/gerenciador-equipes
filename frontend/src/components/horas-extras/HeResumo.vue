@@ -23,6 +23,8 @@
     </div>
     <div class="note" style="margin-top: 8px">
       As mesmas contas do banco de horas do RM. Gerada − compensada = positivo − negativo = <b>saldo de {{ fmt(s.saldo) }}</b>.<template v-if="he.periodo"> Estes quatro valores são sempre do dia inteiro: o filtro de entrada, almoço ou saída só muda a média e a meta.</template>
+      <template v-if="!he.periodo && meta.pessoas"> A meta usa esse saldo<template v-if="semMeta.n">, menos {{ fmt(semMeta.saldo) }} de {{ N(semMeta.n) }} pessoa(s) sem meta</template>.</template>
+      <template v-if="faltando.dias">{{ ' ' }}<b>{{ fmt(faltando.minutos) }}</b> do saldo vêm de {{ N(faltando.dias) }} dias com batida faltando: o RM fecha o dia à meia-noite, então confira e lance a batida lá.</template>
     </div>
     <div v-if="porCoord.length" id="metaCoord" style="margin-top: 14px">
       <h3 style="margin: 0 0 4px">Meta por coordenador <span class="note">· {{ acima }} de {{ porCoord.length }} acima da meta · clique para filtrar</span></h3>
@@ -38,7 +40,7 @@
 import HeMetaBarras from './HeMetaBarras.vue'
 import { computed, inject } from 'vue'
 import HeKpi from './HeKpi.vue'
-import { saldos } from '../../utils/he/analise'
+import { batidasFaltando, saldos } from '../../utils/he/analise'
 import { N, dbr, fmt, pc } from '../../utils/he/formato'
 import { metaPorGrupo, resumoDaMeta } from '../../utils/he/metas'
 
@@ -47,6 +49,11 @@ const v = computed(() => he.view)
 const comHE = computed(() => v.value.colabs.filter(c => c.total > 0))
 const s = computed(() => saldos(v.value.colabs))
 const meta = computed(() => resumoDaMeta(v.value.colabs, he.partesMeta))
+const semMeta = computed(() => {
+  const fora = v.value.colabs.filter(c => !he.partesMeta.has(c.chapa))
+  return { n: fora.length, saldo: fora.reduce((a, c) => a + c.saldo, 0) }
+})
+const faltando = computed(() => batidasFaltando(v.value.colabs))
 const porCoord = computed(() => metaPorGrupo(v.value.colabs, he.partesMeta, ch => he.info(ch).coord))
 const acima = computed(() => porCoord.value.filter(g => g.pct > 100).length)
 const mesRotulo = computed(() => {
