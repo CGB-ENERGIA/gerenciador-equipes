@@ -96,15 +96,33 @@ const grupos = computed(() => gruposDeAlerta(props.codigos))
 }
 .grupo {
   --tom: #a0620c;
+  --fundo: #ffe0b2;
+  --texto: #7a3500;
   display: flex;
   flex-direction: column;
   min-width: 0;
 }
 .grupo--grave {
   --tom: #b3261e;
+  --fundo: #ffcdd2;
+  --texto: #9b1414;
 }
 .grupo--info {
   --tom: #1f5f8b;
+  --fundo: #bbdefb;
+  --texto: #0d47a1;
+}
+body.body--dark .grupo {
+  --fundo: #5a3a0a;
+  --texto: #ffe0b2;
+}
+body.body--dark .grupo--grave {
+  --fundo: #6b1c1c;
+  --texto: #ffdadd;
+}
+body.body--dark .grupo--info {
+  --fundo: #173f66;
+  --texto: #d3e9fd;
 }
 .grupo__titulo {
   display: flex;
@@ -130,21 +148,23 @@ const grupos = computed(() => gruposDeAlerta(props.codigos))
   justify-content: space-between;
   gap: 10px;
   min-height: 29px;
-  padding: 3px 8px;
-  border: 0;
+  padding: 2px 8px;
+  /* a borda invisível separa uma cor da outra sem mudar a altura da linha */
+  border: solid transparent;
+  border-width: 1px 0;
   border-radius: 7px;
-  background: none;
+  background: var(--fundo) padding-box;
   font: inherit;
   font-size: 13.5px;
   text-align: left;
-  color: var(--tinta);
+  color: var(--texto);
   cursor: pointer;
 }
 .alerta b {
   font-variant-numeric: tabular-nums;
 }
 .alerta:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--tom) 14%, transparent);
+  background-color: color-mix(in srgb, var(--tom) 22%, var(--fundo));
 }
 .alerta:focus-visible,
 .alertas__titulo:focus-visible {
@@ -152,7 +172,7 @@ const grupos = computed(() => gruposDeAlerta(props.codigos))
   outline-offset: 1px;
 }
 .alerta:disabled {
-  color: var(--tinta-fraca);
+  opacity: 0.55;
   cursor: default;
 }
 .alerta:disabled b {
@@ -163,7 +183,7 @@ const grupos = computed(() => gruposDeAlerta(props.codigos))
 }
 .alerta.escolhido,
 .alerta.escolhido:hover {
-  background: var(--tom);
+  background-color: var(--tom);
   color: #fff;
 }
 @media (max-width: 599px) {
